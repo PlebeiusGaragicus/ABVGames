@@ -7,4 +7,4 @@ Icon=abvgames
 Terminal=false
 Categories=Game;
 Keywords=games;build;make;vibe;code;gallery;
-StartupWMClass=abvgames
+StartupWMClass=chrome-127.0.0.1__-Default

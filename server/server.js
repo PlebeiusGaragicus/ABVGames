@@ -23,7 +23,7 @@ const XDG_DATA = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local/sh
 const DATA = process.env.ABV_DATA || path.join(XDG_DATA, 'abvgames');
 const NO_WINDOW = process.env.ABV_NO_WINDOW === '1';
 const WEB = path.join(ROOT, 'web');
-const WM_CLASS = 'abvgames';
+const WM_CLASS = 'chrome-127.0.0.1__-Default';   // what Chromium calls an --app window for this address
 
 for (const d of ['', 'jobs', 'logs', 'shots']) fs.mkdirSync(path.join(DATA, d), { recursive: true });
 
@@ -274,11 +274,14 @@ async function snapGame(id) {
   if (!mine.length) throw new Error('Start the game first, then take a picture.');
   const win = mine.find((c) => c.visible) || mine[0];
   const file = path.join(DATA, 'shots', `${id}-${Date.now()}.png`);
+  // Capturing a window directly can hang while the window is off screen, so
+  // it gets a short time limit.
   let shot = { ok: false };
-  if (win.stableId) shot = await run('grim', ['-T', win.stableId, file]);
+  if (win.stableId) shot = await run('grim', ['-T', win.stableId, file], { timeout: 3000, killSignal: 'SIGKILL' });
   if (!shot.ok || !fs.existsSync(file)) {
-    if (!win.visible) throw new Error('Put the game on screen first, then take a picture.');
-    shot = await run('grim', ['-g', `${win.at[0]},${win.at[1]} ${win.size[0]}x${win.size[1]}`, file]);
+    try { fs.unlinkSync(file); } catch {}
+    if (!win.visible) throw new Error('I can only take a picture when the game is on screen. Put it next to ABVGames and try again.');
+    shot = await run('grim', ['-g', `${win.at[0]},${win.at[1]} ${win.size[0]}x${win.size[1]}`, file], { timeout: 5000 });
   }
   if (!shot.ok || !fs.existsSync(file)) throw new Error('Could not take the picture.');
   return path.basename(file);
@@ -549,7 +552,7 @@ function openWindow() {
   }
   const profile = path.join(DATA, 'browser');
   fs.mkdirSync(profile, { recursive: true });
-  windowProc = spawn('chromium', [`--user-data-dir=${profile}`, `--class=${WM_CLASS}`, '--no-first-run',
+  windowProc = spawn('chromium', [`--user-data-dir=${profile}`, '--no-first-run',
     '--no-default-browser-check', '--disable-features=Translate', `--app=http://127.0.0.1:${PORT}/`],
     { stdio: 'ignore' });
   windowProc.on('exit', () => { windowProc = null; maybeQuit(); });

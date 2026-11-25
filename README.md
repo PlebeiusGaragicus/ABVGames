@@ -1,0 +1,77 @@
+# ABVGames
+
+![ABVGames](screenshot.png)
+
+The game gallery and game builder for the kids' game workshop. It shows every
+game in the folder above this one, launches them, and builds new games or
+changes old ones by handing your words to Claude Code.
+
+## What you can do
+
+- **Play** any game from its card. **Stop** closes it.
+- **Make a new game**: describe it, press *Build it*, and watch the builder
+  work. The new game appears in the gallery when it is ready.
+- **Change it**: open a game, say what to add or fix. *Add a picture of the
+  game* attaches a snapshot of the running game window to your request.
+- **Restart to see new version**: when a build finishes (or the game's repo
+  gets a new commit some other way) while the game is open, a yellow button
+  restarts it on the new version. The same happens for ABVGames itself.
+- **Add icon to Apps**: a switch on each game's page that puts the game in the
+  Apps menu, or takes it out again.
+- **Make ABVGames better** (top right): the app can change itself.
+
+## Install and run
+
+```sh
+bin/install    # adds ABVGames to the app launcher, no sudo
+bin/abvgames   # or just run it
+```
+
+Closing the window quits the app. If a build is still running it finishes
+first, and a desktop notification tells you when it is done.
+
+## How it works
+
+- `server/server.js` is one Node script with no npm packages. It listens only
+  on `127.0.0.1:4783`, and every request needs a secret token that only the
+  app window gets, so other web pages cannot drive the builder.
+- The window is Chromium in `--app` mode with a private profile. The pages are
+  plain HTML, CSS and JavaScript in `web/`.
+- A game is any folder next to this one with an `abvgames.json`:
+
+  ```json
+  {
+    "name": "Carland",
+    "tagline": "Car soccer and school hide-and-seek in a blocky 3D world.",
+    "emoji": "🚗",
+    "color": "#ff8a3d",
+    "kind": "web",
+    "launch": ["bin/carland"],
+    "icon": "app/carland.svg",
+    "screenshot": "screenshot.png",
+    "wmClass": "chrome-__home_satoshi_Work_carland_index.html-Default",
+    "keywords": ["car", "soccer"]
+  }
+  ```
+
+  `kind` is `web` or `native`. `launch` is relative to the game folder. Native
+  Qt games launch straight from `build/`, so a rebuilt game needs no sudo.
+- Each request starts one headless Claude Code session
+  (`claude -p … --output-format stream-json --permission-mode auto`) in the
+  game's folder. The prompt wraps the kid's words with the house rules (see
+  `buildPrompt` in the server). Only one builder runs at a time; others wait
+  in line.
+- A game's version number is how many commits its git repo has.
+- App data (builder history, game logs, snapshots, browser profile) lives in
+  `~/.local/share/abvgames/`.
+
+## Testing a change to the app
+
+Run a second copy next to the real one:
+
+```sh
+ABV_PORT=4799 ABV_DATA=/tmp/abvtest ABV_NO_WINDOW=1 node server/server.js
+```
+
+`ABV_WORK` points it at a different games folder, and `ABV_CLAUDE` swaps in a
+different `claude` command.
