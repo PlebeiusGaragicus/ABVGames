@@ -1,0 +1,625 @@
+import { THREE, keys, wasPressed, mouse, axisX, axisY, clamp, wrapAngle, rand, sfx, jingle, mulberry } from './common.js';
+import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makePistol, makeNest, makeFlag, makeRainbow } from './models.js';
+
+// ---------- the upgrade rules ----------
+export const MAX_UPGRADE = 5;
+export const FLY_TIME = [0, 0.6, 1.2, 2, 3, 4.5];   // seconds of flapping at each Wings level
+export const AMMO_CAP = [1, 2, 3, 4, 6, 8];         // shots per pistol at each Ammo level
+export const upgradeCost = lvl => 2 * 2 ** lvl;     // 2, 4, 8, 16, 32 pigeon bucks
+
+const GRAVITY = 28, JUMP_V = 11.5, RUN = 8, FLY_SPEED = 9, FLY_UP = 5.5;
+const FALL_Y = -24, BULLET_V = 55, MAX_HEARTS = 2;
+
+const SKY_TOP = new THREE.Color(0x2f7fe8), SKY_LOW = new THREE.Color(0xd4ecff);
+
+// Lots of little tumbling bits (feathers, puffs, confetti) drawn in one go.
+class Particles {
+  constructor(scene, max = 600) {
+    this.max = max;
+    this.list = [];
+    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.3, 0.7), flat(0xffffff), max);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    this.dummy = new THREE.Object3D();
+    this.color = new THREE.Color();
+    scene.add(this.mesh);
+  }
+  emit(pos, n, { color = 0xffffff, speed = 4, up = 2, size = 0.25, life = 0.8, gravity = 9, spread = 0.3 } = {}) {
+    const colors = Array.isArray(color) ? color : [color];
+    for (let i = 0; i < n && this.list.length < this.max; i++) {
+      const a = Math.random() * Math.PI * 2, e = (Math.random() - 0.3) * Math.PI;
+      const s = speed * (0.4 + Math.random() * 0.8);
+      this.list.push({
+        x: pos.x + rand(-spread, spread), y: pos.y + rand(-spread, spread), z: pos.z + rand(-spread, spread),
+        vx: Math.cos(a) * Math.cos(e) * s, vy: Math.sin(e) * s + up, vz: Math.sin(a) * Math.cos(e) * s,
+        rx: rand(0, 6), ry: rand(0, 6), spin: rand(-8, 8),
+        life: life * rand(0.7, 1.2), age: 0, size: size * rand(0.7, 1.3), gravity,
+        color: colors[Math.floor(Math.random() * colors.length)],
+      });
+    }
+  }
+  update(dt) {
+    const { list, mesh, dummy, color } = this;
+    let n = 0;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      p.age += dt;
+      if (p.age >= p.life) continue;
+      p.vy -= p.gravity * dt;
+      p.vx *= 1 - 1.5 * dt; p.vz *= 1 - 1.5 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      p.rx += p.spin * dt; p.ry += p.spin * 0.7 * dt;
+      const k = p.size * Math.min(1, (1 - p.age / p.life) * 3);
+      dummy.position.set(p.x, p.y, p.z);
+      dummy.rotation.set(p.rx, p.ry, 0);
+      dummy.scale.setScalar(k);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(n, dummy.matrix);
+      mesh.setColorAt(n, color.setHex(p.color));
+      list[n++] = p;
+    }
+    list.length = n;
+    mesh.count = n;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+export function createGame(opts) {
+  const level = opts.level;
+  let flyMax = FLY_TIME[opts.fly], ammoCap = AMMO_CAP[opts.ammo];
+  const rng = mulberry(level * 7919 + 13);
+  const R = (a, b) => a + rng() * (b - a);
+
+  // ---------- sky, light, far-away stuff ----------
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(SKY_LOW.getHex(), 70, 270);
+  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 700);
+
+  const skyGeo = new THREE.SphereGeometry(480, 20, 14);
+  {
+    const p = skyGeo.attributes.position, col = [], c = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      c.copy(SKY_LOW).lerp(SKY_TOP, clamp(p.getY(i) / 480 * 1.6, 0, 1) ** 0.8);
+      col.push(c.r, c.g, c.b);
+    }
+    skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  }
+  const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  scene.add(sky);
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x7fa2e0, 1.4));
+  const sun = new THREE.DirectionalLight(0xfffaf0, 1.9);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 220 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.bias = -0.0006;
+  scene.add(sun, sun.target);
+  const SUN_OFF = new THREE.Vector3(34, 80, 22);
+  const sunBall = new THREE.Mesh(new THREE.IcosahedronGeometry(22, 1), new THREE.MeshBasicMaterial({ color: 0xfff3b0, fog: false }));
+  scene.add(sunBall);
+
+  const sea = new THREE.Mesh(new THREE.CircleGeometry(600, 28), flat(0xb9d6fb));
+  sea.rotation.x = -Math.PI / 2;
+  sea.position.y = -38;
+  scene.add(sea);
+
+  // ---------- the course ----------
+  const clouds = [], path = [], pistolSpots = [], flags = [];
+  const mats = {
+    start: flat(0xf6f9ff), normal: flat(0xf6f9ff), side: flat(0xf6f9ff),
+    moving: flat(0xd9c4ff), checkpoint: flat(0xffefb8), goal: flat(0xffdf8a), decor: flat(0xe6f0ff),
+  };
+  function addCloud(c) {
+    c.mesh = new THREE.Mesh(cloudGeometry(c.r, rng), mats[c.kind]);
+    c.mesh.position.set(c.x, c.y, c.z);
+    c.mesh.castShadow = c.mesh.receiveShadow = true;
+    scene.add(c.mesh);
+    c.bx = c.x; c.by = c.y; c.bz = c.z; c.dx = c.dy = c.dz = 0;
+    c.R = c.r + 0.2;
+    clouds.push(c);
+    return c;
+  }
+  {
+    const n = Math.min(24 + level * 5, 64);
+    let x = 0, y = 0, z = 0, h = 0;
+    path.push(addCloud({ x, y, z, r: 5, kind: 'start', idx: 0 }));
+    for (let i = 1; i <= n; i++) {
+      const prev = path[i - 1], last = i === n, cp = !last && i % 7 === 0;
+      let kind = last ? 'goal' : cp ? 'checkpoint' : 'normal';
+      if (kind === 'normal' && i > 3 && prev.kind !== 'moving' && rng() < Math.min(0.14 + level * 0.04, 0.34)) kind = 'moving';
+      const r = last ? 6 : cp ? 4.6 : R(2.5, 3.9) - Math.min(0.5, (level - 1) * 0.08);
+      h = clamp(h + R(-0.7, 0.7), -1.2, 1.2);
+      const vert = kind === 'moving' && rng() < 0.4;
+      const dy = vert ? R(-0.4, 0.2) : prev.move?.ay ? R(-0.9, 0) : R(-1.6, 1.4);
+      const gap = Math.max(1.2, R(2.0, 3.6 + Math.min(1.2, (level - 1) * 0.2)) - Math.max(0, dy) * 0.9);
+      const d = prev.r + r + gap;
+      x += Math.sin(h) * d; z += Math.cos(h) * d; y = clamp(y + dy, -5, 12);
+      const c = addCloud({ x, y, z, r, kind, idx: i });
+      if (kind === 'moving') {
+        c.move = vert ? { ax: 0, ay: 1, az: 0, amp: 1.4, sp: R(1.0, 1.5), ph: R(0, 6) }
+          : { ax: Math.cos(h), ay: 0, az: -Math.sin(h), amp: 2.2, sp: R(0.9, 1.4), ph: R(0, 6) };
+      }
+      path.push(c);
+      if (cp) {
+        const f = makeFlag();
+        f.position.set(0, 0, 0);
+        c.mesh.add(f);
+        c.flag = f;
+        flags.push(c);
+      }
+      // A little side cloud with a pigeon pistol on it, every so often.
+      if (!last && i % 5 === 2) {
+        const s = rng() < 0.5 ? -1 : 1, sr = R(2.3, 2.9), sd = r + sr + R(2.0, 3.0);
+        pistolSpots.push(addCloud({ x: x + Math.cos(h) * s * sd, y: y + R(0.2, 1.1), z: z - Math.sin(h) * s * sd, r: sr, kind: 'side' }));
+      }
+    }
+  }
+  const goal = path[path.length - 1];
+  {
+    const nest = makeNest();
+    goal.mesh.add(nest);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 120, 10, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.22, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+    beam.position.y = 60;
+    goal.mesh.add(beam);
+    const prev = path[path.length - 2];
+    const rb = makeRainbow(13);
+    rb.position.set(0, -2, 0);
+    rb.rotation.y = Math.atan2(goal.x - prev.x, goal.z - prev.z);
+    rb.translateZ(5);
+    goal.mesh.add(rb);
+  }
+  // Clouds just for looks: far below and high above, never at jumping height.
+  {
+    let minX = 0, maxX = 0, maxZ = 0;
+    for (const c of path) { minX = Math.min(minX, c.x); maxX = Math.max(maxX, c.x); maxZ = Math.max(maxZ, c.z); }
+    for (let i = 0; i < 46; i++) {
+      const high = rng() < 0.3, r = R(6, 15);
+      const m = new THREE.Mesh(cloudGeometry(r, rng), mats.decor);
+      m.position.set(R(minX - 170, maxX + 170), high ? R(34, 80) : R(-36, -16), R(-120, maxZ + 200));
+      m.scale.y = 1.6;
+      scene.add(m);
+    }
+  }
+
+  // ---------- pistol pickups ----------
+  const pickups = pistolSpots.map(c => {
+    const g = new THREE.Group();
+    const gun = makePistol();
+    gun.scale.setScalar(2.3);
+    g.add(gun);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.07, 4, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.8 }));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = -0.9;
+    g.add(ring);
+    g.position.set(c.x, c.y + 1.5, c.z);
+    scene.add(g);
+    return { cloud: c, g, gun, ring, active: true, timer: 0 };
+  });
+
+  // ---------- the pigeon ----------
+  const pigeon = makePigeon();
+  scene.add(pigeon);
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(0.62, 14),
+    new THREE.MeshBasicMaterial({ color: 0x1b2a55, transparent: true, opacity: 0.3, depthWrite: false }));
+  blob.rotation.x = -Math.PI / 2;
+  scene.add(blob);
+
+  const startYaw = Math.atan2(path[1].x, path[1].z);
+  const P = {
+    pos: pigeon.position, vel: new THREE.Vector3(), yaw: startYaw,
+    grounded: true, ground: path[0], coyote: 0, jumpBuf: 0,
+    hearts: MAX_HEARTS, invuln: 0, flyE: flyMax, flapping: false, flapSfx: 0,
+    ammo: 0, walk: 0, aimT: 0, checkpoint: path[0], spin: 0,
+  };
+  const cam = { yaw: startYaw, pitch: 0.3, target: new THREE.Vector3(0, 1.7, 0), dir: new THREE.Vector3() };
+
+  const particles = new Particles(scene);
+  const bullets = [];
+  const bulletGeo = new THREE.OctahedronGeometry(0.24), bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe14d });
+  const crows = [];
+  let T = 0, phase = 'intro', phaseT = 0, grace = 0, kills = 0, spawnT = 6, cawT = 0, emptyT = 0, progress = 0;
+  const crowTarget = Math.min(3 + level * 2, 13);
+  const crowSpeed = Math.min(5.0 + level * 0.3, 7.2);
+  const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+
+  function spawnCrow(home) {
+    const g = makeCrow();
+    g.position.set(home.x + rand(-4, 4), home.y + rand(5, 8), home.z + rand(-4, 4));
+    scene.add(g);
+    crows.push({ g, pos: g.position, vel: new THREE.Vector3(), state: 'patrol', home, a: rand(0, 6), fleeT: 0, flap: rand(0, 6) });
+  }
+  for (let i = 0; i < crowTarget; i++) {
+    const idx = Math.round(6 + (i + 0.5) * (path.length - 8) / crowTarget);
+    spawnCrow(path[clamp(idx, 6, path.length - 2)]);
+  }
+
+  // ---------- helpers ----------
+  const feathers = (pos, n, color) => particles.emit(pos, n, { color, speed: 5, up: 3, size: 0.32, life: 1.1, gravity: 7 });
+  const center = () => tmp.copy(P.pos).setY(P.pos.y + 0.8);
+
+  function hurt(from) {
+    P.hearts--;
+    P.invuln = 2;
+    const dx = P.pos.x - from.x, dz = P.pos.z - from.z, d = Math.hypot(dx, dz) || 1;
+    P.vel.set(dx / d * 5, 6.5, dz / d * 5);
+    P.grounded = false; P.ground = null; P.coyote = 0;
+    feathers(center(), 14, [0xa9b2c6, 0xcfd5e2, 0x6c7691]);
+    sfx(180, 0.25, 'sawtooth', 0.09, -120);
+    opts.onHurt?.();
+    if (P.hearts <= 0) {
+      phase = 'dying'; phaseT = 0;
+      P.vel.y = 10;
+      if (document.pointerLockElement) document.exitPointerLock();
+      jingle([392, 330, 262, 196], 0.16, 'triangle', 0.08);
+    }
+  }
+
+  function respawn() {
+    const c = P.checkpoint;
+    P.pos.set(c.x, c.y + 4, c.z);
+    P.vel.set(0, 0, 0);
+    P.grounded = false; P.ground = null;
+    P.invuln = 2.5;
+    grace = 2.5;
+    for (const k of crows) if (k.state === 'chase') k.state = 'patrol';
+    sfx(300, 0.3, 'triangle', 0.07, -180);
+    opts.toast?.('Whoops! Back to the last flag.');
+  }
+
+  function land(c, fallSpeed) {
+    P.pos.y = c.y; P.vel.y = 0;
+    P.grounded = true; P.ground = c;
+    if (fallSpeed > 5) {
+      particles.emit(P.pos, 8, { color: 0xffffff, speed: 2.5, up: 1, size: 0.3, life: 0.5, gravity: 2 });
+      sfx(140, 0.08, 'sine', 0.07, -60);
+    }
+    if (c.idx > progress) progress = c.idx;
+    if (c.kind === 'checkpoint' && P.checkpoint !== c && c.idx > (P.checkpoint.idx ?? 0)) {
+      P.checkpoint = c;
+      c.flag.userData.cloth.material.color.setHex(0x3ddc84);
+      const healed = P.hearts < MAX_HEARTS;
+      P.hearts = MAX_HEARTS;
+      particles.emit(tmp.set(c.x, c.y + 2.4, c.z), 20, { color: [0x3ddc84, 0xffffff, 0xffd23f], speed: 4, up: 3, size: 0.22, life: 1 });
+      jingle([523, 659, 784], 0.09, 'triangle');
+      opts.toast?.(healed ? 'Checkpoint! Hearts refilled.' : 'Checkpoint!');
+    }
+    if (c.kind === 'goal' && phase === 'play') {
+      phase = 'winning'; phaseT = 0;
+      P.vel.set(0, 0, 0);
+      if (document.pointerLockElement) document.exitPointerLock();
+      jingle([523, 659, 784, 1047, 784, 1047, 1319], 0.12, 'square', 0.07);
+    }
+  }
+
+  function fire() {
+    if (P.ammo <= 0) {
+      if (emptyT <= 0) { emptyT = 1.5; sfx(120, 0.06, 'square', 0.05); opts.toast?.('No pistol! Look for one on a side cloud.'); }
+      return;
+    }
+    P.ammo--;
+    P.aimT = 0.45;
+    P.yaw = cam.yaw;
+    const start = new THREE.Vector3(P.pos.x + Math.sin(cam.yaw) * 0.8, P.pos.y + 1.0, P.pos.z + Math.cos(cam.yaw) * 0.8);
+    // A little aim help: if a crow is close to the crosshair, shoot where it's going.
+    let best = null, bestAng = 0.14;
+    for (const c of crows) {
+      tmp.copy(c.pos).sub(camera.position);
+      const d = tmp.length();
+      if (d > 75) continue;
+      const ang = Math.acos(clamp(tmp.dot(cam.dir) / d, -1, 1));
+      if (ang < bestAng && tmp2.copy(c.pos).sub(P.pos).dot(cam.dir) > 0) { best = c; bestAng = ang; }
+    }
+    const aim = new THREE.Vector3();
+    if (best) aim.copy(best.pos).addScaledVector(best.vel, best.pos.distanceTo(start) / BULLET_V);
+    else aim.copy(camera.position).addScaledVector(cam.dir, 60);
+    const mesh = new THREE.Mesh(bulletGeo, bulletMat);
+    mesh.position.copy(start);
+    scene.add(mesh);
+    bullets.push({ mesh, pos: mesh.position, vel: aim.sub(start).normalize().multiplyScalar(BULLET_V), life: 1.6 });
+    particles.emit(start, 6, { color: [0xffe14d, 0xffffff], speed: 3, up: 0.5, size: 0.14, life: 0.3, gravity: 0 });
+    sfx(900, 0.16, 'square', 0.07, -650);
+    if (P.ammo === 0) opts.toast?.('Out of ammo!');
+  }
+
+  function killCrow(c) {
+    crows.splice(crows.indexOf(c), 1);
+    scene.remove(c.g);
+    feathers(c.pos, 26, [0x2b2b3c, 0x1d1d2a, 0x55556a]);
+    particles.emit(c.pos, 8, { color: 0xffd23f, speed: 3, up: 4, size: 0.2, life: 0.9 });
+    sfx(220, 0.2, 'sawtooth', 0.07, -150);
+    jingle([988, 1319], 0.08, 'square', 0.06);
+    kills++;
+    opts.onKill?.(c.pos);
+  }
+
+  // ---------- updates ----------
+  function updateClouds() {
+    for (const c of clouds) {
+      if (!c.move) continue;
+      const m = c.move, s = Math.sin(T * m.sp + m.ph) * m.amp;
+      const nx = c.bx + m.ax * s, ny = c.by + m.ay * s, nz = c.bz + m.az * s;
+      c.dx = nx - c.x; c.dy = ny - c.y; c.dz = nz - c.z;
+      c.x = nx; c.y = ny; c.z = nz;
+      c.mesh.position.set(nx, ny, nz);
+    }
+  }
+
+  function movePlayer(dt, mx, mz, wantJump, holdFly) {
+    const speed = P.flapping ? FLY_SPEED : RUN, k = Math.min(1, (P.grounded ? 14 : 7) * dt);
+    P.vel.x += (mx * speed - P.vel.x) * k;
+    P.vel.z += (mz * speed - P.vel.z) * k;
+
+    if (wantJump) P.jumpBuf = 0.13;
+    P.jumpBuf -= dt; P.coyote -= dt;
+    if (P.grounded) P.coyote = 0.1;
+    if (P.jumpBuf > 0 && P.coyote > 0) {
+      P.vel.y = JUMP_V; P.grounded = false; P.ground = null; P.coyote = 0; P.jumpBuf = 0;
+      sfx(520, 0.12, 'square', 0.05, 260);
+    } else if (wantJump && !P.grounded && P.flyE > 0) {
+      P.flapping = true;
+    }
+    if (!holdFly || P.flyE <= 0 || P.grounded) P.flapping = false;
+
+    if (P.grounded) {
+      const g = P.ground;
+      P.pos.x += g.dx + P.vel.x * dt; P.pos.z += g.dz + P.vel.z * dt;
+      P.pos.y = g.y; P.vel.y = 0;
+      P.flyE = Math.min(flyMax, P.flyE + flyMax * 2.5 * dt);
+      if (Math.hypot(P.pos.x - g.x, P.pos.z - g.z) > g.R) { P.grounded = false; P.ground = null; }
+      return;
+    }
+    if (P.flapping) {
+      P.flyE -= dt;
+      P.vel.y = Math.min(P.vel.y + 42 * dt, FLY_UP);
+      P.flapSfx -= dt;
+      if (P.flapSfx <= 0) { P.flapSfx = 0.16; sfx(230, 0.07, 'triangle', 0.045, 90); }
+    } else {
+      P.vel.y = Math.max(P.vel.y - GRAVITY * dt, -32);
+    }
+    const prevY = P.pos.y;
+    P.pos.x += P.vel.x * dt; P.pos.z += P.vel.z * dt; P.pos.y += P.vel.y * dt;
+    if (P.vel.y <= 0) {
+      for (const c of clouds) {
+        if (P.pos.y > c.y || prevY < c.y - c.dy - 0.4) continue;
+        if (Math.hypot(P.pos.x - c.x, P.pos.z - c.z) > c.R) continue;
+        land(c, -P.vel.y);
+        break;
+      }
+    }
+  }
+
+  function updatePlay(dt) {
+    cam.yaw -= mouse.dx * 0.0026;
+    cam.pitch = clamp(cam.pitch + mouse.dy * 0.0022, -0.95, 1.3);
+    const ix = axisX(), iy = axisY();
+    const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
+    let mx = fx * iy - fz * ix, mz = fz * iy + fx * ix;
+    const ml = Math.hypot(mx, mz);
+    if (ml > 1) { mx /= ml; mz /= ml; }
+    movePlayer(dt, mx, mz, wasPressed('Space'), keys.has('Space'));
+
+    P.aimT -= dt; emptyT -= dt;
+    if (P.aimT > 0) P.yaw = cam.yaw;
+    else if (ml > 0.1) P.yaw += wrapAngle(Math.atan2(mx, mz) - P.yaw) * Math.min(1, 12 * dt);
+    if (mouse.clicked && phase === 'play') fire();
+
+    if (P.pos.y < FALL_Y && phase === 'play') respawn();
+
+    for (const p of pickups) {
+      if (!p.active) continue;
+      if (Math.hypot(P.pos.x - p.g.position.x, P.pos.y + 0.8 - p.g.position.y, P.pos.z - p.g.position.z) < 1.9) {
+        p.active = false; p.timer = 25; p.g.visible = false;
+        P.ammo = ammoCap;
+        particles.emit(p.g.position, 16, { color: [0xffe14d, 0xff6b2c, 0xffffff], speed: 4, up: 3, size: 0.2, life: 0.8 });
+        jingle([659, 880, 1175], 0.07, 'square');
+        opts.toast?.(ammoCap > 1 ? `Pigeon Pistol! ${ammoCap} shots. Click to shoot.` : 'Pigeon Pistol! 1 shot. Click to shoot.');
+      }
+    }
+  }
+
+  function updateCrows(dt) {
+    const px = P.pos.x, py = P.pos.y + 0.8, pz = P.pos.z;
+    cawT -= dt; grace -= dt;
+    for (const c of crows) {
+      const dx = px - c.pos.x, dy = py - c.pos.y, dz = pz - c.pos.z, dist = Math.hypot(dx, dy, dz);
+      let tx, ty, tz, sp, turn;
+      if (c.state === 'patrol') {
+        c.a += dt * 0.7;
+        tx = c.home.x + Math.cos(c.a) * 6; ty = c.home.y + 4.5 + Math.sin(c.a * 2.3); tz = c.home.z + Math.sin(c.a) * 6;
+        sp = 4; turn = 2;
+        if (phase === 'play' && dist < 22 && grace <= 0) {
+          c.state = 'chase';
+          if (cawT <= 0) { cawT = 1.2; sfx(520, 0.16, 'sawtooth', 0.05, -200); sfx(480, 0.2, 'sawtooth', 0.05, -220, 0.2); }
+        }
+      } else if (c.state === 'chase') {
+        tx = px; ty = py; tz = pz; sp = crowSpeed; turn = 2.4;
+        if (phase !== 'play' || dist > 46) c.state = 'patrol';
+        else if (dist < 1.35 && P.invuln <= 0) { hurt(c.pos); c.state = 'flee'; c.fleeT = 3; }
+      } else {
+        c.fleeT -= dt;
+        tx = c.pos.x - dx; ty = c.pos.y + 5; tz = c.pos.z - dz; sp = 7; turn = 4;
+        if (c.fleeT <= 0) c.state = 'patrol';
+      }
+      tmp.set(tx - c.pos.x, ty - c.pos.y, tz - c.pos.z);
+      const l = tmp.length() || 1;
+      tmp.multiplyScalar(sp / l);
+      c.vel.lerp(tmp, Math.min(1, turn * dt));
+      c.pos.addScaledVector(c.vel, dt);
+      c.g.rotation.y += wrapAngle(Math.atan2(c.vel.x, c.vel.z) - c.g.rotation.y) * Math.min(1, 8 * dt);
+      c.g.rotation.x = clamp(-c.vel.y * 0.07, -0.6, 0.6);
+      c.flap += dt * (c.state === 'patrol' ? 9 : 14);
+      const f = Math.sin(c.flap) * 0.65;
+      for (const w of c.g.userData.wings) w.pivot.rotation.z = w.s * f;
+    }
+    // Keep crows from stacking into one big crow.
+    for (let i = 0; i < crows.length; i++) for (let j = i + 1; j < crows.length; j++) {
+      const a = crows[i].pos, b = crows[j].pos, d = a.distanceTo(b);
+      if (d < 2.4 && d > 0.001) { tmp.copy(a).sub(b).multiplyScalar((2.4 - d) / d * 0.5); a.add(tmp); b.sub(tmp); }
+    }
+    // New crows fly in from far away so there is always someone to chase you.
+    spawnT -= dt;
+    if (phase === 'play' && crows.length < crowTarget && spawnT <= 0) {
+      spawnT = 7;
+      const far = path.filter(c => c.idx >= 3 && Math.hypot(c.x - px, c.z - pz) > 42);
+      const ahead = far.filter(c => c.idx > progress);
+      const pool = ahead.length ? ahead : far;
+      if (pool.length) spawnCrow(pool[Math.floor(Math.random() * Math.min(pool.length, 8))]);
+    }
+  }
+
+  function updateBullets(dt) {
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.life -= dt;
+      tmp2.copy(b.pos);
+      b.pos.addScaledVector(b.vel, dt);
+      b.mesh.rotation.x += dt * 20; b.mesh.rotation.y += dt * 14;
+      particles.emit(b.pos, 1, { color: 0xfff2a0, speed: 0.5, up: 0, size: 0.12, life: 0.25, gravity: 0, spread: 0.05 });
+      // Did the shot pass close to a crow this frame?
+      let hit = null;
+      const seg = tmp.copy(b.pos).sub(tmp2), len2 = seg.lengthSq() || 1;
+      for (const c of crows) {
+        const t = clamp(((c.pos.x - tmp2.x) * seg.x + (c.pos.y - tmp2.y) * seg.y + (c.pos.z - tmp2.z) * seg.z) / len2, 0, 1);
+        const d = Math.hypot(tmp2.x + seg.x * t - c.pos.x, tmp2.y + seg.y * t - c.pos.y, tmp2.z + seg.z * t - c.pos.z);
+        if (d < 1.35) { hit = c; break; }
+      }
+      if (hit) killCrow(hit);
+      if (hit || b.life <= 0) { scene.remove(b.mesh); bullets.splice(i, 1); }
+    }
+  }
+
+  function updatePickups(dt) {
+    for (const p of pickups) {
+      if (!p.active) {
+        p.timer -= dt;
+        if (p.timer <= 0) { p.active = true; p.g.visible = true; }
+        continue;
+      }
+      p.gun.rotation.y = T * 2.2;
+      p.gun.position.y = Math.sin(T * 2.5 + p.cloud.x) * 0.2;
+      p.ring.scale.setScalar(1 + Math.sin(T * 4) * 0.08);
+    }
+  }
+
+  function animate(dt) {
+    const sp = Math.hypot(P.vel.x, P.vel.z);
+    let wing = 0.08, walk = 0, bob = 0, tilt = 0;
+    if (phase === 'winning' || (phase === 'over' && P.hearts > 0 && P.ground === goal)) {
+      // happy dance
+      const hop = Math.abs(Math.sin(T * 7));
+      P.pos.y = goal.y + hop * 0.9;
+      P.yaw += dt * 6;
+      wing = 1.2 + Math.sin(T * 22) * 0.6;
+    } else if (phase === 'dying' || (phase === 'over' && P.hearts <= 0)) {
+      P.spin += dt * 9;
+      wing = 1.4;
+    } else if (!P.grounded) {
+      wing = P.flapping ? 1.45 + Math.sin(T * 30) * 0.75 : 0.95 + Math.sin(T * 13) * 0.25;
+      tilt = P.flapping ? 0.35 : 0.1;
+    } else if (sp > 0.6) {
+      P.walk += sp * dt * 2.4;
+      walk = Math.sin(P.walk) * 0.75;
+      bob = Math.sin(P.walk * 2);
+    } else {
+      bob = Math.sin(T * 2.2) * 0.4;
+    }
+    posePigeon(pigeon, { wing, walk, bob, tilt });
+    pigeon.rotation.set(0, P.yaw, P.spin);
+    pigeon.userData.hand.visible = P.ammo > 0;
+    P.invuln -= dt;
+    pigeon.visible = P.invuln <= 0 || phase !== 'play' || Math.floor(T * 14) % 2 === 0;
+
+    // The blob shadow shows where you will land.
+    let under = null;
+    for (const c of clouds) {
+      if (c.y > P.pos.y + 0.1 || Math.hypot(P.pos.x - c.x, P.pos.z - c.z) > c.R) continue;
+      if (!under || c.y > under.y) under = c;
+    }
+    blob.visible = !!under && phase !== 'dying';
+    if (under) {
+      blob.position.set(P.pos.x, under.y + 0.06, P.pos.z);
+      blob.scale.setScalar(clamp(1 - (P.pos.y - under.y) * 0.04, 0.45, 1));
+    }
+  }
+
+  function updateCamera(dt) {
+    if (phase === 'intro' || phase === 'over') { cam.yaw += dt * 0.22; cam.pitch += (0.28 - cam.pitch) * Math.min(1, 2 * dt); }
+    if (phase !== 'dying' && !(phase === 'over' && P.hearts <= 0))
+      cam.target.lerp(tmp.set(P.pos.x, P.pos.y + 1.7, P.pos.z), 1 - Math.exp(-16 * dt));
+    const cp = Math.cos(cam.pitch), dist = phase === 'intro' ? 9 : 6.8;
+    cam.dir.set(Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), Math.cos(cam.yaw) * cp);
+    camera.position.copy(cam.target).addScaledVector(cam.dir, -dist);
+    camera.position.y += 0.9;
+    camera.lookAt(tmp.copy(camera.position).add(cam.dir));
+    sky.position.copy(camera.position);
+    sea.position.x = camera.position.x; sea.position.z = camera.position.z;
+    sun.target.position.copy(cam.target);
+    sun.position.copy(cam.target).add(SUN_OFF);
+    sunBall.position.copy(camera.position).addScaledVector(SUN_OFF, 4.2);
+  }
+
+  function update(dt) {
+    T += dt; phaseT += dt;
+    updateClouds();
+    if (phase === 'play') updatePlay(dt);
+    else if (phase === 'intro') movePlayer(dt, 0, 0, false, false);
+    else if (phase === 'dying') {
+      P.vel.y -= GRAVITY * 0.6 * dt;
+      P.pos.addScaledVector(P.vel, dt);
+      if (phaseT > 0.1 && phaseT < 0.6) feathers(center(), 1, [0xa9b2c6, 0xcfd5e2]);
+      if (phaseT > 1.7) { phase = 'over'; opts.onDead?.(); }
+    } else if (phase === 'winning') {
+      if (Math.random() < dt * 14) {
+        tmp.set(goal.x + rand(-5, 5), goal.y + rand(3, 7), goal.z + rand(-5, 5));
+        particles.emit(tmp, 12, { color: [0xff5d5d, 0xffd23f, 0x4cd97b, 0x46a6ff, 0xa66bff, 0xffffff], speed: 5, up: 2, size: 0.22, life: 1.4, gravity: 5 });
+      }
+      if (phaseT > 2.4) { phase = 'over'; opts.onWin?.(); }
+    } else if (phase === 'over' && P.hearts <= 0) {
+      P.vel.y -= GRAVITY * 0.6 * dt;
+      if (P.pos.y > -60) P.pos.addScaledVector(P.vel, dt);
+    }
+    animate(dt);
+    updateCrows(dt);
+    updateBullets(dt);
+    updatePickups(dt);
+    particles.update(dt);
+    updateCamera(dt);
+  }
+
+  // Where is the nearest chasing crow, compared to where the camera looks?
+  function threat() {
+    let best = null, bd = 16;
+    for (const c of crows) {
+      if (c.state !== 'chase') continue;
+      const d = c.pos.distanceTo(P.pos);
+      if (d < bd) { bd = d; best = c; }
+    }
+    if (!best) return null;
+    const dx = best.pos.x - P.pos.x, dz = best.pos.z - P.pos.z;
+    const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
+    return { right: -fz * dx + fx * dz, forward: fx * dx + fz * dz, dist: bd };
+  }
+
+  updateCamera(0.016);
+
+  return {
+    scene, camera, update, threat, level,
+    begin() { phase = 'play'; phaseT = 0; grace = 3; cam.yaw = startYaw; cam.pitch = 0.3; },
+    setUpgrades(fly, ammo) { flyMax = FLY_TIME[fly]; ammoCap = AMMO_CAP[ammo]; P.flyE = flyMax; },
+    project(v) { tmp.copy(v).project(camera); return { x: (tmp.x + 1) / 2, y: (1 - tmp.y) / 2, front: tmp.z < 1 }; },
+    get phase() { return phase; },
+    get hearts() { return P.hearts; },
+    get ammo() { return P.ammo; },
+    get ammoCap() { return ammoCap; },
+    get fly() { return flyMax > 0 ? clamp(P.flyE / flyMax, 0, 1) : -1; },
+    get kills() { return kills; },
+    get nestDist() { return Math.round(Math.hypot(goal.x - P.pos.x, goal.z - P.pos.z)); },
+    debug: { P, cam, clouds, path, crows, pickups, fire, hurt, movePlayer, goal },
+  };
+}

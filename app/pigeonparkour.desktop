@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Pigeon Parkour
+Comment=Hop across the clouds, dodge the crows, find the pigeon pistol
+Exec=@ROOT@/bin/pigeonparkour
+Icon=pigeonparkour
+Terminal=false
+Categories=Game;
+Keywords=pigeon;cloud;crow;parkour;jump;
+StartupWMClass=chrome-__home_satoshi_Work_pigeonparkour_index.html-Default
