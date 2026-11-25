@@ -1,0 +1,16 @@
+#!/bin/sh
+# Starts ABVGames: a small local server plus its own app window. If it is
+# already running, this just brings the window back.
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
+LOGDIR="${XDG_DATA_HOME:-$HOME/.local/share}/abvgames"
+mkdir -p "$LOGDIR"
+# Claude Code is installed through mise; make sure the server can find it even
+# when started from the app launcher.
+PATH="$HOME/.local/share/mise/command-wrappers/bin:$HOME/.local/bin:$PATH"
+export PATH
+if [ -t 1 ]; then
+  exec node "$ROOT/server/server.js" "$@"
+else
+  exec node "$ROOT/server/server.js" "$@" >>"$LOGDIR/server.log" 2>&1
+fi

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ABVGames
+Comment=Play your games, build new ones, and change them by asking
+Exec=@ROOT@/bin/abvgames
+Icon=abvgames
+Terminal=false
+Categories=Game;
+Keywords=games;build;make;vibe;code;gallery;
+StartupWMClass=abvgames

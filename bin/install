@@ -1,0 +1,10 @@
+#!/bin/sh
+# Adds ABVGames to the app launcher (no sudo needed).
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+mkdir -p "$DATA/applications" "$DATA/icons/hicolor/scalable/apps"
+cp "$ROOT/app/abvgames.svg" "$DATA/icons/hicolor/scalable/apps/abvgames.svg"
+sed "s|@ROOT@|$ROOT|" "$ROOT/app/abvgames.desktop" > "$DATA/applications/abvgames.desktop"
+update-desktop-database "$DATA/applications" 2>/dev/null || true
+echo "ABVGames is in the app launcher."
