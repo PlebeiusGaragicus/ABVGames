@@ -553,6 +553,8 @@ export function createGame(opts) {
     pigeon.userData.hand.visible = P.ammo > 0;
     P.invuln -= dt;
     pigeon.visible = P.invuln <= 0 || phase !== 'play' || Math.floor(T * 14) % 2 === 0;
+    if (opts.pigeonSkin?.sparkle && Math.random() < dt * 7)
+      particles.emit(center(), 1, { color: [0xffe14d, 0xffffff], speed: 1.2, up: 1.2, size: 0.1, life: 0.7, gravity: 1, spread: 0.6 * P.size });
 
     // The blob shadow shows where you will land.
     let under = null;

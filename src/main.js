@@ -1,7 +1,7 @@
 import { THREE, wasPressed, endFrame, mouse, disposeScene, sfx, jingle, clamp } from './common.js';
 import { createGame, MAX_UPGRADE, FLY_TIME, AMMO_CAP, upgradeCost } from './game.js';
 import { createLobby } from './lobby.js';
-import { PIGEON_SKINS, PISTOL_SKINS, CRATE_COST, skinById } from './skins.js';
+import { PIGEON_SKINS, PISTOL_SKINS, CRATE_COST, OWNER_CODE, skinById } from './skins.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -107,14 +107,15 @@ for (const card of document.querySelectorAll('.card')) {
 }
 
 // ---------- crates and skins ----------
-const missing = kind => SKINS[kind].filter(s => !save.skins[kind].includes(s.id));
+// Secret skins (the owner's skin) are never inside a crate.
+const missing = kind => SKINS[kind].filter(s => !s.secret && !save.skins[kind].includes(s.id));
 const swatch = (kind, s) => kind === 'pigeon'
   ? `linear-gradient(135deg, ${hex(s.head)} 0 30%, ${hex(s.neck)} 30% 42%, ${hex(s.body)} 42% 78%, ${hex(s.tip)} 78%)`
   : `linear-gradient(135deg, ${hex(s.grip)} 0 28%, ${hex(s.body)} 28% 76%, ${hex(s.tip)} 76%)`;
 
 function drawCrates() {
   for (const card of document.querySelectorAll('.crate')) {
-    const kind = card.dataset.kind, total = SKINS[kind].length - 1, left = missing(kind).length;
+    const kind = card.dataset.kind, total = SKINS[kind].filter(s => !s.secret).length - 1, left = missing(kind).length;
     const b = card.querySelector('.buy');
     card.querySelector('.d').textContent = left
       ? `A surprise ${kind} skin! You have found ${total - left} of ${total}.`
@@ -132,10 +133,12 @@ function drawSkins() {
     row.innerHTML = '';
     for (const s of SKINS[kind]) {
       const b = document.createElement('button'), have = save.skins[kind].includes(s.id);
+      if (s.secret && !have) continue;   // nobody else even sees that it exists
       b.className = 'tile' + (save.eq[kind] === s.id ? ' on' : '');
       b.disabled = !have;
       b.title = have ? s.name : 'Hidden in a crate';
       if (have) b.style.background = swatch(kind, s); else b.textContent = '?';
+      if (s.crown) b.innerHTML = '<svg viewBox="0 0 24 24" width="28" height="28"><path fill="#fff" stroke="#7a4b00" stroke-width="1.5" stroke-linejoin="round" d="M3 19h18l1.5-11-5.5 4-5-7-5 7-5.5-4z"/></svg>';
       b.addEventListener('click', () => {
         save.eq[kind] = s.id; store();
         lobby.setSkins(worn('pigeon'), worn('pistol'));
@@ -180,6 +183,28 @@ function openCrate(kind) {
 for (const card of document.querySelectorAll('.crate'))
   card.querySelector('.buy').addEventListener('click', () => openCrate(card.dataset.kind));
 $('reveal').querySelector('button').addEventListener('click', () => $('reveal').classList.add('hidden'));
+
+// The owner's secret: type the secret word on the lobby screen and the
+// Golden King appears. There is no button for it, so only the owner knows.
+let typed = '';
+addEventListener('keydown', e => {
+  if (mode !== 'menu' || lobby.busy || e.key.length !== 1) return;
+  typed = (typed + e.key.toLowerCase()).slice(-OWNER_CODE.length);
+  if (typed !== OWNER_CODE) return;
+  typed = '';
+  const king = PIGEON_SKINS.find(s => s.secret);
+  if (!save.skins.pigeon.includes(king.id)) save.skins.pigeon.push(king.id);
+  save.eq.pigeon = king.id;
+  store();
+  lobby.setSkins(worn('pigeon'), worn('pistol'));
+  lobby.celebrate();
+  jingle([392, 523, 659, 784, 1047, 1319, 1568], 0.1, 'square', 0.07);
+  $('reveal').querySelector('small').textContent = 'OWNER SKIN UNLOCKED!';
+  $('reveal').querySelector('b').textContent = king.name;
+  $('reveal').classList.remove('hidden');
+  showTab('skins');
+  drawLobby();
+});
 
 function showTab(name) {
   for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === name);

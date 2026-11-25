@@ -12,7 +12,15 @@ export const PIGEON_SKINS = [
   { id: 'robo', name: 'Robo Bird', body: 0xc3ccd6, chest: 0xe6edf2, head: 0x8f9aa6, wing: 0x9aa6b2, tip: 0x5b6570, neck: 0x28e0ff, collar: 0x28e0ff, beak: 0xffd23f, legs: 0x6d7782, eye: 0x28e0ff, glow: true },
   { id: 'bluejay', name: 'Blue Jay', body: 0x3f8cff, chest: 0xeaf3ff, head: 0x2a62d9, wing: 0x2f74ec, tip: 0x15306e, neck: 0xffffff, collar: 0x15306e, beak: 0x30323d, legs: 0x5d6475, eye: 0xffffff },
   { id: 'galaxy', name: 'Galaxy', body: 0x5b3fb5, chest: 0x8e5bd0, head: 0x33206e, wing: 0x4a2f9c, tip: 0x1f1447, neck: 0xff6fd8, collar: 0x46e0ff, beak: 0xffd23f, legs: 0xff9d4d, eye: 0x46e0ff, glow: true },
+  // The owner's skin. It is never in a crate. The only way to get it is to
+  // type the secret word in the lobby.
+  { id: 'owner', name: 'Golden King', secret: true, crown: true, shine: true, sparkle: true,
+    body: 0xffcc33, chest: 0xffe98a, head: 0xffb81c, wing: 0xf5ae14, tip: 0xc27c00, neck: 0xfff3c4, collar: 0xd92b3a, beak: 0xff7a1a, legs: 0xff7a1a, eye: 0xffffff },
 ];
+
+// The owner's secret word. Type it on the lobby screen to unlock the Golden
+// King. Change it here to anything you like (small letters, no spaces).
+export const OWNER_CODE = 'kingpigeon';
 
 // shot is the colour of what the pistol fires.
 export const PISTOL_SKINS = [

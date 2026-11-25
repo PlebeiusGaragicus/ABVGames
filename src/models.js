@@ -66,16 +66,35 @@ export function makePistol(k = PISTOL_SKINS[0]) {
   return g;
 }
 
+// A little crown that sits on a pigeon's head.
+function makeCrown() {
+  const g = new THREE.Group();
+  const gold = flat(0xffd23f, { emissive: 0xffa800, emissiveIntensity: 0.45 });
+  part(new THREE.CylinderGeometry(0.2, 0.17, 0.13, 8), gold, g, 0, 0.3, 0);
+  for (let i = 0; i < 5; i++) {
+    const a = i / 5 * Math.PI * 2, x = Math.sin(a) * 0.16, z = Math.cos(a) * 0.16;
+    part(new THREE.ConeGeometry(0.06, 0.2, 4), gold, g, x, 0.45, z);
+    part(ICO0, flat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.4 }), g, x, 0.56, z).scale.setScalar(0.035);
+    const gem = part(ICO0, flat(i % 2 ? 0x2b8cff : 0xe23b3b, { emissive: i % 2 ? 0x2b8cff : 0xe23b3b, emissiveIntensity: 0.5 }), g, Math.sin(a) * 0.2, 0.3, Math.cos(a) * 0.2);
+    gem.scale.setScalar(0.045);
+  }
+  g.position.set(0, -0.03, -0.02);
+  g.rotation.x = -0.12;
+  return g;
+}
+
 // The hero. Feet at the origin, facing +z, about 1.7 tall.
 export function makePigeon(k = PIGEON_SKINS[0], gun = PISTOL_SKINS[0]) {
   const g = new THREE.Group();
   const body = new THREE.Group();
   g.add(body);
-  const GREY = k.body, DARK = k.head, WING = k.wing, TIP = k.tip;
+  // Shiny skins glow a little all over, like polished gold.
+  const c = hex => k.shine ? flat(hex, { emissive: hex, emissiveIntensity: 0.28 }) : hex;
+  const GREY = c(k.body), DARK = c(k.head), WING = c(k.wing), TIP = c(k.tip);
 
   const torso = part(ICO1, GREY, body, 0, 0.78, -0.05);
   torso.scale.set(0.5, 0.48, 0.72);
-  const chest = part(ICO1, k.chest, body, 0, 0.74, 0.3);
+  const chest = part(ICO1, c(k.chest), body, 0, 0.74, 0.3);
   chest.scale.set(0.38, 0.36, 0.36);
   const neck = part(new THREE.CylinderGeometry(0.19, 0.3, 0.42, 7), glowy(k.neck, k.glow), body, 0, 1.14, 0.36);
   neck.rotation.x = 0.3;
@@ -95,6 +114,7 @@ export function makePigeon(k = PIGEON_SKINS[0], gun = PISTOL_SKINS[0]) {
     pupil.scale.setScalar(0.045);
     pupil.castShadow = false;
   }
+  if (k.crown) head.add(makeCrown());
 
   // Wings hang folded from the shoulders. Turning the pivot swings them out.
   const wings = [];

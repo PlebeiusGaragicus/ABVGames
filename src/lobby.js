@@ -61,7 +61,7 @@ export function createLobby() {
   const particles = new Particles(scene, 400);
   const stand = new THREE.Group();   // the pigeon stands in here
   scene.add(stand);
-  let pigeon = null, T = 0, hop = 0, crate = null, wide = true;
+  let pigeon = null, T = 0, hop = 0, crate = null, wide = true, sparkle = false;
 
   function setSkins(pigeonSkin, pistolSkin) {
     if (pigeon) {
@@ -69,6 +69,7 @@ export function createLobby() {
       pigeon.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
     }
     pigeon = makePigeon(pigeonSkin, pistolSkin);
+    sparkle = !!pigeonSkin.sparkle;
     const hand = pigeon.userData.hand;
     hand.visible = true;
     hand.rotation.x = -1.15;   // pistol pointing at the sky, like a hero
@@ -128,6 +129,8 @@ export function createLobby() {
       const h = hop / 0.9, jump = Math.sin((1 - h) * Math.PI);
       pigeon.position.y = hop > 0 ? jump * 1.1 : 0;
       pigeon.rotation.y = (wide ? -0.5 : -0.35) + Math.sin(T * 0.55) * 0.22 + (hop > 0 ? (1 - h) * Math.PI * 2 : 0);
+      if (sparkle && Math.random() < dt * 9)
+        particles.emit(new THREE.Vector3(0, pigeon.position.y + 1.0, 0), 1, { color: [0xffe14d, 0xffffff], speed: 1.2, up: 1.4, size: 0.1, life: 0.8, gravity: 1, spread: 0.7 });
       posePigeon(pigeon, { wing: hop > 0 ? 1.2 + Math.sin(T * 24) * 0.5 : 0.1 + Math.sin(T * 1.8) * 0.04, bob: Math.sin(T * 2.2) * 0.45, hold: 1.95 + Math.sin(T * 1.8) * 0.05 });
     }
     for (const c of crows) {
