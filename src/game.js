@@ -216,6 +216,7 @@ export function createGame(opts) {
     hearts: MAX_HEARTS, invuln: 0, flyE: flyMax, flapping: false, flapSfx: 0,
     ammo: 0, walk: 0, aimT: 0, checkpoint: path[0], spin: 0,
     giant: 0, size: 1,   // giant = seconds of bread crumb power left, size = how big right now
+    kick: 0,             // 1 right after a shot, fades to 0: the pistol kick-back
   };
   const cam = { yaw: startYaw, pitch: 0.3, target: new THREE.Vector3(0, 1.7, 0), dir: new THREE.Vector3() };
 
@@ -307,6 +308,7 @@ export function createGame(opts) {
       return;
     }
     P.ammo--;
+    P.kick = 1;
     P.aimT = 0.45;
     P.yaw = cam.yaw;
     const start = new THREE.Vector3(P.pos.x + Math.sin(cam.yaw) * 0.8 * P.size, P.pos.y + P.size, P.pos.z + Math.cos(cam.yaw) * 0.8 * P.size);
@@ -556,7 +558,13 @@ export function createGame(opts) {
     } else {
       bob = Math.sin(T * 2.2) * 0.4;
     }
-    posePigeon(pigeon, { wing, walk, bob, tilt, hold: P.ammo > 0 ? 1.25 : 0 });
+    // The arm stays out until the kick from the last shot is over, then the
+    // empty pistol pops away in a puff.
+    const armed = P.ammo > 0 || P.kick > 0;
+    P.kick = Math.max(0, P.kick - dt / 0.24);
+    if (armed && P.ammo <= 0 && P.kick <= 0 && phase === 'play')
+      particles.emit(center(), 8, { color: [0xffffff, opts.pistolSkin?.body ?? 0xff6b2c], speed: 2.5, up: 1.5, size: 0.16 * P.size, life: 0.5, gravity: 3, spread: 0.5 * P.size });
+    posePigeon(pigeon, { wing, walk, bob, tilt, hold: armed ? 1.25 : 0, kick: P.kick });
     pigeon.rotation.set(0, P.yaw, P.spin);
     P.invuln -= dt;
     pigeon.visible = P.invuln <= 0 || phase !== 'play' || Math.floor(T * 14) % 2 === 0;

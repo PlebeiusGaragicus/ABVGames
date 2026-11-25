@@ -166,9 +166,24 @@ export function makePigeon(k = PIGEON_SKINS[0], gun = PISTOL_SKINS[0]) {
     part(new THREE.BoxGeometry(0.17, 0.075, 0.05), col, held, 0.035, y, -0.05);      // curled round the front
   });
   part(new THREE.BoxGeometry(0.05, 0.085, 0.2), TIP, held, -0.095, -0.115, -0.2);    // thumb feather
+  // The flash that pops out of the end of the pistol for a blink when it fires.
+  const flash = new THREE.Group();
+  const bright = new THREE.MeshBasicMaterial({ color: new THREE.Color(gun.shot).lerp(new THREE.Color(0xffffff), 0.45) });
+  const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const spike = new THREE.Mesh(new THREE.OctahedronGeometry(0.13), bright);
+  spike.scale.set(1, 1, 2.6);
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.2), bright);
+  star.scale.set(1.5, 1.5, 0.25);
+  const star2 = star.clone();
+  star2.rotation.z = Math.PI / 4;
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), white);
+  flash.add(spike, star, star2, core);
+  flash.position.set(0, 0.02, 0.8);
+  flash.visible = false;
+  held.add(flash);
   arm.visible = false;
 
-  g.userData = { body, head, wings, legs, arm, hand };
+  g.userData = { body, head, wings, legs, arm, hand, held, flash };
   return g;
 }
 
@@ -176,14 +191,23 @@ export function makePigeon(k = PIGEON_SKINS[0], gun = PISTOL_SKINS[0]) {
 // hold: how far the pistol arm swings forward (0 = no pistol, so the arm is
 // hidden; about 1.2 = pointing ahead; about 2.3 = up in the air).
 // aim: tips the pistol up (negative) or down, whatever the arm is doing.
-export function posePigeon(g, { wing = 0, walk = 0, bob = 0, tilt = 0, hold = 0, aim = 0 }) {
-  const { body, head, wings, legs, arm, hand } = g.userData;
+// kick: 1 right after a shot, fading to 0. The arm jumps up and back, and
+// the flash shows for the first blink.
+export function posePigeon(g, { wing = 0, walk = 0, bob = 0, tilt = 0, hold = 0, aim = 0, kick = 0 }) {
+  const { body, head, wings, legs, arm, hand, held, flash } = g.userData;
   for (const w of wings) w.pivot.rotation.z = w.s * wing;
   arm.visible = hold > 0;
   if (hold) {
     const out = 0.22;                       // the arm leans out a little from the body
-    arm.rotation.set(-hold, 0, out);
-    hand.rotation.set(hold + aim, 0, -out); // turn the wrist back so the pistol stays level
+    const swing = hold + kick * 0.4;
+    arm.rotation.set(-swing, 0, out);
+    hand.rotation.set(swing + aim - kick * 0.75, 0, -out); // turn the wrist back so the pistol stays level
+    held.position.z = 0.28 - kick * 0.1;
+    flash.visible = kick > 0.55;
+    if (flash.visible) {
+      flash.scale.setScalar(0.8 + Math.random() * 0.8);
+      flash.rotation.z = Math.random() * 6.28;
+    }
   }
   legs[0].rotation.x = walk; legs[1].rotation.x = -walk;
   head.position.z = 0.44 + bob * 0.09;
