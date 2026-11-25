@@ -130,6 +130,7 @@ for (const card of document.querySelectorAll('.card')) {
 const missing = kind => SKINS[kind].filter(s => !s.secret && !save.skins[kind].includes(s.id));
 const swatch = (kind, s) => kind === 'pigeon'
   ? `linear-gradient(135deg, ${hex(s.head)} 0 30%, ${hex(s.neck)} 30% 42%, ${hex(s.body)} 42% 78%, ${hex(s.tip)} 78%)`
+  : s.shots ? `linear-gradient(135deg, ${s.shots.map(hex).join(', ')})`
   : `linear-gradient(135deg, ${hex(s.grip)} 0 28%, ${hex(s.body)} 28% 76%, ${hex(s.tip)} 76%)`;
 
 function drawCrates() {

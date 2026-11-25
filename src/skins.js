@@ -22,7 +22,9 @@ export const PIGEON_SKINS = [
 // King and the Golden Blaster. Change it here to anything you like (small letters, no spaces).
 export const OWNER_CODE = 'kingpigeon';
 
-// shot is the colour of what the pistol fires.
+// shot is the colour of what the pistol fires. A skin can have shots (a
+// list) instead, and then every shot is the next colour in the list.
+// barrel and sight are optional extra colours.
 export const PISTOL_SKINS = [
   { id: 'classic', name: 'Classic Blaster', body: 0xff6b2c, grip: 0x2b6fff, tip: 0xffd23f, shot: 0xffe14d },
   { id: 'bubblegum', name: 'Bubblegum', body: 0xff7ac0, grip: 0xffffff, tip: 0x7be0ff, shot: 0xff9ad0 },
@@ -32,6 +34,8 @@ export const PISTOL_SKINS = [
   { id: 'galaxy', name: 'Galaxy', body: 0x6a3fd0, grip: 0x23204a, tip: 0x46e0ff, shot: 0xc18bff, glow: true },
   { id: 'banana', name: 'Banana', body: 0xffe14d, grip: 0x8a5a2b, tip: 0xfff7b0, shot: 0xffe14d },
   { id: 'melon', name: 'Watermelon', body: 0x3ccf5a, grip: 0xff5d7a, tip: 0x23262e, shot: 0xff7a95 },
+  { id: 'rainbow', name: 'Rainbow Blaster', body: 0xff5d5d, grip: 0x46a6ff, barrel: 0x4cd97b, tip: 0xffd23f, sight: 0xa66bff, glow: true,
+    shot: 0xff5d5d, shots: [0xff5d5d, 0xff9f43, 0xffd23f, 0x4cd97b, 0x46a6ff, 0xa66bff] },
   // The owner's pistol. Like the Golden King, it is never in a crate and
   // only comes from typing the secret word.
   { id: 'gold', name: 'Golden Blaster', secret: true, shine: true, glow: true, body: 0xffcc33, grip: 0xc27c00, tip: 0xfff3b0, shot: 0xfff3b0 },

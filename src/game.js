@@ -9,6 +9,7 @@ export const upgradeCost = lvl => 2 * 2 ** lvl;     // 2, 4, 8, 16, 32 pigeon bu
 
 const GRAVITY = 28, JUMP_V = 11.5, RUN = 8, FLY_SPEED = 9, FLY_UP = 5.5;
 const FALL_Y = -24, BULLET_V = 55, MAX_HEARTS = 2;
+const WHITE = new THREE.Color(0xffffff);
 const GIANT_TIME = 8, GIANT_SIZE = 2.6;   // the bread crumb power-up
 
 
@@ -225,7 +226,11 @@ export function createGame(opts) {
   const coins = opts.pigeonSkin?.coinTrail ? makeCoins(scene, 240) : null;
   let coinT = 0, coinN = 0;
   const bullets = [];
-  const bulletGeo = new THREE.OctahedronGeometry(0.24), bulletMat = new THREE.MeshBasicMaterial({ color: opts.pistolSkin?.shot ?? 0xffe14d });
+  const bulletGeo = new THREE.OctahedronGeometry(0.24);
+  // One colour for every shot, or the next colour from the skin's list each time.
+  const shotColors = opts.pistolSkin?.shots ?? [opts.pistolSkin?.shot ?? 0xffe14d];
+  const bulletMats = shotColors.map(color => new THREE.MeshBasicMaterial({ color }));
+  let shotN = 0;
   const crows = [];
   let T = 0, phase = 'intro', phaseT = 0, grace = 0, kills = 0, spawnT = 6, cawT = 0, emptyT = 0, progress = 0;
   const crowTarget = Math.min(3 + level * 2, 13);
@@ -324,11 +329,13 @@ export function createGame(opts) {
     const aim = new THREE.Vector3();
     if (best) aim.copy(best.pos).addScaledVector(best.vel, best.pos.distanceTo(start) / BULLET_V);
     else aim.copy(camera.position).addScaledVector(cam.dir, 60);
-    const mesh = new THREE.Mesh(bulletGeo, bulletMat);
+    const n = shotN++ % shotColors.length, color = shotColors[n];
+    pigeon.userData.flashMat.color.set(color).lerp(WHITE, 0.45);
+    const mesh = new THREE.Mesh(bulletGeo, bulletMats[n]);
     mesh.position.copy(start);
     scene.add(mesh);
-    bullets.push({ mesh, pos: mesh.position, vel: aim.sub(start).normalize().multiplyScalar(BULLET_V), life: 1.6 });
-    particles.emit(start, 6, { color: [opts.pistolSkin?.shot ?? 0xffe14d, 0xffffff], speed: 3, up: 0.5, size: 0.14, life: 0.3, gravity: 0 });
+    bullets.push({ mesh, pos: mesh.position, vel: aim.sub(start).normalize().multiplyScalar(BULLET_V), life: 1.6, color });
+    particles.emit(start, 6, { color: [color, 0xffffff], speed: 3, up: 0.5, size: 0.14, life: 0.3, gravity: 0 });
     sfx(900, 0.16, 'square', 0.07, -650);
     if (P.ammo === 0) opts.toast?.('Out of ammo!');
   }
@@ -498,7 +505,7 @@ export function createGame(opts) {
       tmp2.copy(b.pos);
       b.pos.addScaledVector(b.vel, dt);
       b.mesh.rotation.x += dt * 20; b.mesh.rotation.y += dt * 14;
-      particles.emit(b.pos, 1, { color: opts.pistolSkin?.shot ?? 0xfff2a0, speed: 0.5, up: 0, size: 0.12, life: 0.25, gravity: 0, spread: 0.05 });
+      particles.emit(b.pos, 1, { color: b.color, speed: 0.5, up: 0, size: 0.12, life: 0.25, gravity: 0, spread: 0.05 });
       // Did the shot pass close to a crow this frame?
       let hit = null;
       const seg = tmp.copy(b.pos).sub(tmp2), len2 = seg.lengthSq() || 1;

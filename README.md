@@ -44,8 +44,9 @@ The lobby has two crates. Each costs **5 pigeon bucks** and pops open with a
 surprise skin you don't have yet, so you never get the same one twice.
 
 - **Pigeon Crate:** 8 pigeon skins, like Lava Bird, Ninja, Party Parrot and Galaxy.
-- **Pistol Crate:** 7 pistol skins, like Bubblegum, Lava, Banana and Watermelon.
-  Each pistol skin also changes the colour of your shots.
+- **Pistol Crate:** 8 pistol skins, like Bubblegum, Lava, Banana and Watermelon.
+  Each pistol skin also changes the colour of your shots, and the Rainbow
+  Blaster fires a different colour every shot.
 
 A new skin is put on straight away. Swap between the ones you own in the
 **Skins** tab. To add a skin of your own, add one line of colours to

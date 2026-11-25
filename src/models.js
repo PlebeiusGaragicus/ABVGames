@@ -61,11 +61,11 @@ export function makePistol(k = PISTOL_SKINS[0]) {
   const gripCol = c(k.grip);
   part(new THREE.BoxGeometry(0.16, 0.2, 0.55), c(k.body), g);
   part(new THREE.BoxGeometry(0.13, 0.3, 0.16), gripCol, g, 0, -0.22, -0.16);
-  const barrel = part(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 6), gripCol, g, 0, 0.02, 0.4);
+  const barrel = part(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 6), k.barrel ? c(k.barrel) : gripCol, g, 0, 0.02, 0.4);
   barrel.rotation.x = Math.PI / 2;
   const tip = part(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 6), tipCol, g, 0, 0.02, 0.57);
   tip.rotation.x = Math.PI / 2;
-  part(new THREE.BoxGeometry(0.06, 0.07, 0.3), tipCol, g, 0, 0.13, -0.05);
+  part(new THREE.BoxGeometry(0.06, 0.07, 0.3), k.sight ? glowy(k.sight, k.glow) : tipCol, g, 0, 0.13, -0.05);
   return g;
 }
 
@@ -186,7 +186,7 @@ export function makePigeon(k = PIGEON_SKINS[0], gun = PISTOL_SKINS[0]) {
   held.add(flash);
   arm.visible = false;
 
-  g.userData = { body, head, wings, legs, arm, hand, held, flash };
+  g.userData = { body, head, wings, legs, arm, hand, held, flash, flashMat: bright };
   return g;
 }
 
