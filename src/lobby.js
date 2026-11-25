@@ -1,6 +1,6 @@
 import { THREE, rand, clamp, sfx, mulberry } from './common.js';
 import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makeRainbow, makeSky, makeCrate, SKY_LOW } from './models.js';
-import { Particles } from './game.js';
+import { Particles, makeCoins } from './game.js';
 
 const CONFETTI = [0xff5d5d, 0xffd23f, 0x4cd97b, 0x46a6ff, 0xa66bff, 0xffffff];
 const CRATE_LOOK = { pigeon: [0x3f8cff, 0x1d3f8a], pistol: [0xff8a3d, 0x9c3f14] };
@@ -59,9 +59,10 @@ export function createLobby() {
   });
 
   const particles = new Particles(scene, 400);
+  const coins = makeCoins(scene, 120);
   const stand = new THREE.Group();   // the pigeon stands in here
   scene.add(stand);
-  let pigeon = null, T = 0, hop = 0, crate = null, wide = true, sparkle = false;
+  let pigeon = null, T = 0, hop = 0, crate = null, wide = true, sparkle = false, coinTrail = false;
 
   function setSkins(pigeonSkin, pistolSkin) {
     if (pigeon) {
@@ -70,6 +71,7 @@ export function createLobby() {
     }
     pigeon = makePigeon(pigeonSkin, pistolSkin);
     sparkle = !!pigeonSkin.sparkle;
+    coinTrail = !!pigeonSkin.coinTrail;
     const hand = pigeon.userData.hand;
     hand.visible = true;
     hand.rotation.x = -1.15;   // pistol pointing at the sky, like a hero
@@ -129,6 +131,8 @@ export function createLobby() {
       const h = hop / 0.9, jump = Math.sin((1 - h) * Math.PI);
       pigeon.position.y = hop > 0 ? jump * 1.1 : 0;
       pigeon.rotation.y = (wide ? -0.5 : -0.35) + Math.sin(T * 0.55) * 0.22 + (hop > 0 ? (1 - h) * Math.PI * 2 : 0);
+      if (coinTrail && hop > 0 && Math.random() < dt * 30)
+        coins.emit(new THREE.Vector3(0, pigeon.position.y + 0.5, 0), 1, { color: [0xffd23f, 0xffc21a, 0xffe680], speed: 1.6, up: 0.5, size: 0.22, life: 1.4, gravity: 5, spread: 0.4 });
       if (sparkle && Math.random() < dt * 9)
         particles.emit(new THREE.Vector3(0, pigeon.position.y + 1.0, 0), 1, { color: [0xffe14d, 0xffffff], speed: 1.2, up: 1.4, size: 0.1, life: 0.8, gravity: 1, spread: 0.7 });
       posePigeon(pigeon, { wing: hop > 0 ? 1.2 + Math.sin(T * 24) * 0.5 : 0.1 + Math.sin(T * 1.8) * 0.04, bob: Math.sin(T * 2.2) * 0.45, hold: 1.95 + Math.sin(T * 1.8) * 0.05 });
@@ -142,6 +146,7 @@ export function createLobby() {
       for (const w of c.g.userData.wings) w.pivot.rotation.z = w.s * f;
     }
     particles.update(dt);
+    coins.update(dt);
   }
 
   // Put the pigeon on the right of a wide window, or in the upper middle of a

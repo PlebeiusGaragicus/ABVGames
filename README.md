@@ -54,7 +54,8 @@ A new skin is put on straight away. Swap between the ones you own in the
 ### The owner's skin
 
 There is one more pigeon skin that is never in a crate: the **Golden King**, a
-shiny golden pigeon with a crown. It is only for the owner of the game. To get
+shiny golden pigeon with a crown, and it leaves a trail of gold coins when it
+flies. It is only for the owner of the game. To get
 it, type the owner's secret word on the lobby screen. The word is set in
 `src/skins.js` (`OWNER_CODE`), and you can change it there.
 

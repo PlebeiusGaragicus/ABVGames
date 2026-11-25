@@ -14,10 +14,10 @@ const GIANT_TIME = 8, GIANT_SIZE = 2.6;   // the bread crumb power-up
 
 // Lots of little tumbling bits (feathers, puffs, confetti) drawn in one go.
 export class Particles {
-  constructor(scene, max = 600) {
+  constructor(scene, max = 600, geo = new THREE.BoxGeometry(1, 0.3, 0.7), mat = flat(0xffffff)) {
     this.max = max;
     this.list = [];
-    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.3, 0.7), flat(0xffffff), max);
+    this.mesh = new THREE.InstancedMesh(geo, mat, max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     this.mesh.count = 0;
@@ -26,14 +26,15 @@ export class Particles {
     this.color = new THREE.Color();
     scene.add(this.mesh);
   }
-  emit(pos, n, { color = 0xffffff, speed = 4, up = 2, size = 0.25, life = 0.8, gravity = 9, spread = 0.3 } = {}) {
+  // base: a starting push shared by every bit, like the speed of whatever dropped it
+  emit(pos, n, { color = 0xffffff, speed = 4, up = 2, size = 0.25, life = 0.8, gravity = 9, spread = 0.3, base = null } = {}) {
     const colors = Array.isArray(color) ? color : [color];
     for (let i = 0; i < n && this.list.length < this.max; i++) {
       const a = Math.random() * Math.PI * 2, e = (Math.random() - 0.3) * Math.PI;
       const s = speed * (0.4 + Math.random() * 0.8);
       this.list.push({
         x: pos.x + rand(-spread, spread), y: pos.y + rand(-spread, spread), z: pos.z + rand(-spread, spread),
-        vx: Math.cos(a) * Math.cos(e) * s, vy: Math.sin(e) * s + up, vz: Math.sin(a) * Math.cos(e) * s,
+        vx: Math.cos(a) * Math.cos(e) * s + (base?.x ?? 0), vy: Math.sin(e) * s + up + (base?.y ?? 0), vz: Math.sin(a) * Math.cos(e) * s + (base?.z ?? 0),
         rx: rand(0, 6), ry: rand(0, 6), spin: rand(-8, 8),
         life: life * rand(0.7, 1.2), age: 0, size: size * rand(0.7, 1.3), gravity,
         color: colors[Math.floor(Math.random() * colors.length)],
@@ -66,6 +67,10 @@ export class Particles {
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
 }
+
+// Gold coins: little discs that glow a bit so they always look shiny.
+export const makeCoins = (scene, max) => new Particles(scene, max,
+  new THREE.CylinderGeometry(0.5, 0.5, 0.14, 10), flat(0xffffff, { emissive: 0xb88a00, emissiveIntensity: 0.9 }));
 
 export function createGame(opts) {
   const level = opts.level;
@@ -215,6 +220,9 @@ export function createGame(opts) {
   const cam = { yaw: startYaw, pitch: 0.3, target: new THREE.Vector3(0, 1.7, 0), dir: new THREE.Vector3() };
 
   const particles = new Particles(scene);
+  // The Golden King drops a trail of spinning gold coins when it flies.
+  const coins = opts.pigeonSkin?.coinTrail ? makeCoins(scene, 240) : null;
+  let coinT = 0, coinN = 0;
   const bullets = [];
   const bulletGeo = new THREE.OctahedronGeometry(0.24), bulletMat = new THREE.MeshBasicMaterial({ color: opts.pistolSkin?.shot ?? 0xffe14d });
   const crows = [];
@@ -553,6 +561,17 @@ export function createGame(opts) {
     pigeon.userData.hand.visible = P.ammo > 0;
     P.invuln -= dt;
     pigeon.visible = P.invuln <= 0 || phase !== 'play' || Math.floor(T * 14) % 2 === 0;
+    if (coins && P.flapping && phase === 'play') {
+      coinT -= dt;
+      if (coinT <= 0) {
+        coinT = 0.04;
+        tmp.set(P.pos.x - Math.sin(P.yaw) * 0.7 * P.size, P.pos.y + 0.55 * P.size, P.pos.z - Math.cos(P.yaw) * 0.7 * P.size);
+        // the coins keep some of the pigeon's speed, so they stream out behind it
+        coins.emit(tmp, 1, { color: [0xffd23f, 0xffc21a, 0xffe680], speed: 1.4, up: 0, size: 0.3 * P.size, life: 1.6, gravity: 2.5, spread: 0.5 * P.size,
+          base: tmp2.set(P.vel.x * 0.75, P.vel.y * 0.6, P.vel.z * 0.75) });
+        if (++coinN % 4 === 0) sfx(1568 + rand(0, 500), 0.06, 'triangle', 0.025);
+      }
+    }
     if (opts.pigeonSkin?.sparkle && Math.random() < dt * 7)
       particles.emit(center(), 1, { color: [0xffe14d, 0xffffff], speed: 1.2, up: 1.2, size: 0.1, life: 0.7, gravity: 1, spread: 0.6 * P.size });
 
@@ -610,6 +629,7 @@ export function createGame(opts) {
     updateBullets(dt);
     updatePickups(dt);
     particles.update(dt);
+    coins?.update(dt);
     updateCamera(dt);
   }
 

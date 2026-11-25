@@ -14,7 +14,7 @@ export const PIGEON_SKINS = [
   { id: 'galaxy', name: 'Galaxy', body: 0x5b3fb5, chest: 0x8e5bd0, head: 0x33206e, wing: 0x4a2f9c, tip: 0x1f1447, neck: 0xff6fd8, collar: 0x46e0ff, beak: 0xffd23f, legs: 0xff9d4d, eye: 0x46e0ff, glow: true },
   // The owner's skin. It is never in a crate. The only way to get it is to
   // type the secret word in the lobby.
-  { id: 'owner', name: 'Golden King', secret: true, crown: true, shine: true, sparkle: true,
+  { id: 'owner', name: 'Golden King', secret: true, crown: true, shine: true, sparkle: true, coinTrail: true,
     body: 0xffcc33, chest: 0xffe98a, head: 0xffb81c, wing: 0xf5ae14, tip: 0xc27c00, neck: 0xfff3c4, collar: 0xd92b3a, beak: 0xff7a1a, legs: 0xff7a1a, eye: 0xffffff },
 ];
 
