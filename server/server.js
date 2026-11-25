@@ -547,7 +547,10 @@ function openWindow() {
   if (NO_WINDOW) return;
   if (windowProc) {
     // Already open: ask Hyprland to bring it to the front.
-    run('hyprctl', ['dispatch', 'focuswindow', `class:${WM_CLASS}`]);
+    // Newer Hyprland (Lua config) takes the first form, older takes the second.
+    run('hyprctl', ['dispatch', `hl.dsp.focus({ window = "class:${WM_CLASS}" })`]).then((r) => {
+      if (!r.ok || /error/i.test(r.stdout + r.stderr)) run('hyprctl', ['dispatch', 'focuswindow', `class:${WM_CLASS}`]);
+    });
     return;
   }
   const profile = path.join(DATA, 'browser');
