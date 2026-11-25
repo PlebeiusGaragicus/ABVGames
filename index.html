@@ -54,6 +54,69 @@
   /* narrow windows: stack things so nothing overlaps */
   @media (max-width: 1100px) { #top { top: 66px; font-size: 16px; } #help { font-size: 12px; } #gear { bottom: 50px; } #giant { bottom: 150px; } }
 
+  /* ---------- the lobby ---------- */
+  #lobby { position: fixed; inset: 0; z-index: 10; display: grid; pointer-events: none; overflow: hidden;
+    grid-template-columns: min(620px, 48vw) 1fr; grid-template-rows: 1fr auto auto 1fr; column-gap: 0;
+    grid-template-areas: ". art" "title art" "controls art" ". art";
+    background: linear-gradient(90deg, #0b1c4acc 0%, #12357f88 34%, #12357f00 62%); }
+  #lobbyTitle { grid-area: title; margin: 0 0 10px 4vw; font-size: clamp(36px, 5.2vw, 80px); line-height: .95; letter-spacing: 2px; text-shadow: 0 6px 0 #0005, 0 0 26px #0b1c4a; }
+  #lobbyTitle span { color: #ffd23f; display: block; }
+  #art { grid-area: art; position: relative; min-height: 170px; }
+  #controls { grid-area: controls; margin-left: 4vw; display: flex; flex-direction: column; gap: 12px; pointer-events: auto; min-width: 0; }
+  #playRow { display: flex; align-items: center; gap: 16px; }
+  .go { font-size: 34px; font-weight: 900; padding: 10px 54px; border-radius: 22px; background: linear-gradient(160deg, #ffb53d, #f0612f);
+    box-shadow: 0 9px 0 #0005; transition: transform .1s, box-shadow .1s; }
+  .go:hover { transform: translateY(-4px); box-shadow: 0 13px 0 #0005; }
+  .go:active { transform: translateY(5px); box-shadow: 0 4px 0 #0005; }
+  .go small { display: block; font-size: 14px; font-weight: 600; opacity: .9; }
+  #lobbyBucks { position: static; color: #c9ffb0; font-weight: 800; }
+  #lobbyBucks small { font-size: 15px; color: #fff; font-weight: 600; }
+  #tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  #tabs button { font-size: 18px; font-weight: 800; padding: 6px 16px; border-radius: 14px 14px 4px 4px; background: #0b1c4a99; }
+  #tabs button:hover { background: #2a62d9; }
+  #tabs button.on { background: #ffd23f; color: #3a2a00; }
+  #panel { background: #0b1c4ab8; border-radius: 6px 20px 20px 20px; padding: 14px; margin-top: -12px; min-height: 150px; }
+  #panel section { display: none; }
+  #panel section.on { display: block; }
+  #panel #shop { background: none; padding: 0; }
+  #panel h4 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
+  #panel h4 b { color: #ffd23f; font-weight: 800; }
+  #panel p { margin: 0 0 8px; font-size: 16px; }
+  #lobby .card, .crate { width: min(250px, 42vw); box-sizing: border-box; }
+  #lobby .cards { gap: 12px; }
+  #lobby .buy { font-size: 16px; }
+  .crate { padding: 12px 14px; border-radius: 18px; text-align: center; box-shadow: 0 7px 0 #0004; }
+  .crate.k1 { background: linear-gradient(160deg, #46b9ff, #2a62d9); }
+  .crate.k2 { background: linear-gradient(160deg, #ff9d4d, #d9482a); }
+  .crate h2 { margin: 4px 0 0; font-size: 22px; }
+  .crate .d { font-size: 14px; min-height: 36px; }
+  .box { width: 62px; height: 62px; margin: 2px auto 0; border-radius: 8px; border: 6px solid #0005; box-sizing: border-box; background: #fff3;
+    font-size: 38px; font-weight: 900; line-height: 50px; text-shadow: 0 3px 0 #0006; }
+  .crate:hover .box { animation: wiggle .45s infinite; }
+  @keyframes wiggle { 25% { transform: rotate(-7deg); } 75% { transform: rotate(7deg); } }
+  .tiles { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .tile { width: 50px; height: 50px; border-radius: 14px; border: 4px solid #fff5; box-sizing: border-box; padding: 0; box-shadow: 0 4px 0 #0004;
+    font-size: 24px; font-weight: 900; }
+  .tile:hover:not(:disabled) { transform: translateY(-3px); }
+  .tile.on { border-color: #ffd23f; box-shadow: 0 0 0 3px #ffd23f, 0 4px 0 #0004; }
+  .tile:disabled { background: #0005 !important; color: #fff8; cursor: default; border-style: dashed; }
+  #lobby.busy #controls { pointer-events: none; opacity: .75; }
+  #reveal { position: absolute; left: 50%; top: 7%; transform: translateX(-50%); text-align: center; pointer-events: auto; white-space: nowrap;
+    background: #0b1c4ad9; border: 4px solid #ffd23f; border-radius: 22px; padding: 10px 26px 14px; animation: pop .4s; }
+  #reveal small { display: block; font-size: 16px; font-weight: 800; color: #ffd23f; letter-spacing: 1px; }
+  #reveal b { display: block; font-size: clamp(26px, 4vw, 44px); line-height: 1.1; text-shadow: 0 4px 0 #0005; }
+  #reveal button { margin-top: 8px; font-size: 18px; font-weight: 800; padding: 4px 22px; border-radius: 12px; background: #23b14d; box-shadow: 0 4px 0 #0004; }
+  @media (max-width: 999px) {
+    #lobby { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; grid-template-areas: "title" "art" "controls";
+      background: linear-gradient(0deg, #0b1c4acc 0%, #12357f66 45%, #12357f00 70%); padding: 12px 14px 14px; box-sizing: border-box; }
+    #lobbyTitle { margin: 0; text-align: center; font-size: clamp(34px, 9vw, 64px); }
+    #lobbyTitle span { display: inline; }
+    #controls { margin: 0; align-items: center; }
+    #panel { align-self: stretch; border-radius: 20px; margin-top: 0; }
+    .cards, .tiles { justify-content: center; }
+    #panel h4, #panel p { text-align: center; }
+  }
+
   /* ---------- menu, pause, win and lose screens ---------- */
   #menu { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 14px; padding: 16px; box-sizing: border-box; text-align: center; overflow: auto;
@@ -62,11 +125,6 @@
   #menu h1 span { color: #ffd23f; }
   #sub { margin: 0; font-size: 20px; max-width: 720px; }
   button { font: inherit; color: #fff; border: 0; cursor: pointer; }
-  #go { font-size: 34px; font-weight: 900; padding: 10px 54px; border-radius: 22px; background: linear-gradient(160deg, #ffb53d, #f0612f);
-    box-shadow: 0 9px 0 #0005; transition: transform .1s, box-shadow .1s; }
-  #go:hover { transform: translateY(-4px); box-shadow: 0 13px 0 #0005; }
-  #go:active { transform: translateY(5px); box-shadow: 0 4px 0 #0005; }
-  #go small { display: block; font-size: 14px; font-weight: 600; opacity: .9; }
   #quit { font-size: 17px; padding: 6px 20px; border-radius: 14px; background: #fff3; }
   #quit:hover { background: #fff5; }
   #shop { background: #0b1c4a99; border-radius: 24px; padding: 12px 18px 16px; }
@@ -86,7 +144,7 @@
   .buy:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 #0004; }
   .buy:disabled { background: #0003; box-shadow: none; cursor: default; opacity: .8; }
   #keys { margin: 0; font-size: 15px; opacity: .92; }
-  #keys kbd { font: inherit; font-weight: 800; background: #fff3; border-radius: 6px; padding: 0 7px; }
+  #keys kbd, #keys2 kbd { font: inherit; font-weight: 800; background: #fff3; border-radius: 6px; padding: 0 7px; }
 </style>
 </head>
 <body>
@@ -113,10 +171,47 @@
   <div id="flash"></div>
 </div>
 
-<div id="menu">
+<div id="lobby">
+  <h1 id="lobbyTitle">PIGEON <span>PARKOUR</span></h1>
+  <div id="art"><div id="reveal" class="hidden"><small></small><b></b><button>Awesome!</button></div></div>
+  <div id="controls">
+    <div id="playRow">
+      <button id="lobbyGo" class="go">PLAY</button>
+      <div id="lobbyBucks" class="pill"><svg class="i"><use href="#buck"/></svg> <span id="lobbyBucksN">0</span> <small>pigeon bucks</small></div>
+    </div>
+    <div id="tabs">
+      <button data-tab="crates">Crates</button>
+      <button data-tab="skins">Skins</button>
+      <button data-tab="upgrades">Upgrades</button>
+      <button data-tab="how">How to play</button>
+    </div>
+    <div id="panel">
+      <section data-tab="crates">
+        <div class="cards">
+          <div class="crate k1" data-kind="pigeon"><div class="box">?</div><h2>Pigeon Crate</h2><div class="d"></div><button class="buy"></button></div>
+          <div class="crate k2" data-kind="pistol"><div class="box">?</div><h2>Pistol Crate</h2><div class="d"></div><button class="buy"></button></div>
+        </div>
+      </section>
+      <section data-tab="skins">
+        <h4>Pigeon: <b id="eqPigeon"></b></h4>
+        <div class="tiles" data-kind="pigeon"></div>
+        <h4>Pistol: <b id="eqPistol"></b></h4>
+        <div class="tiles" data-kind="pistol"></div>
+      </section>
+      <section data-tab="upgrades" id="upSlot"></section>
+      <section data-tab="how">
+        <p>Hop across the clouds to the golden nest. Crows chase you: two pecks and you are out!</p>
+        <p>Find a <b>pigeon pistol</b> to zap crows, or a <b>bread crumb</b> to turn GIANT and stomp them. Every crow is 1 pigeon buck.</p>
+        <p id="keys2"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrow keys</kbd> look &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Esc</kbd> pause</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div id="menu" class="hidden">
   <h1 id="title">PIGEON <span>PARKOUR</span></h1>
   <p id="sub"></p>
-  <button id="go">PLAY</button>
+  <button id="go" class="go">PLAY</button>
   <button id="quit" class="hidden">Back to the menu (Esc)</button>
   <div id="shop">
     <h3>Upgrade shop &nbsp;·&nbsp; You have <b><svg class="i"><use href="#buck"/></svg> <span id="wallet">0</span></b> pigeon bucks</h3>

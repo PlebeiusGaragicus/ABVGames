@@ -1,7 +1,11 @@
-import { THREE } from './common.js';
+import { THREE, clamp } from './common.js';
+import { PIGEON_SKINS, PISTOL_SKINS } from './skins.js';
 
 // Everything here is built from simple low-poly shapes with flat shading.
 export const flat = (color, o = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...o });
+
+// Glowing parts shine a bit by themselves.
+const glowy = (color, on) => on ? flat(color, { emissive: color, emissiveIntensity: 0.55 }) : color;
 
 function part(geo, color, parent, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, typeof color === 'number' ? flat(color) : color);
@@ -49,43 +53,44 @@ export function cloudGeometry(r, rng) {
 }
 
 // A toy blaster, pointing along +z.
-export function makePistol() {
+export function makePistol(k = PISTOL_SKINS[0]) {
   const g = new THREE.Group();
-  part(new THREE.BoxGeometry(0.16, 0.2, 0.55), 0xff6b2c, g);
-  part(new THREE.BoxGeometry(0.13, 0.3, 0.16), 0x2b6fff, g, 0, -0.22, -0.16);
-  const barrel = part(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 6), 0x2b6fff, g, 0, 0.02, 0.4);
+  const tipCol = glowy(k.tip, k.glow);
+  part(new THREE.BoxGeometry(0.16, 0.2, 0.55), k.body, g);
+  part(new THREE.BoxGeometry(0.13, 0.3, 0.16), k.grip, g, 0, -0.22, -0.16);
+  const barrel = part(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 6), k.grip, g, 0, 0.02, 0.4);
   barrel.rotation.x = Math.PI / 2;
-  const tip = part(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 6), 0xffd23f, g, 0, 0.02, 0.57);
+  const tip = part(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 6), tipCol, g, 0, 0.02, 0.57);
   tip.rotation.x = Math.PI / 2;
-  part(new THREE.BoxGeometry(0.06, 0.07, 0.3), 0xffd23f, g, 0, 0.13, -0.05);
+  part(new THREE.BoxGeometry(0.06, 0.07, 0.3), tipCol, g, 0, 0.13, -0.05);
   return g;
 }
 
 // The hero. Feet at the origin, facing +z, about 1.7 tall.
-export function makePigeon() {
+export function makePigeon(k = PIGEON_SKINS[0], gun = PISTOL_SKINS[0]) {
   const g = new THREE.Group();
   const body = new THREE.Group();
   g.add(body);
-  const GREY = 0xa9b2c6, DARK = 0x6c7691, WING = 0x7f89a3, TIP = 0x474d66;
+  const GREY = k.body, DARK = k.head, WING = k.wing, TIP = k.tip;
 
   const torso = part(ICO1, GREY, body, 0, 0.78, -0.05);
   torso.scale.set(0.5, 0.48, 0.72);
-  const chest = part(ICO1, 0xcfd5e2, body, 0, 0.74, 0.3);
+  const chest = part(ICO1, k.chest, body, 0, 0.74, 0.3);
   chest.scale.set(0.38, 0.36, 0.36);
-  const neck = part(new THREE.CylinderGeometry(0.19, 0.3, 0.42, 7), 0x2fa98c, body, 0, 1.14, 0.36);
+  const neck = part(new THREE.CylinderGeometry(0.19, 0.3, 0.42, 7), glowy(k.neck, k.glow), body, 0, 1.14, 0.36);
   neck.rotation.x = 0.3;
-  const collar = part(new THREE.CylinderGeometry(0.26, 0.32, 0.14, 7), 0x8e5bd0, body, 0, 1.0, 0.32);
+  const collar = part(new THREE.CylinderGeometry(0.26, 0.32, 0.14, 7), glowy(k.collar, k.glow), body, 0, 1.0, 0.32);
   collar.rotation.x = 0.3;
 
   const head = new THREE.Group();
   head.position.set(0, 1.42, 0.44);
   body.add(head);
   part(ICO1, DARK, head).scale.setScalar(0.27);
-  const beak = part(new THREE.ConeGeometry(0.085, 0.28, 5), 0xffa62b, head, 0, -0.04, 0.34);
+  const beak = part(new THREE.ConeGeometry(0.085, 0.28, 5), k.beak, head, 0, -0.04, 0.34);
   beak.rotation.x = Math.PI / 2;
   part(new THREE.BoxGeometry(0.12, 0.07, 0.1), 0xf4f4f4, head, 0, 0.03, 0.25);
   for (const s of [-1, 1]) {
-    part(ICO0, 0xff8a1f, head, s * 0.2, 0.06, 0.14).scale.setScalar(0.085);
+    part(ICO0, glowy(k.eye, k.glow), head, s * 0.2, 0.06, 0.14).scale.setScalar(0.085);
     const pupil = part(ICO0, 0x16161d, head, s * 0.255, 0.06, 0.17);
     pupil.scale.setScalar(0.045);
     pupil.castShadow = false;
@@ -111,14 +116,14 @@ export function makePigeon() {
     const pivot = new THREE.Group();
     pivot.position.set(s * 0.2, 0.42, 0);
     g.add(pivot);
-    part(new THREE.CylinderGeometry(0.045, 0.045, 0.42, 5), 0xff7a59, pivot, 0, -0.2, 0);
-    part(new THREE.BoxGeometry(0.2, 0.06, 0.32), 0xff7a59, pivot, 0, -0.39, 0.08);
+    part(new THREE.CylinderGeometry(0.045, 0.045, 0.42, 5), k.legs, pivot, 0, -0.2, 0);
+    part(new THREE.BoxGeometry(0.2, 0.06, 0.32), k.legs, pivot, 0, -0.39, 0.08);
     legs.push(pivot);
   }
 
   const hand = new THREE.Group();
-  hand.position.set(0.66, 0.92, 0.42);
-  hand.add(makePistol());
+  hand.position.set(1.2, 0.45, 0.22);
+  hand.add(makePistol(gun));
   hand.scale.setScalar(1.25);
   hand.visible = false;
   body.add(hand);
@@ -128,9 +133,17 @@ export function makePigeon() {
 }
 
 // wing: 0 = folded, about 1.5 = spread flat. walk and bob are in radians.
-export function posePigeon(g, { wing = 0, walk = 0, bob = 0, tilt = 0 }) {
-  const { body, head, wings, legs } = g.userData;
-  for (const w of wings) w.pivot.rotation.z = w.s * wing;
+// hold: how far one wing lifts out to hold the pistol (0 = not holding,
+// about 0.9 = out to the side, about 2 = up in the air). The pistol sits at
+// the tip of that wing.
+export function posePigeon(g, { wing = 0, walk = 0, bob = 0, tilt = 0, hold = 0 }) {
+  const { body, head, wings, legs, hand } = g.userData;
+  for (const w of wings) { w.pivot.rotation.z = w.s * wing; w.pivot.rotation.x = 0; }
+  if (hold) {
+    wings[1].pivot.rotation.z = hold;
+    wings[1].pivot.rotation.x = -0.25;
+    hand.position.set(0.47 + Math.sin(hold) * 1.0, 1.08 - Math.cos(hold) * 1.0, 0.5);
+  }
   legs[0].rotation.x = walk; legs[1].rotation.x = -walk;
   head.position.z = 0.44 + bob * 0.09;
   body.rotation.x = tilt;
@@ -163,6 +176,51 @@ export function makeCrow() {
   }
   part(new THREE.BoxGeometry(0.5, 0.08, 0.75), DARK, g, 0, 0.05, -1.05);
   g.userData = { wings };
+  return g;
+}
+
+export const SKY_TOP = new THREE.Color(0x2f7fe8), SKY_LOW = new THREE.Color(0xd4ecff);
+
+// A big ball of sky around everything: deep blue up top, pale at the horizon.
+export function makeSky() {
+  const geo = new THREE.SphereGeometry(480, 20, 14);
+  const p = geo.attributes.position, col = [], c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    c.copy(SKY_LOW).lerp(SKY_TOP, clamp(p.getY(i) / 480 * 1.6, 0, 1) ** 0.8);
+    col.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+}
+
+// A surprise crate with a big question mark on every side.
+export function makeCrate(color = 0x3f8cff, trim = 0x1d3f8a) {
+  const g = new THREE.Group();
+  part(new THREE.BoxGeometry(0.9, 0.9, 0.9), color, g);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])
+    part(new THREE.BoxGeometry(0.14, 1.0, 0.14), trim, g, sx * 0.42, 0, sz * 0.42);
+  for (const sy of [-1, 1]) {
+    part(new THREE.BoxGeometry(1.0, 0.12, 0.14), trim, g, 0, sy * 0.44, 0.42);
+    part(new THREE.BoxGeometry(1.0, 0.12, 0.14), trim, g, 0, sy * 0.44, -0.42);
+    part(new THREE.BoxGeometry(0.14, 0.12, 1.0), trim, g, 0.42, sy * 0.44, 0);
+    part(new THREE.BoxGeometry(0.14, 0.12, 1.0), trim, g, -0.42, sy * 0.44, 0);
+  }
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const x = cv.getContext('2d');
+  x.font = '900 110px system-ui, sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.lineWidth = 12; x.strokeStyle = '#0006'; x.strokeText('?', 64, 70);
+  x.fillStyle = '#fff'; x.fillText('?', 64, 70);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+  for (let i = 0; i < 4; i++) {
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), mat);
+    q.rotation.y = i * Math.PI / 2;
+    q.translateZ(0.46);
+    g.add(q);
+  }
   return g;
 }
 

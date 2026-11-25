@@ -1,5 +1,5 @@
 import { THREE, keys, wasPressed, mouse, axisX, axisY, lookX, lookY, edgeLook, clamp, wrapAngle, rand, sfx, jingle, mulberry } from './common.js';
-import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makePistol, makeBread, makeNest, makeFlag, makeRainbow } from './models.js';
+import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makePistol, makeBread, makeNest, makeFlag, makeRainbow, makeSky, SKY_LOW } from './models.js';
 
 // ---------- the upgrade rules ----------
 export const MAX_UPGRADE = 5;
@@ -11,10 +11,9 @@ const GRAVITY = 28, JUMP_V = 11.5, RUN = 8, FLY_SPEED = 9, FLY_UP = 5.5;
 const FALL_Y = -24, BULLET_V = 55, MAX_HEARTS = 2;
 const GIANT_TIME = 8, GIANT_SIZE = 2.6;   // the bread crumb power-up
 
-const SKY_TOP = new THREE.Color(0x2f7fe8), SKY_LOW = new THREE.Color(0xd4ecff);
 
 // Lots of little tumbling bits (feathers, puffs, confetti) drawn in one go.
-class Particles {
+export class Particles {
   constructor(scene, max = 600) {
     this.max = max;
     this.list = [];
@@ -79,16 +78,7 @@ export function createGame(opts) {
   scene.fog = new THREE.Fog(SKY_LOW.getHex(), 70, 270);
   const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 700);
 
-  const skyGeo = new THREE.SphereGeometry(480, 20, 14);
-  {
-    const p = skyGeo.attributes.position, col = [], c = new THREE.Color();
-    for (let i = 0; i < p.count; i++) {
-      c.copy(SKY_LOW).lerp(SKY_TOP, clamp(p.getY(i) / 480 * 1.6, 0, 1) ** 0.8);
-      col.push(c.r, c.g, c.b);
-    }
-    skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  }
-  const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  const sky = makeSky();
   scene.add(sky);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x7fa2e0, 1.4));
@@ -192,7 +182,7 @@ export function createGame(opts) {
   // ---------- pickups: pigeon pistols and bread crumbs ----------
   function makePickup(c, kind) {
     const g = new THREE.Group();
-    const item = kind === 'bread' ? makeBread() : makePistol();
+    const item = kind === 'bread' ? makeBread() : makePistol(opts.pistolSkin);
     item.scale.setScalar(kind === 'bread' ? 1.5 : 2.3);
     g.add(item);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.07, 4, 20),
@@ -207,7 +197,7 @@ export function createGame(opts) {
   const pickups = [...pistolSpots.map(c => makePickup(c, 'pistol')), ...crumbSpots.map(c => makePickup(c, 'bread'))];
 
   // ---------- the pigeon ----------
-  const pigeon = makePigeon();
+  const pigeon = makePigeon(opts.pigeonSkin, opts.pistolSkin);
   scene.add(pigeon);
   const blob = new THREE.Mesh(new THREE.CircleGeometry(0.62, 14),
     new THREE.MeshBasicMaterial({ color: 0x1b2a55, transparent: true, opacity: 0.3, depthWrite: false }));
@@ -226,7 +216,7 @@ export function createGame(opts) {
 
   const particles = new Particles(scene);
   const bullets = [];
-  const bulletGeo = new THREE.OctahedronGeometry(0.24), bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe14d });
+  const bulletGeo = new THREE.OctahedronGeometry(0.24), bulletMat = new THREE.MeshBasicMaterial({ color: opts.pistolSkin?.shot ?? 0xffe14d });
   const crows = [];
   let T = 0, phase = 'intro', phaseT = 0, grace = 0, kills = 0, spawnT = 6, cawT = 0, emptyT = 0, progress = 0;
   const crowTarget = Math.min(3 + level * 2, 13);
@@ -328,7 +318,7 @@ export function createGame(opts) {
     mesh.position.copy(start);
     scene.add(mesh);
     bullets.push({ mesh, pos: mesh.position, vel: aim.sub(start).normalize().multiplyScalar(BULLET_V), life: 1.6 });
-    particles.emit(start, 6, { color: [0xffe14d, 0xffffff], speed: 3, up: 0.5, size: 0.14, life: 0.3, gravity: 0 });
+    particles.emit(start, 6, { color: [opts.pistolSkin?.shot ?? 0xffe14d, 0xffffff], speed: 3, up: 0.5, size: 0.14, life: 0.3, gravity: 0 });
     sfx(900, 0.16, 'square', 0.07, -650);
     if (P.ammo === 0) opts.toast?.('Out of ammo!');
   }
@@ -498,7 +488,7 @@ export function createGame(opts) {
       tmp2.copy(b.pos);
       b.pos.addScaledVector(b.vel, dt);
       b.mesh.rotation.x += dt * 20; b.mesh.rotation.y += dt * 14;
-      particles.emit(b.pos, 1, { color: 0xfff2a0, speed: 0.5, up: 0, size: 0.12, life: 0.25, gravity: 0, spread: 0.05 });
+      particles.emit(b.pos, 1, { color: opts.pistolSkin?.shot ?? 0xfff2a0, speed: 0.5, up: 0, size: 0.12, life: 0.25, gravity: 0, spread: 0.05 });
       // Did the shot pass close to a crow this frame?
       let hit = null;
       const seg = tmp.copy(b.pos).sub(tmp2), len2 = seg.lengthSq() || 1;
@@ -558,7 +548,7 @@ export function createGame(opts) {
     } else {
       bob = Math.sin(T * 2.2) * 0.4;
     }
-    posePigeon(pigeon, { wing, walk, bob, tilt });
+    posePigeon(pigeon, { wing, walk, bob, tilt, hold: P.ammo > 0 && !P.flapping && phase === 'play' ? 1.2 : 0 });
     pigeon.rotation.set(0, P.yaw, P.spin);
     pigeon.userData.hand.visible = P.ammo > 0;
     P.invuln -= dt;

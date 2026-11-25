@@ -1,5 +1,7 @@
 import { THREE, wasPressed, endFrame, mouse, disposeScene, sfx, jingle, clamp } from './common.js';
 import { createGame, MAX_UPGRADE, FLY_TIME, AMMO_CAP, upgradeCost } from './game.js';
+import { createLobby } from './lobby.js';
+import { PIGEON_SKINS, PISTOL_SKINS, CRATE_COST, skinById } from './skins.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -13,25 +15,40 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 // ---------- saved progress ----------
 const SAVE_KEY = 'pigeonparkour.save';
-const save = { bucks: 0, fly: 0, ammo: 0, level: 1 };
+const SKINS = { pigeon: PIGEON_SKINS, pistol: PISTOL_SKINS };
+const save = { bucks: 0, fly: 0, ammo: 0, level: 1, skins: {}, eq: {} };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* start fresh */ }
 save.fly = clamp(save.fly | 0, 0, MAX_UPGRADE); save.ammo = clamp(save.ammo | 0, 0, MAX_UPGRADE);
 save.level = Math.max(1, save.level | 0); save.bucks = Math.max(0, save.bucks | 0);
+if (typeof save.skins !== 'object' || !save.skins) save.skins = {};
+if (typeof save.eq !== 'object' || !save.eq) save.eq = {};
+for (const kind of ['pigeon', 'pistol']) {
+  const list = SKINS[kind], first = list[0].id;
+  const owned = Array.isArray(save.skins[kind]) ? save.skins[kind].filter(id => list.some(s => s.id === id)) : [];
+  if (!owned.includes(first)) owned.unshift(first);   // you always own the starter skin
+  save.skins[kind] = owned;
+  if (!owned.includes(save.eq[kind])) save.eq[kind] = first;
+}
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* fine */ } };
+const worn = kind => skinById(SKINS[kind], save.eq[kind]);
 
 // ---------- game state ----------
+const lobby = createLobby();
+lobby.setSkins(worn('pigeon'), worn('pistol'));
 let game = null;
-let mode = 'menu';          // menu | play | pause | won | dead
+let mode = 'menu';          // menu (the lobby) | play | pause | won | dead
 let pausedAt = 0, runBucks = 0;
 
 const HEART = '<svg class="i"><use href="#heart"/></svg>';
 const BUCK = '<svg class="i"><use href="#buck"/></svg>';
+const hex = n => '#' + n.toString(16).padStart(6, '0');
 
 function newGame() {
   if (game) disposeScene(game.scene);
   runBucks = 0;
   game = createGame({
     level: save.level, fly: save.fly, ammo: save.ammo,
+    pigeonSkin: worn('pigeon'), pistolSkin: worn('pistol'),
     toast,
     onKill(pos) {
       save.bucks++; runBucks++; store();
@@ -50,7 +67,7 @@ function newGame() {
   hudCache = {};
 }
 
-// ---------- the menu and the shop ----------
+// ---------- the upgrade shop ----------
 const UP = {
   fly: {
     desc: l => l === 0 ? 'Hold Space in the air to flap and fly!' : `You can fly for ${FLY_TIME[l]} seconds.`,
@@ -64,6 +81,7 @@ const UP = {
 
 function drawShop() {
   $('wallet').textContent = save.bucks;
+  $('lobbyBucksN').textContent = save.bucks;
   for (const card of document.querySelectorAll('.card')) {
     const id = card.dataset.up, lvl = save[id], u = UP[id];
     card.querySelector('.d').textContent = u.desc(lvl);
@@ -84,19 +102,112 @@ for (const card of document.querySelectorAll('.card')) {
     save.bucks -= cost; save[id]++; store();
     game?.setUpgrades(save.fly, save.ammo);
     jingle([523, 784, 1047], 0.08, 'triangle');
-    drawShop();
+    drawShop(); drawCrates();
   });
 }
 
+// ---------- crates and skins ----------
+const missing = kind => SKINS[kind].filter(s => !save.skins[kind].includes(s.id));
+const swatch = (kind, s) => kind === 'pigeon'
+  ? `linear-gradient(135deg, ${hex(s.head)} 0 30%, ${hex(s.neck)} 30% 42%, ${hex(s.body)} 42% 78%, ${hex(s.tip)} 78%)`
+  : `linear-gradient(135deg, ${hex(s.grip)} 0 28%, ${hex(s.body)} 28% 76%, ${hex(s.tip)} 76%)`;
+
+function drawCrates() {
+  for (const card of document.querySelectorAll('.crate')) {
+    const kind = card.dataset.kind, total = SKINS[kind].length - 1, left = missing(kind).length;
+    const b = card.querySelector('.buy');
+    card.querySelector('.d').textContent = left
+      ? `A surprise ${kind} skin! You have found ${total - left} of ${total}.`
+      : `You found all ${total} ${kind} skins!`;
+    if (!left) { b.textContent = 'ALL FOUND!'; b.disabled = true; continue; }
+    b.innerHTML = `Open — ${BUCK} ${CRATE_COST}`;
+    b.disabled = save.bucks < CRATE_COST;
+    b.title = b.disabled ? `You need ${CRATE_COST - save.bucks} more pigeon bucks. Zap crows to earn them!` : '';
+  }
+}
+
+function drawSkins() {
+  for (const row of document.querySelectorAll('.tiles')) {
+    const kind = row.dataset.kind;
+    row.innerHTML = '';
+    for (const s of SKINS[kind]) {
+      const b = document.createElement('button'), have = save.skins[kind].includes(s.id);
+      b.className = 'tile' + (save.eq[kind] === s.id ? ' on' : '');
+      b.disabled = !have;
+      b.title = have ? s.name : 'Hidden in a crate';
+      if (have) b.style.background = swatch(kind, s); else b.textContent = '?';
+      b.addEventListener('click', () => {
+        save.eq[kind] = s.id; store();
+        lobby.setSkins(worn('pigeon'), worn('pistol'));
+        sfx(700, 0.08, 'triangle', 0.06, 200);
+        drawSkins();
+      });
+      row.append(b);
+    }
+  }
+  $('eqPigeon').textContent = worn('pigeon').name;
+  $('eqPistol').textContent = worn('pistol').name;
+}
+
+function drawLobby() {
+  $('lobbyGo').innerHTML = `PLAY<small>Course ${save.level}</small>`;
+  drawShop(); drawCrates(); drawSkins();
+}
+
+// Pay, drop a crate into the lobby, and when it pops, wear what was inside.
+function openCrate(kind) {
+  const left = missing(kind);
+  if (mode !== 'menu' || lobby.busy || !left.length || save.bucks < CRATE_COST) return;
+  const prize = left[Math.floor(Math.random() * left.length)];
+  save.bucks -= CRATE_COST;
+  save.skins[kind].push(prize.id);
+  save.eq[kind] = prize.id;
+  store();
+  $('lobby').classList.add('busy');
+  $('reveal').classList.add('hidden');
+  drawShop(); drawCrates();
+  lobby.openCrate(kind, () => {
+    lobby.setSkins(worn('pigeon'), worn('pistol'));
+    lobby.celebrate();
+    jingle([523, 659, 784, 1047, 1319], 0.09, 'square', 0.07);
+    $('reveal').querySelector('small').textContent = `NEW ${kind.toUpperCase()} SKIN!`;
+    $('reveal').querySelector('b').textContent = prize.name;
+    $('reveal').classList.remove('hidden');
+    $('lobby').classList.remove('busy');
+    drawLobby();
+  });
+}
+for (const card of document.querySelectorAll('.crate'))
+  card.querySelector('.buy').addEventListener('click', () => openCrate(card.dataset.kind));
+$('reveal').querySelector('button').addEventListener('click', () => $('reveal').classList.add('hidden'));
+
+function showTab(name) {
+  for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === name);
+  for (const s of document.querySelectorAll('#panel section')) s.classList.toggle('on', s.dataset.tab === name);
+  resize();
+}
+for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => { sfx(600, 0.05, 'triangle', 0.05); showTab(b.dataset.tab); });
+
+// ---------- screens ----------
+function showLobby() {
+  $('upSlot').append($('shop'));             // the upgrade shop lives in its tab here
+  $('menu').classList.add('hidden');
+  $('hud').classList.add('hidden');
+  $('reveal').classList.add('hidden');
+  $('lobby').classList.remove('hidden');
+  canvas.style.cursor = '';
+  if (document.pointerLockElement) document.exitPointerLock();
+  lobby.setSkins(worn('pigeon'), worn('pistol'));
+  drawLobby();
+  resize();
+}
+
+// The pause, win and lose screens, drawn over the game.
 function showMenu() {
   const t = $('title'), sub = $('sub'), go = $('go');
   const crows = game?.kills ?? 0;
   const earned = `You zapped ${crows} crow${crows === 1 ? '' : 's'} and earned ${runBucks} pigeon buck${runBucks === 1 ? '' : 's'}.`;
-  if (mode === 'menu') {
-    t.innerHTML = 'PIGEON <span>PARKOUR</span>';
-    sub.textContent = 'Hop across the clouds to the golden nest. Watch out for crows: two pecks and you are out! Find a pigeon pistol to zap them, or a bread crumb to turn GIANT and stomp them.';
-    go.innerHTML = `PLAY<small>Course ${save.level}</small>`;
-  } else if (mode === 'pause') {
+  if (mode === 'pause') {
     t.innerHTML = 'PAUSED';
     sub.textContent = 'Take a breath. You can buy upgrades here too.';
     go.innerHTML = 'KEEP PLAYING';
@@ -109,8 +220,10 @@ function showMenu() {
     sub.textContent = `Course ${save.level - 1} complete! ${earned}`;
     go.innerHTML = `NEXT COURSE<small>Course ${save.level}</small>`;
   }
-  $('quit').classList.toggle('hidden', mode === 'menu');
+  $('menu').insertBefore($('shop'), $('keys'));
+  $('quit').classList.remove('hidden');
   drawShop();
+  $('lobby').classList.add('hidden');
   $('menu').classList.remove('hidden');
   $('hud').classList.add('hidden');
   canvas.style.cursor = '';
@@ -123,10 +236,11 @@ function lock() {
 }
 
 function play() {
-  if (mode === 'dead' || mode === 'won') newGame();
-  if (mode !== 'pause') game.begin();
+  if (mode === 'menu' && lobby.busy) return;
+  if (mode !== 'pause') { newGame(); game.begin(); }
   mode = 'play';
   $('menu').classList.add('hidden');
+  $('lobby').classList.add('hidden');
   $('hud').classList.remove('hidden');
   canvas.style.cursor = 'none';
   sfx(660, 0.1, 'triangle');
@@ -137,9 +251,15 @@ function pause() {
   mode = 'pause'; pausedAt = performance.now();
   showMenu();
 }
-function toMenu() { newGame(); mode = 'menu'; showMenu(); }
+function toMenu() {
+  if (game) disposeScene(game.scene);
+  game = null;
+  mode = 'menu';
+  showLobby();
+}
 
 $('go').addEventListener('click', play);
+$('lobbyGo').addEventListener('click', play);
 $('quit').addEventListener('click', toMenu);
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) pause(); });
 addEventListener('blur', pause);
@@ -204,6 +324,9 @@ function drawHud() {
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   if (game) { game.camera.aspect = innerWidth / innerHeight; game.camera.updateProjectionMatrix(); }
+  // The lobby pigeon stands in the middle of the empty "art" space.
+  const r = $('art').getBoundingClientRect();
+  if (r.width > 0) lobby.layout(innerWidth, innerHeight, r);
 }
 addEventListener('resize', resize);
 
@@ -218,17 +341,22 @@ function frame(now) {
     else if (mode !== 'menu' && now - pausedAt > 350) toMenu();
   } else if (wasPressed('Enter') && mode !== 'play') play();
 
-  if (mode !== 'pause') game.update(dt);
-  if (mode !== 'menu') drawHud();
-  renderer.render(game.scene, game.camera);
+  if (mode === 'menu') {
+    lobby.update(dt);
+    renderer.render(lobby.scene, lobby.camera);
+  } else {
+    if (mode !== 'pause') game.update(dt);
+    drawHud();
+    renderer.render(game.scene, game.camera);
+  }
   endFrame();
   requestAnimationFrame(frame);
 }
 
-newGame();
-showMenu();
+showTab('crates');
+showLobby();
 requestAnimationFrame(frame);
 
 // handy for testing: index.html?nolock&auto starts playing straight away
 if (params.has('auto')) play();
-window.__pp = { get game() { return game; }, get mode() { return mode; }, get fps() { return fps; }, save, play, pause, toMenu, drawShop, mouse };
+window.__pp = { get game() { return game; }, get mode() { return mode; }, get fps() { return fps; }, save, lobby, play, pause, toMenu, openCrate, showTab, drawLobby, mouse };

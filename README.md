@@ -1,5 +1,7 @@
 # Pigeon Parkour
 
+![The lobby](lobby.png)
+
 ![Pigeon Parkour](screenshot.png)
 
 You are a pigeon. Hop across the clouds to the golden nest, and watch out for
@@ -28,7 +30,7 @@ the crows!
 
 ## Upgrade shop
 
-Spend pigeon bucks on the menu, the pause screen, or after a round. Each
+Spend pigeon bucks in the lobby, on the pause screen, or after a round. Each
 upgrade has 5 levels and the price doubles every time: 2, 4, 8, 16, 32.
 
 | Upgrade | Level 0 | 1 | 2 | 3 | 4 | 5 |
@@ -36,7 +38,20 @@ upgrade has 5 levels and the price doubles every time: 2, 4, 8, 16, 32.
 | **Wings** (seconds of flying) | 0 | 0.6 | 1.2 | 2 | 3 | 4.5 |
 | **Ammo** (shots per pistol) | 1 | 2 | 3 | 4 | 6 | 8 |
 
-Your bucks, upgrades and course number are saved.
+## Crates and skins
+
+The lobby has two crates. Each costs **5 pigeon bucks** and pops open with a
+surprise skin you don't have yet, so you never get the same one twice.
+
+- **Pigeon Crate:** 8 pigeon skins, like Goldie, Ninja, Party Parrot and Galaxy.
+- **Pistol Crate:** 8 pistol skins, like Bubblegum, Lava, Banana and Watermelon.
+  Each pistol skin also changes the colour of your shots.
+
+A new skin is put on straight away. Swap between the ones you own in the
+**Skins** tab. To add a skin of your own, add one line of colours to
+`src/skins.js`.
+
+Your bucks, upgrades, skins and course number are saved.
 
 ## Install
 
