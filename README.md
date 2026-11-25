@@ -52,6 +52,26 @@ A new skin is put on straight away. Swap between the ones you own in the
 **Skins** tab. To add a skin of your own, add one line of colours to
 `src/skins.js`.
 
+## Level Maker
+
+Press **Level Maker** in the lobby to build your own levels.
+
+- **Click empty sky** to drop a cloud. **Drag** a cloud to move it.
+- Click a cloud to change it with the buttons: higher or lower, bigger or
+  smaller, and what type it is (plain, sliding, up and down, a flag, or the
+  nest). You can also put a pistol or a bread crumb on it, and add crows.
+- **W A S D** moves the view and scrolling zooms. Keys also work on the picked
+  cloud: **R / F** higher and lower, **E / Q** bigger and smaller, **X**
+  removes it, **Ctrl+Z** undoes.
+- A **green bridge** between two clouds means you can jump it. An orange ring
+  means you need Wings to get there, and a red ring means you can't get there.
+- Every level needs one nest. Press **TEST** to play it straight away.
+
+Your levels are saved in the list in the lobby. **Share** gives you a level
+code (or a file) to send to a friend. They press **Load a level code** to add
+it to their game. Crows in made levels still pay 1 pigeon buck each, but they
+don't come back after you zap them.
+
 ### The owner's skins
 
 The gold skins are only for the owner of the game, and are never in a crate.

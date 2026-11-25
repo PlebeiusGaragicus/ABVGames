@@ -1,4 +1,5 @@
 import { THREE, keys, wasPressed, mouse, axisX, axisY, lookX, lookY, edgeLook, clamp, wrapAngle, rand, sfx, jingle, mulberry } from './common.js';
+import { KIND_NAMES, SLIDE, LIFT } from './levels.js';
 import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makePistol, makeBread, makeNest, makeFlag, makeRainbow, makeSky, SKY_LOW } from './models.js';
 
 // ---------- the upgrade rules ----------
@@ -120,7 +121,28 @@ export function createGame(opts) {
     clouds.push(c);
     return c;
   }
-  {
+  function addFlag(c) {
+    c.flag = makeFlag();
+    c.mesh.add(c.flag);
+    flags.push(c);
+  }
+  const crowHomes = [];   // only for levels from the Level Maker
+  if (opts.custom) {
+    // A level somebody built: put every cloud exactly where they put it.
+    opts.custom.clouds.forEach((d, i) => {
+      const kind = i === 0 ? 'start' : KIND_NAMES[d.k] ?? 'normal';
+      const c = addCloud({ x: d.x, y: d.y, z: d.z, r: d.r, kind, idx: i });
+      if (kind === 'moving') {
+        c.move = d.k === 'my' ? { ax: 0, ay: 1, az: 0, amp: LIFT, sp: 1.2, ph: i * 1.7 }
+          : { ax: d.k === 'mx' ? 1 : 0, ay: 0, az: d.k === 'mz' ? 1 : 0, amp: SLIDE, sp: 1.2, ph: i * 1.7 };
+      }
+      path.push(c);
+      if (kind === 'checkpoint') addFlag(c);
+      if (d.i === 'p') pistolSpots.push(c);
+      if (d.i === 'b') crumbSpots.push(c);
+      for (let n = 0; n < d.c; n++) crowHomes.push(c);
+    });
+  } else {
     const n = Math.min(24 + level * 5, 64);
     let x = 0, y = 0, z = 0, h = 0;
     path.push(addCloud({ x, y, z, r: 5, kind: 'start', idx: 0 }));
@@ -143,13 +165,7 @@ export function createGame(opts) {
       path.push(c);
       // A bread crumb on the main path, every so often.
       if (!last && !cp && i % 9 === 4) crumbSpots.push(c);
-      if (cp) {
-        const f = makeFlag();
-        f.position.set(0, 0, 0);
-        c.mesh.add(f);
-        c.flag = f;
-        flags.push(c);
-      }
+      if (cp) addFlag(c);
       // A little side cloud with a pigeon pistol on it, every so often.
       if (!last && i % 5 === 2) {
         const s = rng() < 0.5 ? -1 : 1, sr = R(2.3, 2.9), sd = r + sr + R(2.0, 3.0);
@@ -157,7 +173,7 @@ export function createGame(opts) {
       }
     }
   }
-  const goal = path[path.length - 1];
+  const goal = clouds.find(c => c.kind === 'goal') ?? path[path.length - 1];
   {
     const nest = makeNest();
     goal.mesh.add(nest);
@@ -165,7 +181,7 @@ export function createGame(opts) {
       new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.22, depthWrite: false, fog: false, side: THREE.DoubleSide }));
     beam.position.y = 60;
     goal.mesh.add(beam);
-    const prev = path[path.length - 2];
+    const prev = opts.custom ? path[0] : path[path.length - 2];
     const rb = makeRainbow(13);
     rb.position.set(0, -2, 0);
     rb.rotation.y = Math.atan2(goal.x - prev.x, goal.z - prev.z);
@@ -210,7 +226,13 @@ export function createGame(opts) {
   blob.rotation.x = -Math.PI / 2;
   scene.add(blob);
 
-  const startYaw = Math.atan2(path[1].x, path[1].z);
+  // Start standing on the first cloud, looking at the nearest other cloud.
+  const first = path[0];
+  pigeon.position.set(first.x, first.y, first.z);
+  const next = opts.custom
+    ? path.slice(1).reduce((a, c) => !a || Math.hypot(c.x - first.x, c.z - first.z) < Math.hypot(a.x - first.x, a.z - first.z) ? c : a, null) ?? first
+    : path[1];
+  const startYaw = Math.atan2(next.x - first.x, next.z - first.z);
   const P = {
     pos: pigeon.position, vel: new THREE.Vector3(), yaw: startYaw,
     grounded: true, ground: path[0], coyote: 0, jumpBuf: 0,
@@ -219,7 +241,7 @@ export function createGame(opts) {
     giant: 0, size: 1,   // giant = seconds of bread crumb power left, size = how big right now
     kick: 0,             // 1 right after a shot, fades to 0: the pistol kick-back
   };
-  const cam = { yaw: startYaw, pitch: 0.3, target: new THREE.Vector3(0, 1.7, 0), dir: new THREE.Vector3() };
+  const cam = { yaw: startYaw, pitch: 0.3, target: new THREE.Vector3(first.x, first.y + 1.7, first.z), dir: new THREE.Vector3() };
 
   const particles = new Particles(scene);
   // The Golden King drops a trail of spinning gold coins when it flies.
@@ -233,7 +255,7 @@ export function createGame(opts) {
   let shotN = 0;
   const crows = [];
   let T = 0, phase = 'intro', phaseT = 0, grace = 0, kills = 0, spawnT = 6, cawT = 0, emptyT = 0, progress = 0;
-  const crowTarget = Math.min(3 + level * 2, 13);
+  const crowTarget = opts.custom ? crowHomes.length : Math.min(3 + level * 2, 13);
   const crowSpeed = Math.min(5.0 + level * 0.3, 7.2);
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 
@@ -243,7 +265,8 @@ export function createGame(opts) {
     scene.add(g);
     crows.push({ g, pos: g.position, vel: new THREE.Vector3(), state: 'patrol', home, a: rand(0, 6), fleeT: 0, flap: rand(0, 6) });
   }
-  for (let i = 0; i < crowTarget; i++) {
+  for (const home of crowHomes) spawnCrow(home);
+  for (let i = 0; !opts.custom && i < crowTarget; i++) {
     const idx = Math.round(6 + (i + 0.5) * (path.length - 8) / crowTarget);
     spawnCrow(path[clamp(idx, 6, path.length - 2)]);
   }
@@ -290,7 +313,7 @@ export function createGame(opts) {
       big ? sfx(70, 0.25, 'sine', 0.14, -30) : sfx(140, 0.08, 'sine', 0.07, -60);
     }
     if (c.idx > progress) progress = c.idx;
-    if (c.kind === 'checkpoint' && P.checkpoint !== c && c.idx > (P.checkpoint.idx ?? 0)) {
+    if (c.kind === 'checkpoint' && P.checkpoint !== c && (opts.custom || c.idx > (P.checkpoint.idx ?? 0))) {
       P.checkpoint = c;
       c.flag.userData.cloth.material.color.setHex(0x3ddc84);
       const healed = P.hearts < MAX_HEARTS;
@@ -489,7 +512,7 @@ export function createGame(opts) {
     }
     // New crows fly in from far away so there is always someone to chase you.
     spawnT -= dt;
-    if (phase === 'play' && crows.length < crowTarget && spawnT <= 0) {
+    if (!opts.custom && phase === 'play' && crows.length < crowTarget && spawnT <= 0) {
       spawnT = 7;
       const far = path.filter(c => c.idx >= 3 && Math.hypot(c.x - px, c.z - pz) > 42);
       const ahead = far.filter(c => c.idx > progress);
@@ -674,6 +697,7 @@ export function createGame(opts) {
     get ammoCap() { return ammoCap; },
     get fly() { return flyMax > 0 ? clamp(P.flyE / flyMax, 0, 1) : -1; },
     get kills() { return kills; },
+    title: opts.custom?.name ?? null,
     get giant() { return clamp(P.giant / GIANT_TIME, 0, 1); },
     get nestDist() { return Math.round(Math.hypot(goal.x - P.pos.x, goal.z - P.pos.z)); },
     debug: { P, cam, clouds, path, crows, pickups, fire, hurt, movePlayer, goal },

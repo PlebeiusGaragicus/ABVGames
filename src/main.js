@@ -1,4 +1,6 @@
-import { THREE, wasPressed, endFrame, mouse, disposeScene, sfx, jingle, clamp } from './common.js';
+import { THREE, wasPressed, endFrame, mouse, disposeScene, sfx, jingle, clamp, typing } from './common.js';
+import { createEditor } from './editor.js';
+import { LIMITS, newLevel, encodeLevel, decodeLevel, loadLevels, saveLevels } from './levels.js';
 import { createGame, MAX_UPGRADE, FLY_TIME, AMMO_CAP, upgradeCost } from './game.js';
 import { createLobby } from './lobby.js';
 import { PIGEON_SKINS, PISTOL_SKINS, CRATE_COST, OWNER_CODE, skinById } from './skins.js';
@@ -55,7 +57,12 @@ const worn = kind => skinById(SKINS[kind], save.eq[kind]);
 const lobby = createLobby();
 lobby.setSkins(worn('pigeon'), worn('pistol'));
 let game = null;
-let mode = 'menu';          // menu (the lobby) | play | pause | won | dead
+let mode = 'menu';          // menu (the lobby) | editor | play | pause | won | dead
+// While you play a level from the Level Maker: { level, from: 'editor' or 'lobby' }
+let custom = null;
+const levels = loadLevels();
+const MAX_LEVELS = 30;
+const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 let pausedAt = 0, runBucks = 0;
 
 const HEART = '<svg class="i"><use href="#heart"/></svg>';
@@ -66,7 +73,7 @@ function newGame() {
   if (game) disposeScene(game.scene);
   runBucks = 0;
   game = createGame({
-    level: save.level, fly: save.fly, ammo: save.ammo,
+    level: custom ? 2 : save.level, custom: custom?.level, fly: save.fly, ammo: save.ammo,
     pigeonSkin: worn('pigeon'), pistolSkin: worn('pistol'),
     toast,
     onKill(pos) {
@@ -80,7 +87,10 @@ function newGame() {
       setTimeout(() => $('flash').classList.remove('on'), 60);
     },
     onDead() { mode = 'dead'; showMenu(); },
-    onWin() { save.level++; store(); mode = 'won'; showMenu(); },
+    onWin() {
+      if (custom) { custom.level.won = true; saveLevels(levels); } else { save.level++; store(); }
+      mode = 'won'; showMenu();
+    },
   });
   resize();
   hudCache = {};
@@ -174,7 +184,7 @@ function drawSkins() {
 
 function drawLobby() {
   $('lobbyGo').innerHTML = `PLAY<small>Course ${save.level}</small>`;
-  drawShop(); drawCrates(); drawSkins();
+  drawShop(); drawCrates(); drawSkins(); drawLevels();
 }
 
 // Pay, drop a crate into the lobby, and when it pops, wear what was inside.
@@ -208,7 +218,7 @@ $('reveal').querySelector('button').addEventListener('click', () => $('reveal').
 // Golden King appears. There is no button for it, so only the owner knows.
 let typed = '';
 addEventListener('keydown', e => {
-  if (mode !== 'menu' || lobby.busy || e.key.length !== 1) return;
+  if (mode !== 'menu' || lobby.busy || e.key.length !== 1 || typing(e)) return;
   typed = (typed + e.key.toLowerCase()).slice(-OWNER_CODE.length);
   if (typed !== OWNER_CODE) return;
   typed = '';
@@ -264,7 +274,11 @@ function showMenu() {
   } else if (mode === 'dead') {
     t.innerHTML = 'OH NO! <span>PECKED!</span>';
     sub.textContent = `The crows got you. ${earned}`;
-    go.innerHTML = `TRY AGAIN<small>Course ${save.level}</small>`;
+    go.innerHTML = custom ? 'TRY AGAIN' : `TRY AGAIN<small>Course ${save.level}</small>`;
+  } else if (custom) {
+    t.innerHTML = 'YOU <span>BEAT IT!</span>';
+    sub.textContent = `You reached the nest in "${custom.level.name}". ${earned}`;
+    go.innerHTML = 'PLAY IT AGAIN';
   } else {
     t.innerHTML = 'YOU MADE IT <span>HOME!</span>';
     sub.textContent = `Course ${save.level - 1} complete! ${earned}`;
@@ -272,6 +286,7 @@ function showMenu() {
   }
   $('menu').insertBefore($('shop'), $('keys'));
   $('quit').classList.remove('hidden');
+  $('quit').textContent = custom?.from === 'editor' ? 'Back to the Level Maker (Esc)' : 'Back to the menu (Esc)';
   drawShop();
   $('lobby').classList.add('hidden');
   $('menu').classList.remove('hidden');
@@ -287,10 +302,13 @@ function lock() {
 
 function play() {
   if (mode === 'menu' && lobby.busy) return;
+  if (mode === 'menu') custom = null;      // the big PLAY button is always the story courses
   if (mode !== 'pause') { newGame(); game.begin(); }
   mode = 'play';
+  editor.active = false;
   $('menu').classList.add('hidden');
   $('lobby').classList.add('hidden');
+  $('editor').classList.add('hidden');
   $('hud').classList.remove('hidden');
   canvas.style.cursor = 'none';
   sfx(660, 0.1, 'triangle');
@@ -304,9 +322,180 @@ function pause() {
 function toMenu() {
   if (game) disposeScene(game.scene);
   game = null;
+  if (custom?.from === 'editor') return openEditor(custom.level);
+  custom = null;
+  editor.active = false;
+  $('editor').classList.add('hidden');
   mode = 'menu';
   showLobby();
 }
+
+// ---------- the Level Maker ----------
+const editor = createEditor({ canvas, onChange: () => saveLevels(levels), onSelect: drawEditor });
+
+function openEditor(level) {
+  custom = null;
+  mode = 'editor';
+  if (editor.level !== level) editor.open(level);
+  editor.active = true;
+  $('edName').value = level.name;
+  $('lobby').classList.add('hidden');
+  $('menu').classList.add('hidden');
+  $('hud').classList.add('hidden');
+  $('editor').classList.remove('hidden');
+  canvas.style.cursor = '';
+  if (document.pointerLockElement) document.exitPointerLock();
+  drawEditor();
+  resize();
+}
+
+// Play a level somebody made. from says where to go back to afterwards.
+function playLevel(level, from) {
+  if (!level.clouds.some(c => c.k === 'g')) return false;
+  custom = { level, from };
+  mode = 'starting';   // not the lobby, so play() keeps this level
+  play();
+  return true;
+}
+
+function drawEditor() {
+  if (mode !== 'editor' || !editor.level) return;
+  const st = editor.status, c = editor.selected, start = editor.selectedIndex === 0;
+  const nest = {
+    none: '<span class="bad">No nest yet! Click a cloud, then press Nest.</span>',
+    jump: '<span class="ok">You can reach the nest by jumping.</span>',
+    fly: '<span class="warn">You need Wings to reach the nest.</span>',
+    stuck: '<span class="bad">Nobody can reach the nest! Move the clouds closer.</span>',
+  }[st.nest];
+  $('edStatus').innerHTML = `Clouds ${st.clouds}/${LIMITS.clouds} &nbsp;·&nbsp; Crows ${st.crows}/${LIMITS.crows} &nbsp;·&nbsp; ${nest}`
+    + (editor.note ? `<br><span class="bad">${esc(editor.note)}</span>` : '');
+  $('edPanel').classList.toggle('hidden', !c);
+  $('edUndo').disabled = !editor.canUndo;
+  if (!c) return;
+  $('edY').textContent = c.y; $('edR').textContent = c.r; $('edC').textContent = c.c;
+  for (const b of document.querySelectorAll('#edPanel [data-kind]')) {
+    b.classList.toggle('on', b.dataset.kind === c.k);
+    b.disabled = start;
+  }
+  for (const b of document.querySelectorAll('#edPanel [data-item]')) {
+    b.classList.toggle('on', b.dataset.item === c.i);
+    b.disabled = c.k === 'g';
+  }
+  const act = name => document.querySelector(`#edPanel [data-act="${name}"]`);
+  act('remove').disabled = start;
+  act('crowLess').disabled = start || c.c <= 0;
+  act('crowMore').disabled = start || c.c >= LIMITS.crowsPerCloud || st.crows >= LIMITS.crows;
+}
+const ACTS = {
+  lower: () => editor.raise(-0.5), raise: () => editor.raise(0.5), shrink: () => editor.grow(-0.3), grow: () => editor.grow(0.3),
+  remove: () => editor.remove(), crowLess: () => editor.addCrow(-1), crowMore: () => editor.addCrow(1),
+};
+for (const b of document.querySelectorAll('#edPanel button')) {
+  b.addEventListener('click', () => {
+    sfx(600, 0.04, 'triangle', 0.04);
+    if (b.dataset.act) ACTS[b.dataset.act]();
+    else if (b.dataset.kind !== undefined) editor.setKind(b.dataset.kind);
+    else editor.setItem(b.dataset.item);
+    b.blur();
+  });
+}
+$('edName').addEventListener('input', () => { if (editor.level) { editor.level.name = $('edName').value.trim().slice(0, 30) || 'My level'; saveLevels(levels); } });
+$('edName').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') $('edName').blur(); });
+$('edBack').addEventListener('click', () => { saveLevels(levels); toMenu(); showTab('levels'); });
+$('edUndo').addEventListener('click', () => editor.undo());
+$('edShare').addEventListener('click', () => shareLevel(editor.level));
+$('edTest').addEventListener('click', () => {
+  if (!playLevel(editor.level, 'editor')) sfx(140, 0.15, 'square', 0.06);   // no nest yet: the status line says so
+});
+
+// The list of your levels, in the lobby.
+function drawLevels() {
+  const list = $('levelList');
+  list.innerHTML = levels.length ? '' : '<p>No levels yet. Make one, or load a code from a friend!</p>';
+  for (const lv of levels) {
+    const row = document.createElement('div'), crows = lv.clouds.reduce((s, c) => s + c.c, 0);
+    row.className = 'lv';
+    row.innerHTML = `<div><b>${esc(lv.name)}</b><small>${lv.clouds.length} clouds · ${crows} crow${crows === 1 ? '' : 's'}${lv.won ? ' · beaten!' : ''}</small></div>`;
+    const btn = (text, cls, fn) => { const b = document.createElement('button'); b.textContent = text; b.className = cls; b.addEventListener('click', fn); row.append(b); return b; };
+    btn('Play', 'play', () => { if (!playLevel(lv, 'lobby')) say('No nest yet', 'This level has no nest, so nobody can win it. Press Edit and add one!'); });
+    btn('Edit', '', () => openEditor(lv));
+    btn('Share', '', () => shareLevel(lv));
+    const del = btn('Delete', 'danger', () => {
+      if (del.textContent !== 'Sure?') { del.textContent = 'Sure?'; setTimeout(() => { del.textContent = 'Delete'; }, 2500); return; }
+      levels.splice(levels.indexOf(lv), 1); saveLevels(levels); drawLevels(); resize();
+    });
+    list.append(row);
+  }
+  $('newLevel').disabled = $('loadLevel').disabled = levels.length >= MAX_LEVELS;
+}
+$('newLevel').addEventListener('click', () => {
+  const lv = newLevel(`My level ${levels.length + 1}`);
+  levels.push(lv); saveLevels(levels);
+  openEditor(lv);
+});
+
+// ---------- little pop-up boxes: sharing and loading level codes ----------
+function dialog(title, text, { code = null, readOnly = true, buttons = [] } = {}) {
+  $('dlgTitle').textContent = title;
+  $('dlgText').textContent = text;
+  const box = $('dlgCode');
+  box.classList.toggle('hidden', code === null);
+  box.value = code ?? ''; box.readOnly = readOnly;
+  const row = $('dlgButtons');
+  row.innerHTML = '';
+  for (const [label, fn, cls = ''] of [...buttons, ['Close', closeDialog, 'alt']]) {
+    const b = document.createElement('button');
+    b.textContent = label; b.className = `buy ${cls}`;
+    b.addEventListener('click', () => fn(b));
+    row.append(b);
+  }
+  $('dialog').classList.remove('hidden');
+  if (code !== null && !readOnly) box.focus();
+}
+function closeDialog() { $('dialog').classList.add('hidden'); }
+const dialogOpen = () => !$('dialog').classList.contains('hidden');
+const say = (title, text) => dialog(title, text);
+
+function shareLevel(lv) {
+  const code = encodeLevel(lv);
+  dialog(`Share "${lv.name}"`, 'This is the level code. Send it to a friend. In their game they press Level Maker, then Load a level code.', {
+    code,
+    buttons: [
+      ['Copy the code', async b => {
+        try { await navigator.clipboard.writeText(code); } catch { $('dlgCode').select(); document.execCommand('copy'); }
+        b.textContent = 'Copied!';
+      }],
+      ['Save as a file', b => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' }));
+        a.download = `${lv.name.replace(/[^\w -]+/g, '').trim() || 'level'}.pigeonlevel.txt`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        b.textContent = 'Saved to Downloads!';
+      }],
+    ],
+  });
+}
+$('loadLevel').addEventListener('click', () => {
+  dialog('Load a level code', 'Paste a level code here, or open a level file.', {
+    code: '', readOnly: false,
+    buttons: [
+      ['Add this level', () => {
+        const lv = decodeLevel($('dlgCode').value);
+        if (!lv) { $('dlgText').textContent = "Hmm, that doesn't look like a level code. Copy the whole thing and try again."; return; }
+        levels.push(lv); saveLevels(levels);
+        closeDialog(); drawLevels(); resize();
+        jingle([523, 784, 1047], 0.08, 'triangle');
+      }],
+      ['Open a file', () => $('dlgFile').click()],
+    ],
+  });
+});
+$('dlgFile').addEventListener('change', async () => {
+  const f = $('dlgFile').files[0];
+  if (f) $('dlgCode').value = await f.text();
+  $('dlgFile').value = '';
+});
 
 $('go').addEventListener('click', play);
 $('lobbyGo').addEventListener('click', play);
@@ -347,7 +536,7 @@ function drawHud() {
   setHud('hearts', game.hearts, h => { $('hearts').innerHTML = [0, 1].map(i => i < h ? HEART : `<span class="lost">${HEART}</span>`).join(' '); });
   setHud('bucks', save.bucks, b => { $('bucksN').textContent = b; });
   setHud('top', `${game.level}|${game.kills}|${game.nestDist}`, () => {
-    $('top').innerHTML = `Course <b>${game.level}</b> &nbsp;·&nbsp; Crows zapped <b>${game.kills}</b> &nbsp;·&nbsp; Nest <b>${game.nestDist} m</b>`;
+    $('top').innerHTML = `${game.title ? `<b>${esc(game.title)}</b>` : `Course <b>${game.level}</b>`} &nbsp;·&nbsp; Crows zapped <b>${game.kills}</b> &nbsp;·&nbsp; Nest <b>${game.nestDist} m</b>`;
   });
   const fly = game.fly;
   setHud('flyOn', fly >= 0, on => { $('fly').classList.toggle('hidden', !on); });
@@ -377,6 +566,7 @@ function resize() {
   // The lobby pigeon stands in the middle of the empty "art" space.
   const r = $('art').getBoundingClientRect();
   if (r.width > 0) lobby.layout(innerWidth, innerHeight, r);
+  editor.layout(innerWidth, innerHeight);
 }
 addEventListener('resize', resize);
 
@@ -387,13 +577,18 @@ function frame(now) {
   if (++frames >= 30) { fps = Math.round(30000 / (now - fpsT)); fpsT = now; frames = 0; }
 
   if (wasPressed('Escape')) {
-    if (mode === 'play') pause();
+    if (dialogOpen()) closeDialog();
+    else if (mode === 'play') pause();
+    else if (mode === 'editor') { saveLevels(levels); toMenu(); showTab('levels'); }
     else if (mode !== 'menu' && now - pausedAt > 350) toMenu();
-  } else if (wasPressed('Enter') && mode !== 'play') play();
+  } else if (wasPressed('Enter') && mode !== 'play' && mode !== 'editor' && !dialogOpen()) play();
 
   if (mode === 'menu') {
     lobby.update(dt);
     renderer.render(lobby.scene, lobby.camera);
+  } else if (mode === 'editor') {
+    editor.update(dt);
+    renderer.render(editor.scene, editor.camera);
   } else {
     if (mode !== 'pause') game.update(dt);
     drawHud();
@@ -409,4 +604,4 @@ requestAnimationFrame(frame);
 
 // handy for testing: index.html?nolock&auto starts playing straight away
 if (params.has('auto')) play();
-window.__pp = { get game() { return game; }, get mode() { return mode; }, get fps() { return fps; }, save, lobby, play, pause, toMenu, openCrate, showTab, drawLobby, mouse };
+window.__pp = { get game() { return game; }, get mode() { return mode; }, get fps() { return fps; }, save, lobby, editor, levels, play, pause, toMenu, openCrate, openEditor, playLevel, showTab, drawLobby, mouse };

@@ -71,8 +71,8 @@
   .go small { display: block; font-size: 14px; font-weight: 600; opacity: .9; }
   #lobbyBucks { position: static; color: #c9ffb0; font-weight: 800; }
   #lobbyBucks small { font-size: 15px; color: #fff; font-weight: 600; }
-  #tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-  #tabs button { font-size: 18px; font-weight: 800; padding: 6px 16px; border-radius: 14px 14px 4px 4px; background: #0b1c4a99; }
+  #tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  #tabs button { font-size: 17px; font-weight: 800; padding: 6px 11px; border-radius: 14px 14px 4px 4px; background: #0b1c4a99; }
   #tabs button:hover { background: #2a62d9; }
   #tabs button.on { background: #ffd23f; color: #3a2a00; }
   #panel { background: #0b1c4ab8; border-radius: 6px 20px 20px 20px; padding: 14px; margin-top: -12px; min-height: 150px; }
@@ -116,6 +116,46 @@
     .cards, .tiles { justify-content: center; }
     #panel h4, #panel p { text-align: center; }
   }
+
+  /* ---------- the Level Maker ---------- */
+  #levelList { max-height: 176px; overflow-y: auto; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .lv { display: flex; align-items: center; gap: 8px; background: #fff2; border-radius: 12px; padding: 5px 8px 5px 12px; text-align: left; }
+  .lv div { flex: 1; min-width: 0; }
+  .lv b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lv small { font-size: 12px; opacity: .85; }
+  .lv button, .mini { font-size: 14px; font-weight: 800; padding: 4px 10px; border-radius: 9px; background: #2a62d9; box-shadow: 0 3px 0 #0004; }
+  .lv button:hover, .mini:hover { filter: brightness(1.2); }
+  .lv button.play { background: #23b14d; }
+  .lv button.danger, .mini.danger { background: #c9413a; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .row .buy { width: auto; padding: 6px 18px; }
+  .buy.alt { background: #2a62d9; }
+  #editor { position: fixed; inset: 0; z-index: 10; pointer-events: none; font-weight: 700; text-shadow: 0 2px 0 #0006; }
+  #editor button, #editor input, #edPanel, #edHelp, #edStatus, #edTop { pointer-events: auto; }
+  #edTop { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 8px; align-items: center; }
+  #edName { flex: 1; min-width: 60px; font: inherit; font-size: 20px; font-weight: 800; color: #fff; background: #0b1c4ac0; border: 3px solid #fff6;
+    border-radius: 14px; padding: 5px 12px; outline: none; }
+  #edName:focus { border-color: #ffd23f; }
+  #edTop .mini { font-size: 17px; padding: 7px 14px; border-radius: 12px; }
+  #edTest { font-size: 22px; padding: 6px 26px; border-radius: 16px; box-shadow: 0 6px 0 #0005; }
+  #edStatus { top: 60px; left: 50%; transform: translateX(-50%); font-size: 15px; white-space: normal; text-align: center; max-width: calc(100% - 24px); box-sizing: border-box; }
+  #edStatus .bad { color: #ff9a8f; } #edStatus .ok { color: #b9ffb0; } #edStatus .warn { color: #ffd08a; }
+  #edBottom { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: min(760px, calc(100% - 20px)); display: flex; flex-direction: column; gap: 6px; align-items: center; }
+  #edHelp { font-size: 13px; font-weight: 600; background: #0b1c4a90; border-radius: 10px; padding: 3px 12px; text-align: center; }
+  #edPanel { background: #0b1c4ad0; border-radius: 18px; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; align-self: stretch; }
+  .edRow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; font-size: 15px; }
+  .edRow span { opacity: .85; margin-left: 6px; }
+  .edRow b { min-width: 34px; text-align: center; color: #ffd23f; }
+  .edRow button { font-size: 15px; font-weight: 800; padding: 4px 11px; border-radius: 10px; background: #2a62d9; box-shadow: 0 3px 0 #0004; }
+  .edRow button:hover:not(:disabled) { filter: brightness(1.2); }
+  .edRow button.on { background: #ffd23f; color: #3a2a00; }
+  .edRow button.danger { background: #c9413a; }
+  .edRow button:disabled { opacity: .35; cursor: default; }
+  #dialog { position: fixed; inset: 0; z-index: 30; background: #0b1c4ab0; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  #dialog > div { background: #17306e; border: 4px solid #ffd23f; border-radius: 22px; padding: 16px 20px; width: min(520px, 100%); text-align: center; box-sizing: border-box; }
+  #dialog h3 { margin: 0 0 6px; font-size: 24px; }
+  #dialog p { margin: 0 0 10px; font-size: 16px; }
+  #dlgCode { width: 100%; height: 110px; box-sizing: border-box; border-radius: 12px; border: 0; padding: 8px; font: 13px monospace; resize: none; margin-bottom: 10px; word-break: break-all; }
 
   /* ---------- menu, pause, win and lose screens ---------- */
   #menu { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -183,6 +223,7 @@
       <button data-tab="crates">Crates</button>
       <button data-tab="skins">Skins</button>
       <button data-tab="upgrades">Upgrades</button>
+      <button data-tab="levels">Level Maker</button>
       <button data-tab="how">How to play</button>
     </div>
     <div id="panel">
@@ -199,6 +240,13 @@
         <div class="tiles" data-kind="pistol"></div>
       </section>
       <section data-tab="upgrades" id="upSlot"></section>
+      <section data-tab="levels">
+        <div id="levelList"></div>
+        <div class="row">
+          <button id="newLevel" class="buy">+ Make a new level</button>
+          <button id="loadLevel" class="buy alt">Load a level code</button>
+        </div>
+      </section>
       <section data-tab="how">
         <p>Hop across the clouds to the golden nest. Crows chase you: two pecks and you are out!</p>
         <p>Find a <b>pigeon pistol</b> to zap crows, or a <b>bread crumb</b> to turn GIANT and stomp them. Every crow is 1 pigeon buck.</p>
@@ -207,6 +255,44 @@
     </div>
   </div>
 </div>
+
+<div id="editor" class="hidden">
+  <div id="edTop">
+    <button id="edBack" class="mini">Back</button>
+    <input id="edName" maxlength="30" spellcheck="false" title="The name of your level">
+    <button id="edUndo" class="mini">Undo</button>
+    <button id="edShare" class="mini">Share</button>
+    <button id="edTest" class="go">TEST</button>
+  </div>
+  <div id="edStatus" class="pill"></div>
+  <div id="edBottom">
+    <div id="edHelp">Click empty sky: new cloud &nbsp;·&nbsp; Drag a cloud: move it &nbsp;·&nbsp; W A S D: move the view &nbsp;·&nbsp; Scroll: zoom &nbsp;·&nbsp; Green bridge = you can jump it</div>
+    <div id="edPanel">
+      <div class="edRow">
+        <span>Height</span><button data-act="lower">Lower</button><b id="edY"></b><button data-act="raise">Higher</button>
+        <span>Size</span><button data-act="shrink">Smaller</button><b id="edR"></b><button data-act="grow">Bigger</button>
+        <button data-act="remove" class="danger">Remove</button>
+      </div>
+      <div class="edRow">
+        <span>Type</span>
+        <button data-kind="n">Cloud</button><button data-kind="mx">Slides sideways</button><button data-kind="mz">Slides forward</button>
+        <button data-kind="my">Up and down</button><button data-kind="f">Flag</button><button data-kind="g">Nest</button>
+      </div>
+      <div class="edRow">
+        <span>On top</span><button data-item="">Nothing</button><button data-item="p">Pistol</button><button data-item="b">Bread crumb</button>
+        <span>Crows</span><button data-act="crowLess">Fewer</button><b id="edC"></b><button data-act="crowMore">More</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="dialog" class="hidden"><div>
+  <h3 id="dlgTitle"></h3>
+  <p id="dlgText"></p>
+  <textarea id="dlgCode" spellcheck="false"></textarea>
+  <div class="row" id="dlgButtons"></div>
+  <input type="file" id="dlgFile" class="hidden" accept=".txt,text/plain">
+</div></div>
 
 <div id="menu" class="hidden">
   <h1 id="title">PIGEON <span>PARKOUR</span></h1>

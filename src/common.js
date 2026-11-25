@@ -5,7 +5,10 @@ export { THREE };
 export const keys = new Set();
 const pressed = new Set();
 const GAME_KEYS = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'];
+// Typing in a text box (a level name, a level code) is not playing the game.
+export const typing = e => /^(INPUT|TEXTAREA)$/.test(e.target?.tagName ?? '');
 addEventListener('keydown', e => {
+  if (typing(e)) return;
   if (!e.repeat) pressed.add(e.code);
   keys.add(e.code);
   if (GAME_KEYS.includes(e.code)) e.preventDefault();
