@@ -2,7 +2,7 @@ import { THREE, keys, clamp, mulberry, typing } from './common.js';
 import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makePistol, makeBread, makeNest, makeFlag, makeTrampoline, makeSpeedPad, makeSky, SKY_LOW } from './models.js';
 import { LIMITS, KIND_NAMES, CROW_UP, hop, reach } from './levels.js';
 
-const CLOUD_COLOR = { normal: 0xf6f9ff, moving: 0xd9c4ff, vanish: 0xffbfdc, bounce: 0xa8f0d2, speed: 0x8fdcff, checkpoint: 0xffefb8, goal: 0xffdf8a };
+const CLOUD_COLOR = { normal: 0xf6f9ff, moving: 0xd9c4ff, vanish: 0xf6f9ff, bounce: 0xa8f0d2, speed: 0x8fdcff, checkpoint: 0xffefb8, goal: 0xffdf8a };
 const RING_COLOR = { fly: 0xff9d2e, none: 0xe23b3b };
 
 // The Level Maker. You look down at the sky from above. Click empty sky to
@@ -69,7 +69,6 @@ export function createEditor({ canvas, onChange, onSelect }) {
   function makeNode(i) {
     const c = level.clouds[i], group = new THREE.Group(), kind = KIND_NAMES[c.k];
     const mesh = new THREE.Mesh(cloudGeometry(c.r, mulberry(i * 131 + 7)), flat(CLOUD_COLOR[kind]));
-    if (kind === 'vanish') Object.assign(mesh.material, { transparent: true, opacity: 0.7 });   // see-through, like a ghost
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.index = i;
     group.add(mesh);
@@ -79,6 +78,16 @@ export function createEditor({ canvas, onChange, onSelect }) {
       group.add(p);
     }
     if (c.k === 'f') group.add(makeFlag());
+    if (c.k === 'v') {                   // pink dots, only in the Level Maker, so you know which clouds are traps
+      const dot = new THREE.BoxGeometry(0.5, 0.2, 0.5), pink = new THREE.MeshBasicMaterial({ color: 0xff5fa8 });
+      const n = Math.round(c.r * 4);
+      for (let j = 0; j < n; j++) {
+        const m = new THREE.Mesh(dot, pink), a = j / n * Math.PI * 2;
+        m.position.set(Math.cos(a) * (c.r + 0.2), 0.2, Math.sin(a) * (c.r + 0.2));
+        m.rotation.y = -a;
+        group.add(m);
+      }
+    }
     if (c.k === 't') group.add(makeTrampoline(c.r));
     if (c.k === 's') group.add(makeSpeedPad(c.r));
     if (c.k === 'g') group.add(makeNest());
@@ -153,6 +162,7 @@ export function createEditor({ canvas, onChange, onSelect }) {
     const cs = level.clouds;
     let n = 0;
     for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length && n < MAX_LINKS; b++) {
+      if (cs[a].k === 'v' || cs[b].k === 'v') continue;   // no bridges to a trap
       if (hop(cs[a], cs[b]) !== 'jump' && hop(cs[b], cs[a]) !== 'jump') continue;
       const dx = cs[b].x - cs[a].x, dz = cs[b].z - cs[a].z, d = Math.hypot(dx, dz) || 1;
       const ax = cs[a].x + dx / d * cs[a].r * 0.8, az = cs[a].z + dz / d * cs[a].r * 0.8;

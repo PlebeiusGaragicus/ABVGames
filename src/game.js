@@ -13,7 +13,7 @@ const FALL_Y = -24, BULLET_V = 55, MAX_HEARTS = 2;
 const WHITE = new THREE.Color(0xffffff);
 const GIANT_TIME = 8, GIANT_SIZE = 2.6;   // the bread crumb power-up
 const ZOOM_TIME = 4;                      // seconds of super speed after a speed cloud
-const POOF_TIME = 0.25, POOF_BACK = 3;    // vanishing clouds: how fast they go, and how long they stay gone
+const POOF_BACK = 3;                     // seconds a vanishing cloud stays gone
 
 
 // Lots of little tumbling bits (feathers, puffs, confetti) drawn in one go.
@@ -111,9 +111,9 @@ export function createGame(opts) {
   const clouds = [], path = [], pistolSpots = [], crumbSpots = [], flags = [];
   const mats = {
     start: flat(0xf6f9ff), normal: flat(0xf6f9ff), side: flat(0xf6f9ff),
-    moving: flat(0xd9c4ff), checkpoint: flat(0xffefb8), goal: flat(0xffdf8a), decor: flat(0xe6f0ff), vanish: flat(0xffbfdc), bounce: flat(0xa8f0d2), speed: flat(0x8fdcff),
+    moving: flat(0xd9c4ff), checkpoint: flat(0xffefb8), goal: flat(0xffdf8a), decor: flat(0xe6f0ff), bounce: flat(0xa8f0d2), speed: flat(0x8fdcff),
   };
-  Object.assign(mats.vanish, { transparent: true, opacity: 0.8 });
+  mats.vanish = mats.normal;   // a vanishing cloud is a trap: it looks just like a normal cloud
   function addCloud(c) {
     c.mesh = new THREE.Mesh(cloudGeometry(c.r, rng), mats[c.kind]);
     c.mesh.position.set(c.x, c.y, c.z);
@@ -332,7 +332,7 @@ export function createGame(opts) {
       particles.emit(P.pos, 12, { color: [0xa8f0d2, 0xffffff, 0xffd23f], speed: 4, up: 2, size: 0.28, life: 0.5, gravity: 3, spread: 0.6 });
       sfx(150, 0.3, 'sine', 0.12, 420); sfx(300, 0.22, 'triangle', 0.05, 500, 0.03);
     }
-    if (c.kind === 'vanish' && !c.poof) { c.poof = POOF_TIME; sfx(700, 0.2, 'sine', 0.07, -450); }
+    if (c.kind === 'vanish') poof(c);
     if (c.kind === 'checkpoint' && P.checkpoint !== c && (opts.custom || c.idx > (P.checkpoint.idx ?? 0))) {
       P.checkpoint = c;
       c.flag.userData.cloth.material.color.setHex(0x3ddc84);
@@ -412,24 +412,23 @@ export function createGame(opts) {
     }
   }
 
-  // A vanishing cloud shrinks away a blink after you touch it, drops you,
-  // and pops back a few seconds later.
+  // A vanishing cloud looks just like a normal one, but it is gone the
+  // moment you touch it. It pops back a few seconds later.
+  function poof(c) {
+    c.gone = POOF_BACK;
+    c.mesh.visible = false;
+    particles.emit(tmp.set(c.x, c.y - 0.3, c.z), 22, { color: [0xf6f9ff, 0xffffff, 0xdfe8fa], speed: 4, up: 1.5, size: 0.4, life: 0.6, gravity: 1, spread: c.r * 0.5 });
+    sfx(700, 0.2, 'sine', 0.07, -450); sfx(380, 0.18, 'triangle', 0.07, -260, 0.04);
+    if (P.ground === c) { P.grounded = false; P.ground = null; P.coyote = 0; }
+  }
   function updateVanish(c, dt) {
-    if (c.poof > 0) {
-      c.poof -= dt;
-      c.mesh.scale.setScalar(0.35 + 0.65 * Math.max(0, c.poof / POOF_TIME));
-      if (c.poof > 0) return;
-      c.poof = 0; c.gone = POOF_BACK;
-      c.mesh.visible = false;
-      particles.emit(tmp.set(c.x, c.y - 0.3, c.z), 22, { color: [0xffbfdc, 0xffffff], speed: 4, up: 1.5, size: 0.4, life: 0.6, gravity: 1, spread: c.r * 0.5 });
-      sfx(380, 0.18, 'triangle', 0.07, -260);
-      if (P.ground === c) { P.grounded = false; P.ground = null; }
-    } else if (c.gone > 0) {
+    if (c.gone > 0) {
       c.gone -= dt;
       if (c.gone > 0) return;
       c.gone = 0; c.back = 0.3;
       c.mesh.visible = true;
-    } else if (c.back > 0) {
+    }
+    if (c.back > 0) {
       c.back = Math.max(0, c.back - dt);
       c.mesh.scale.setScalar(1 - c.back / 0.3 * 0.65);
     }

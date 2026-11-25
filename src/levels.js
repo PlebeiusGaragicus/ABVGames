@@ -106,7 +106,8 @@ export function hop(a, b) {
   const gap = Math.hypot(b.x - a.x, b.z - a.z) - a.r - b.r - 0.4 - slide;   // edge to edge, at the best moment
   const up = b.y - a.y - lift;
   const v = a.k === 't' ? BOUNCE_V : JUMP_V;   // a trampoline throws you higher and further
-  if (up <= v * v / (2 * GRAVITY) - (a.k === 't' ? 0.6 : 0.16)) {
+  // A vanishing cloud drops you the moment you touch it, so you can't jump off it.
+  if (a.k !== 'v' && up <= v * v / (2 * GRAVITY) - (a.k === 't' ? 0.6 : 0.16)) {
     const air = (v + Math.sqrt(v * v - 2 * GRAVITY * Math.max(up, -30))) / GRAVITY;
     if (gap <= RUN * (a.k === 's' ? ZOOM_X : 1) * air * 0.8) return 'jump';   // 0.8 keeps it a comfy jump, not a pixel-perfect one
   }

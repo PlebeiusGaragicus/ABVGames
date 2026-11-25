@@ -60,8 +60,9 @@ Press **Level Maker** in the lobby to build your own levels.
 - Click a cloud to change it with the buttons: higher or lower, bigger or
   smaller, and what type it is (plain, sliding, up and down, vanishing,
   trampoline, speed, a flag, or the nest). You can also put a pistol or a bread crumb on it.
-- A pink **vanishing** cloud poofs away a blink after you land on it, so jump
-  off fast! It pops back a few seconds later.
+- A **vanishing** cloud is a trap. In the game it looks just like a normal
+  cloud, but it poofs away the moment you touch it. It pops back a few
+  seconds later. In the Level Maker it has pink dots around it.
 - A green **trampoline** cloud bounces you about three times higher than a
   jump, so you can reach clouds far above or far away.
 - A blue **speed** cloud with a lightning bolt makes you zoom twice as fast
