@@ -546,9 +546,14 @@ function drawHud() {
   const fly = game.fly;
   setHud('flyOn', fly >= 0, on => { $('fly').classList.toggle('hidden', !on); });
   if (fly >= 0) setHud('fly', Math.round(fly * 100), p => { $('flyFill').style.width = `${p}%`; });
-  const giant = game.giant;
-  setHud('giantOn', giant > 0, on => { $('giant').classList.toggle('hidden', !on); });
-  if (giant > 0) setHud('giant', Math.round(giant * 100), p => { $('giantFill').style.width = `${p}%`; });
+  // One bar for both power-ups: the bread crumb wins if you have both.
+  const giant = game.giant, zoom = game.zoom, power = giant > 0 ? 'giant' : zoom > 0 ? 'zoom' : '';
+  setHud('giantOn', power, on => {
+    $('giant').classList.toggle('hidden', !on);
+    $('giant').classList.toggle('zoom', on === 'zoom');
+    $('giantText').textContent = on === 'zoom' ? 'ZOOM! Super speed!' : 'GIANT! Stomp the crows!';
+  });
+  if (power) setHud('giant', Math.round((giant > 0 ? giant : zoom) * 100), p => { $('giantFill').style.width = `${p}%`; });
   setHud('ammo', `${game.ammo}/${game.ammoCap}`, () => {
     const a = $('ammo');
     a.classList.toggle('hidden', game.ammo <= 0);

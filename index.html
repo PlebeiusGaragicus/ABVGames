@@ -37,6 +37,7 @@
   #giant { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); width: 340px; height: 30px; border-radius: 16px;
     background: #0b1c4ab0; overflow: hidden; border: 3px solid #fff9; }
   #giantFill { height: 100%; width: 100%; background: linear-gradient(90deg, #ffd23f, #ff7a1a); }
+  #giant.zoom #giantFill { background: linear-gradient(90deg, #6ee7ff, #2a8bff); }
   #giant span { position: absolute; inset: 0; text-align: center; font-size: 18px; line-height: 30px; }
   #ammo { position: static; font-size: 20px; display: flex; align-items: center; gap: 6px; }
   #ammo i { width: 14px; height: 20px; border-radius: 7px 7px 4px 4px; background: #ffe14d; box-shadow: inset -3px -3px 0 #d99a1c; }
@@ -206,7 +207,7 @@
     <div id="fly"><div id="flyFill"></div><span>WINGS (hold Space in the air)</span></div>
     <div id="ammo" class="pill"></div>
   </div>
-  <div id="giant" class="hidden"><div id="giantFill"></div><span>GIANT! Stomp the crows!</span></div>
+  <div id="giant" class="hidden"><div id="giantFill"></div><span id="giantText">GIANT! Stomp the crows!</span></div>
   <div id="crowArrow"><div>CROW!</div></div>
   <div id="flash"></div>
 </div>
@@ -277,7 +278,7 @@
       <div class="edRow cloudOnly">
         <span>Type</span>
         <button data-kind="n">Cloud</button><button data-kind="mx">Slides sideways</button><button data-kind="mz">Slides forward</button>
-        <button data-kind="my">Up and down</button><button data-kind="v">Vanishing</button><button data-kind="t">Trampoline</button><button data-kind="f">Flag</button><button data-kind="g">Nest</button>
+        <button data-kind="my">Up and down</button><button data-kind="v">Vanishing</button><button data-kind="t">Trampoline</button><button data-kind="s">Speed</button><button data-kind="f">Flag</button><button data-kind="g">Nest</button>
       </div>
       <div class="edRow cloudOnly">
         <span>On top</span><button data-item="">Nothing</button><button data-item="p">Pistol</button><button data-item="b">Bread crumb</button>

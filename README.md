@@ -59,11 +59,13 @@ Press **Level Maker** in the lobby to build your own levels.
 - **Click empty sky** to drop a cloud. **Drag** a cloud to move it.
 - Click a cloud to change it with the buttons: higher or lower, bigger or
   smaller, and what type it is (plain, sliding, up and down, vanishing,
-  trampoline, a flag, or the nest). You can also put a pistol or a bread crumb on it.
+  trampoline, speed, a flag, or the nest). You can also put a pistol or a bread crumb on it.
 - A pink **vanishing** cloud poofs away a blink after you land on it, so jump
   off fast! It pops back a few seconds later.
 - A green **trampoline** cloud bounces you about three times higher than a
   jump, so you can reach clouds far above or far away.
+- A blue **speed** cloud with a lightning bolt makes you zoom twice as fast
+  for 4 seconds, so you can clear giant gaps.
 - **+ Crow** drops a crow into the sky. **Drag** a crow to put it anywhere,
   and use Higher and Lower to set how high it flies. In the game it flies in a
   small loop around that spot until it sees you.

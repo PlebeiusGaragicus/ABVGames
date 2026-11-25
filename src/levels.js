@@ -5,13 +5,13 @@
 //   x, z  where it is        y  how high        r  how big
 //   k     what kind: n = normal, mx = slides side to side, mz = slides
 //         forward and back, my = goes up and down, v = vanishes when you
-//         step on it, t = trampoline that bounces you high, f = flag,
-//         g = the nest
+//         step on it, t = trampoline that bounces you high, s = speed
+//         cloud that makes you zoom, f = flag, g = the nest
 //   i     what sits on it: '' = nothing, p = pigeon pistol, b = bread crumb
 // Each crow is { x, y, z }: the spot in the sky it flies around.
 
 export const LIMITS = { clouds: 80, crows: 12, rMin: 2, rMax: 6, yMin: -6, yMax: 24, crowYMax: 34, far: 400 };
-export const KIND_NAMES = { n: 'normal', mx: 'moving', mz: 'moving', my: 'moving', v: 'vanish', t: 'bounce', f: 'checkpoint', g: 'goal' };
+export const KIND_NAMES = { n: 'normal', mx: 'moving', mz: 'moving', my: 'moving', v: 'vanish', t: 'bounce', s: 'speed', f: 'checkpoint', g: 'goal' };
 export const SLIDE = 2.2, LIFT = 1.4;   // how far moving clouds travel each way
 export const CROW_UP = 4.5;              // how far above a cloud a new crow floats
 
@@ -95,6 +95,7 @@ export function saveLevels(list) {
 // ---------- can you get there? ----------
 // The same numbers the game uses for jumping (see the top of game.js).
 const GRAVITY = 28, JUMP_V = 11.5, RUN = 8;
+export const ZOOM_X = 2;      // how many times faster a speed cloud makes you
 export const BOUNCE_V = 20;   // how hard a trampoline cloud throws you up (a jump is 11.5)
 
 // Can the pigeon get from cloud a to cloud b? 'jump' = with a plain jump,
@@ -107,7 +108,7 @@ export function hop(a, b) {
   const v = a.k === 't' ? BOUNCE_V : JUMP_V;   // a trampoline throws you higher and further
   if (up <= v * v / (2 * GRAVITY) - (a.k === 't' ? 0.6 : 0.16)) {
     const air = (v + Math.sqrt(v * v - 2 * GRAVITY * Math.max(up, -30))) / GRAVITY;
-    if (gap <= RUN * air * 0.8) return 'jump';   // 0.8 keeps it a comfy jump, not a pixel-perfect one
+    if (gap <= RUN * (a.k === 's' ? ZOOM_X : 1) * air * 0.8) return 'jump';   // 0.8 keeps it a comfy jump, not a pixel-perfect one
   }
   return gap <= 32 && up <= 20 ? 'fly' : null;
 }

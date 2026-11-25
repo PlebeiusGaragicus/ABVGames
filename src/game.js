@@ -1,6 +1,6 @@
 import { THREE, keys, wasPressed, mouse, axisX, axisY, lookX, lookY, edgeLook, clamp, wrapAngle, rand, sfx, jingle, mulberry } from './common.js';
-import { KIND_NAMES, SLIDE, LIFT, CROW_UP, BOUNCE_V } from './levels.js';
-import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makePistol, makeBread, makeNest, makeFlag, makeTrampoline, makeRainbow, makeSky, SKY_LOW } from './models.js';
+import { KIND_NAMES, SLIDE, LIFT, CROW_UP, BOUNCE_V, ZOOM_X } from './levels.js';
+import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makePistol, makeBread, makeNest, makeFlag, makeTrampoline, makeSpeedPad, makeRainbow, makeSky, SKY_LOW } from './models.js';
 
 // ---------- the upgrade rules ----------
 export const MAX_UPGRADE = 5;
@@ -12,6 +12,7 @@ const GRAVITY = 28, JUMP_V = 11.5, RUN = 8, FLY_SPEED = 9, FLY_UP = 5.5;
 const FALL_Y = -24, BULLET_V = 55, MAX_HEARTS = 2;
 const WHITE = new THREE.Color(0xffffff);
 const GIANT_TIME = 8, GIANT_SIZE = 2.6;   // the bread crumb power-up
+const ZOOM_TIME = 4;                      // seconds of super speed after a speed cloud
 const POOF_TIME = 0.25, POOF_BACK = 3;    // vanishing clouds: how fast they go, and how long they stay gone
 
 
@@ -110,7 +111,7 @@ export function createGame(opts) {
   const clouds = [], path = [], pistolSpots = [], crumbSpots = [], flags = [];
   const mats = {
     start: flat(0xf6f9ff), normal: flat(0xf6f9ff), side: flat(0xf6f9ff),
-    moving: flat(0xd9c4ff), checkpoint: flat(0xffefb8), goal: flat(0xffdf8a), decor: flat(0xe6f0ff), vanish: flat(0xffbfdc), bounce: flat(0xa8f0d2),
+    moving: flat(0xd9c4ff), checkpoint: flat(0xffefb8), goal: flat(0xffdf8a), decor: flat(0xe6f0ff), vanish: flat(0xffbfdc), bounce: flat(0xa8f0d2), speed: flat(0x8fdcff),
   };
   Object.assign(mats.vanish, { transparent: true, opacity: 0.8 });
   function addCloud(c) {
@@ -141,6 +142,7 @@ export function createGame(opts) {
       path.push(c);
       if (kind === 'checkpoint') addFlag(c);
       if (kind === 'bounce') c.mesh.add(makeTrampoline(c.r));
+      if (kind === 'speed') c.mesh.add(makeSpeedPad(c.r));
       if (d.i === 'p') pistolSpots.push(c);
       if (d.i === 'b') crumbSpots.push(c);
     });
@@ -242,6 +244,7 @@ export function createGame(opts) {
     grounded: true, ground: path[0], coyote: 0, jumpBuf: 0,
     hearts: MAX_HEARTS, invuln: 0, flyE: flyMax, flapping: false, flapSfx: 0,
     ammo: 0, walk: 0, aimT: 0, checkpoint: path[0], spin: 0,
+    zoom: 0,             // seconds of super speed left, from a speed cloud
     giant: 0, size: 1,   // giant = seconds of bread crumb power left, size = how big right now
     kick: 0,             // 1 right after a shot, fades to 0: the pistol kick-back
   };
@@ -302,7 +305,7 @@ export function createGame(opts) {
     P.pos.set(c.x, c.y + 4, c.z);
     P.vel.set(0, 0, 0);
     P.grounded = false; P.ground = null;
-    P.invuln = 2.5;
+    P.invuln = 2.5; P.zoom = 0;
     grace = 2.5;
     for (const k of crows) if (k.state === 'chase') k.state = 'patrol';
     sfx(300, 0.3, 'triangle', 0.07, -180);
@@ -318,6 +321,10 @@ export function createGame(opts) {
       big ? sfx(70, 0.25, 'sine', 0.14, -30) : sfx(140, 0.08, 'sine', 0.07, -60);
     }
     if (c.idx > progress) progress = c.idx;
+    if (c.kind === 'speed') {
+      if (P.zoom <= 0) { sfx(260, 0.4, 'sawtooth', 0.06, 900); jingle([784, 988, 1319], 0.06, 'square', 0.05); opts.toast?.('ZOOM! Super speed!'); }
+      P.zoom = ZOOM_TIME;
+    }
     if (c.kind === 'bounce' && phase !== 'winning') {   // boing! straight back up, much higher than a jump
       P.vel.y = BOUNCE_V; P.grounded = false; P.ground = null; P.coyote = 0; P.jumpBuf = 0;
       P.bounced = true; P.flyE = flyMax;
@@ -429,7 +436,7 @@ export function createGame(opts) {
   }
 
   function movePlayer(dt, mx, mz, wantJump, holdFly) {
-    const speed = P.flapping ? FLY_SPEED : RUN, k = Math.min(1, (P.grounded ? 14 : 7) * dt);
+    const speed = (P.flapping ? FLY_SPEED : RUN) * (P.zoom > 0 ? ZOOM_X : 1), k = Math.min(1, (P.grounded ? 14 : 7) * dt);
     P.vel.x += (mx * speed - P.vel.x) * k;
     P.vel.z += (mz * speed - P.vel.z) * k;
 
@@ -608,6 +615,14 @@ export function createGame(opts) {
       P.giant -= dt;
       if (P.giant <= 0) { P.invuln = 1.5; sfx(500, 0.35, 'triangle', 0.07, -380); }
     }
+    // Super speed lasts while you stand on a speed cloud, and a few seconds after.
+    if (P.ground?.kind === 'speed') P.zoom = ZOOM_TIME;
+    else if (P.zoom > 0) {
+      P.zoom -= dt;
+      if (P.zoom <= 0) sfx(600, 0.3, 'triangle', 0.05, -400);
+    }
+    if (P.zoom > 0 && sp > RUN && Math.random() < dt * 40)
+      particles.emit(center(), 1, { color: [0x8fdcff, 0xffffff, 0xffe14d], speed: 0.8, up: 0, size: 0.16, life: 0.35, gravity: 0, spread: 0.5 * P.size });
     const want = P.giant <= 0 ? 1 : P.giant < 1.6 && Math.sin(T * 22) > 0 ? GIANT_SIZE - 0.6 : GIANT_SIZE;
     P.size += (want - P.size) * Math.min(1, 7 * dt);
     pigeon.scale.setScalar(P.size);
@@ -674,6 +689,9 @@ export function createGame(opts) {
     if (phase === 'intro' || phase === 'over') { cam.yaw += dt * 0.22; cam.pitch += (0.28 - cam.pitch) * Math.min(1, 2 * dt); }
     if (phase !== 'dying' && !(phase === 'over' && P.hearts <= 0))
       cam.target.lerp(tmp.set(P.pos.x, P.pos.y + 1.7 * P.size, P.pos.z), 1 - Math.exp(-16 * dt));
+    // The view stretches wide while you zoom, so it feels fast.
+    const fov = P.zoom > 0 && phase === 'play' ? 76 : 62;
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, 6 * dt); camera.updateProjectionMatrix(); }
     const cp = Math.cos(cam.pitch), dist = (phase === 'intro' ? 9 : 6.8) * (0.5 + 0.5 * P.size);
     cam.dir.set(Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), Math.cos(cam.yaw) * cp);
     camera.position.copy(cam.target).addScaledVector(cam.dir, -dist);
@@ -744,6 +762,7 @@ export function createGame(opts) {
     get kills() { return kills; },
     title: opts.custom?.name ?? null,
     get giant() { return clamp(P.giant / GIANT_TIME, 0, 1); },
+    get zoom() { return clamp(P.zoom / ZOOM_TIME, 0, 1); },
     get nestDist() { return Math.round(Math.hypot(goal.x - P.pos.x, goal.z - P.pos.z)); },
     debug: { P, cam, clouds, path, crows, pickups, fire, hurt, movePlayer, goal },
   };

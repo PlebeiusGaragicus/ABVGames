@@ -336,6 +336,19 @@ export function makeTrampoline(r) {
   return g;
 }
 
+// A lightning bolt in a ring, to sit on top of a speed cloud that is r big.
+export function makeSpeedPad(r) {
+  const g = new THREE.Group(), R = r * 0.6;
+  const ring = part(new THREE.TorusGeometry(R, 0.13, 5, 18), 0xff8a1f, g, 0, 0.08, 0);
+  ring.rotation.x = Math.PI / 2;
+  const shape = new THREE.Shape([[0.15, 1], [-0.45, 0.05], [-0.05, 0.05], [-0.2, -1], [0.45, 0.1], [0.05, 0.1]].map(([x, y]) => new THREE.Vector2(x * R * 0.8, y * R * 0.8)));
+  const bolt = part(new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false }),
+    flat(0xffe14d, { emissive: 0xffc400, emissiveIntensity: 0.5 }), g, 0, 0.14, 0);
+  bolt.rotation.x = Math.PI / 2;
+  bolt.castShadow = false;
+  return g;
+}
+
 export function makeRainbow(R) {
   const g = new THREE.Group();
   [0xff5d5d, 0xff9f43, 0xffd23f, 0x4cd97b, 0x46a6ff, 0xa66bff].forEach((c, i) => {
