@@ -11,14 +11,16 @@ the crows!
 | --- | --- |
 | **W A S D** | Walk around |
 | **Space** | Jump. With the Wings upgrade, hold Space in the air to fly |
-| **Mouse** | Look around |
-| **Click** | Shoot the pigeon pistol |
+| **Mouse** or **Arrow keys** | Look around. Just move the mouse, no click needed |
+| **Click** or **F** | Shoot the pigeon pistol |
 | **Esc** | Pause. Press it again to go back to the menu |
 
 - Crows chase you. **Two pecks and you are out.** A red "CROW!" tag shows
   where one is coming from.
 - **Pigeon pistols** float on little side clouds. A pistol holds 1 shot. Zap a
   crow with it and you earn **1 pigeon buck**.
+- **Bread crumbs** make you GIANT for 8 seconds. Crows can't hurt you, and
+  every crow you touch gets stomped for 1 pigeon buck.
 - Red flags are checkpoints. They refill your hearts, and if you fall you come
   back to the last one.
 - Purple clouds move. Reach the nest under the golden beam to win, then try
@@ -42,6 +44,10 @@ Your bucks, upgrades and course number are saved.
 bin/install        # adds Pigeon Parkour to the app launcher
 bin/pigeonparkour  # or just run it
 ```
+
+On a laptop trackpad, the system normally switches the trackpad off while keys
+are held, which would stop you looking around while you walk. The launcher
+turns that off while the game is open and puts it back when you close it.
 
 It is a three.js web game with no build step. The numbers for jumping, crows
 and upgrades are at the top of `src/game.js`.

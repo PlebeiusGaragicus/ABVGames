@@ -14,15 +14,27 @@ addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 export const wasPressed = code => pressed.has(code);
 const down = (...codes) => codes.some(c => keys.has(c));
-export const axisX = () => (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0);
-export const axisY = () => (down('KeyW', 'ArrowUp') ? 1 : 0) - (down('KeyS', 'ArrowDown') ? 1 : 0);
+export const axisX = () => (down('KeyD') ? 1 : 0) - (down('KeyA') ? 1 : 0);
+export const axisY = () => (down('KeyW') ? 1 : 0) - (down('KeyS') ? 1 : 0);
+// The arrow keys look around, for playing without a mouse.
+export const lookX = () => (down('ArrowRight') ? 1 : 0) - (down('ArrowLeft') ? 1 : 0);
+export const lookY = () => (down('ArrowDown') ? 1 : 0) - (down('ArrowUp') ? 1 : 0);
 
-// Mouse look only counts while the pointer is locked to the game.
-export const mouse = { dx: 0, dy: 0, clicked: false };
+// Moving the mouse always looks around, whether or not the game has grabbed
+// the pointer. No click needed.
+export const mouse = { dx: 0, dy: 0, clicked: false, x: 0.5, inside: false };
 addEventListener('mousemove', e => {
-  if (!document.pointerLockElement) return;
   mouse.dx += e.movementX; mouse.dy += e.movementY;
+  mouse.x = e.clientX / innerWidth; mouse.inside = true;
 });
+document.addEventListener('mouseleave', () => { mouse.inside = false; });
+// If the pointer is free and sits near the left or right edge, keep turning
+// that way, so you can spin all the way round. Gives -1..1.
+export function edgeLook() {
+  if (document.pointerLockElement || !mouse.inside) return 0;
+  const a = Math.abs(mouse.x * 2 - 1);
+  return a > 0.7 ? Math.sign(mouse.x - 0.5) * Math.min(1, (a - 0.7) / 0.3) : 0;
+}
 export const endFrame = () => { pressed.clear(); mouse.dx = 0; mouse.dy = 0; mouse.clicked = false; };
 
 // ---------- math ----------

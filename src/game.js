@@ -1,5 +1,5 @@
-import { THREE, keys, wasPressed, mouse, axisX, axisY, clamp, wrapAngle, rand, sfx, jingle, mulberry } from './common.js';
-import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makePistol, makeNest, makeFlag, makeRainbow } from './models.js';
+import { THREE, keys, wasPressed, mouse, axisX, axisY, lookX, lookY, edgeLook, clamp, wrapAngle, rand, sfx, jingle, mulberry } from './common.js';
+import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makePistol, makeBread, makeNest, makeFlag, makeRainbow } from './models.js';
 
 // ---------- the upgrade rules ----------
 export const MAX_UPGRADE = 5;
@@ -9,6 +9,7 @@ export const upgradeCost = lvl => 2 * 2 ** lvl;     // 2, 4, 8, 16, 32 pigeon bu
 
 const GRAVITY = 28, JUMP_V = 11.5, RUN = 8, FLY_SPEED = 9, FLY_UP = 5.5;
 const FALL_Y = -24, BULLET_V = 55, MAX_HEARTS = 2;
+const GIANT_TIME = 8, GIANT_SIZE = 2.6;   // the bread crumb power-up
 
 const SKY_TOP = new THREE.Color(0x2f7fe8), SKY_LOW = new THREE.Color(0xd4ecff);
 
@@ -108,7 +109,7 @@ export function createGame(opts) {
   scene.add(sea);
 
   // ---------- the course ----------
-  const clouds = [], path = [], pistolSpots = [], flags = [];
+  const clouds = [], path = [], pistolSpots = [], crumbSpots = [], flags = [];
   const mats = {
     start: flat(0xf6f9ff), normal: flat(0xf6f9ff), side: flat(0xf6f9ff),
     moving: flat(0xd9c4ff), checkpoint: flat(0xffefb8), goal: flat(0xffdf8a), decor: flat(0xe6f0ff),
@@ -144,6 +145,8 @@ export function createGame(opts) {
           : { ax: Math.cos(h), ay: 0, az: -Math.sin(h), amp: 2.2, sp: R(0.9, 1.4), ph: R(0, 6) };
       }
       path.push(c);
+      // A bread crumb on the main path, every so often.
+      if (!last && !cp && i % 9 === 4) crumbSpots.push(c);
       if (cp) {
         const f = makeFlag();
         f.position.set(0, 0, 0);
@@ -186,21 +189,22 @@ export function createGame(opts) {
     }
   }
 
-  // ---------- pistol pickups ----------
-  const pickups = pistolSpots.map(c => {
+  // ---------- pickups: pigeon pistols and bread crumbs ----------
+  function makePickup(c, kind) {
     const g = new THREE.Group();
-    const gun = makePistol();
-    gun.scale.setScalar(2.3);
-    g.add(gun);
+    const item = kind === 'bread' ? makeBread() : makePistol();
+    item.scale.setScalar(kind === 'bread' ? 1.5 : 2.3);
+    g.add(item);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.07, 4, 20),
-      new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.8 }));
+      new THREE.MeshBasicMaterial({ color: kind === 'bread' ? 0xff9d4d : 0xffe066, transparent: true, opacity: 0.8 }));
     ring.rotation.x = Math.PI / 2;
     ring.position.y = -0.9;
     g.add(ring);
     g.position.set(c.x, c.y + 1.5, c.z);
     scene.add(g);
-    return { cloud: c, g, gun, ring, active: true, timer: 0 };
-  });
+    return { cloud: c, kind, g, item, ring, active: true, timer: 0 };
+  }
+  const pickups = [...pistolSpots.map(c => makePickup(c, 'pistol')), ...crumbSpots.map(c => makePickup(c, 'bread'))];
 
   // ---------- the pigeon ----------
   const pigeon = makePigeon();
@@ -216,6 +220,7 @@ export function createGame(opts) {
     grounded: true, ground: path[0], coyote: 0, jumpBuf: 0,
     hearts: MAX_HEARTS, invuln: 0, flyE: flyMax, flapping: false, flapSfx: 0,
     ammo: 0, walk: 0, aimT: 0, checkpoint: path[0], spin: 0,
+    giant: 0, size: 1,   // giant = seconds of bread crumb power left, size = how big right now
   };
   const cam = { yaw: startYaw, pitch: 0.3, target: new THREE.Vector3(0, 1.7, 0), dir: new THREE.Vector3() };
 
@@ -241,7 +246,7 @@ export function createGame(opts) {
 
   // ---------- helpers ----------
   const feathers = (pos, n, color) => particles.emit(pos, n, { color, speed: 5, up: 3, size: 0.32, life: 1.1, gravity: 7 });
-  const center = () => tmp.copy(P.pos).setY(P.pos.y + 0.8);
+  const center = () => tmp.copy(P.pos).setY(P.pos.y + 0.8 * P.size);
 
   function hurt(from) {
     P.hearts--;
@@ -276,8 +281,9 @@ export function createGame(opts) {
     P.pos.y = c.y; P.vel.y = 0;
     P.grounded = true; P.ground = c;
     if (fallSpeed > 5) {
-      particles.emit(P.pos, 8, { color: 0xffffff, speed: 2.5, up: 1, size: 0.3, life: 0.5, gravity: 2 });
-      sfx(140, 0.08, 'sine', 0.07, -60);
+      const big = P.giant > 0;
+      particles.emit(P.pos, big ? 26 : 8, { color: 0xffffff, speed: big ? 6 : 2.5, up: 1, size: big ? 0.6 : 0.3, life: 0.5, gravity: 2, spread: big ? 1 : 0.3 });
+      big ? sfx(70, 0.25, 'sine', 0.14, -30) : sfx(140, 0.08, 'sine', 0.07, -60);
     }
     if (c.idx > progress) progress = c.idx;
     if (c.kind === 'checkpoint' && P.checkpoint !== c && c.idx > (P.checkpoint.idx ?? 0)) {
@@ -305,7 +311,7 @@ export function createGame(opts) {
     P.ammo--;
     P.aimT = 0.45;
     P.yaw = cam.yaw;
-    const start = new THREE.Vector3(P.pos.x + Math.sin(cam.yaw) * 0.8, P.pos.y + 1.0, P.pos.z + Math.cos(cam.yaw) * 0.8);
+    const start = new THREE.Vector3(P.pos.x + Math.sin(cam.yaw) * 0.8 * P.size, P.pos.y + P.size, P.pos.z + Math.cos(cam.yaw) * 0.8 * P.size);
     // A little aim help: if a crow is close to the crosshair, shoot where it's going.
     let best = null, bestAng = 0.14;
     for (const c of crows) {
@@ -359,7 +365,7 @@ export function createGame(opts) {
     P.jumpBuf -= dt; P.coyote -= dt;
     if (P.grounded) P.coyote = 0.1;
     if (P.jumpBuf > 0 && P.coyote > 0) {
-      P.vel.y = JUMP_V; P.grounded = false; P.ground = null; P.coyote = 0; P.jumpBuf = 0;
+      P.vel.y = JUMP_V * (P.giant > 0 ? 1.12 : 1); P.grounded = false; P.ground = null; P.coyote = 0; P.jumpBuf = 0;
       sfx(520, 0.12, 'square', 0.05, 260);
     } else if (wantJump && !P.grounded && P.flyE > 0) {
       P.flapping = true;
@@ -395,8 +401,8 @@ export function createGame(opts) {
   }
 
   function updatePlay(dt) {
-    cam.yaw -= mouse.dx * 0.0026;
-    cam.pitch = clamp(cam.pitch + mouse.dy * 0.0022, -0.95, 1.3);
+    cam.yaw -= mouse.dx * 0.0026 + (lookX() * 2.3 + edgeLook() * 2.0) * dt;
+    cam.pitch = clamp(cam.pitch + mouse.dy * 0.0022 + lookY() * 1.4 * dt, -0.95, 1.3);
     const ix = axisX(), iy = axisY();
     const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
     let mx = fx * iy - fz * ix, mz = fz * iy + fx * ix;
@@ -407,14 +413,22 @@ export function createGame(opts) {
     P.aimT -= dt; emptyT -= dt;
     if (P.aimT > 0) P.yaw = cam.yaw;
     else if (ml > 0.1) P.yaw += wrapAngle(Math.atan2(mx, mz) - P.yaw) * Math.min(1, 12 * dt);
-    if (mouse.clicked && phase === 'play') fire();
+    if ((mouse.clicked || wasPressed('KeyF')) && phase === 'play') fire();
 
     if (P.pos.y < FALL_Y && phase === 'play') respawn();
 
     for (const p of pickups) {
       if (!p.active) continue;
-      if (Math.hypot(P.pos.x - p.g.position.x, P.pos.y + 0.8 - p.g.position.y, P.pos.z - p.g.position.z) < 1.9) {
-        p.active = false; p.timer = 25; p.g.visible = false;
+      if (Math.hypot(P.pos.x - p.g.position.x, P.pos.y + 0.8 * P.size - p.g.position.y, P.pos.z - p.g.position.z) > 1.9 * P.size) continue;
+      p.active = false; p.g.visible = false;
+      if (p.kind === 'bread') {
+        p.timer = 35;
+        P.giant = GIANT_TIME;
+        particles.emit(p.g.position, 26, { color: [0xc98a3c, 0xf9e7bd, 0xffffff], speed: 5, up: 3, size: 0.26, life: 0.9 });
+        jingle([196, 262, 330, 392, 523, 659], 0.07, 'sawtooth', 0.06);
+        opts.toast?.('BREAD CRUMB! You are GIANT! Stomp the crows!');
+      } else {
+        p.timer = 25;
         P.ammo = ammoCap;
         particles.emit(p.g.position, 16, { color: [0xffe14d, 0xff6b2c, 0xffffff], speed: 4, up: 3, size: 0.2, life: 0.8 });
         jingle([659, 880, 1175], 0.07, 'square');
@@ -424,10 +438,13 @@ export function createGame(opts) {
   }
 
   function updateCrows(dt) {
-    const px = P.pos.x, py = P.pos.y + 0.8, pz = P.pos.z;
+    const px = P.pos.x, py = P.pos.y + 0.8 * P.size, pz = P.pos.z;
+    const stomped = [];
     cawT -= dt; grace -= dt;
     for (const c of crows) {
       const dx = px - c.pos.x, dy = py - c.pos.y, dz = pz - c.pos.z, dist = Math.hypot(dx, dy, dz);
+      // A giant pigeon squashes any crow it touches.
+      if (P.giant > 0 && phase === 'play' && dist < 0.5 + 1.05 * P.size) { stomped.push(c); continue; }
       let tx, ty, tz, sp, turn;
       if (c.state === 'patrol') {
         c.a += dt * 0.7;
@@ -440,7 +457,7 @@ export function createGame(opts) {
       } else if (c.state === 'chase') {
         tx = px; ty = py; tz = pz; sp = crowSpeed; turn = 2.4;
         if (phase !== 'play' || dist > 46) c.state = 'patrol';
-        else if (dist < 1.35 && P.invuln <= 0) { hurt(c.pos); c.state = 'flee'; c.fleeT = 3; }
+        else if (dist < 1.35 && P.invuln <= 0 && P.giant <= 0) { hurt(c.pos); c.state = 'flee'; c.fleeT = 3; }
       } else {
         c.fleeT -= dt;
         tx = c.pos.x - dx; ty = c.pos.y + 5; tz = c.pos.z - dz; sp = 7; turn = 4;
@@ -457,6 +474,7 @@ export function createGame(opts) {
       const f = Math.sin(c.flap) * 0.65;
       for (const w of c.g.userData.wings) w.pivot.rotation.z = w.s * f;
     }
+    for (const c of stomped) { killCrow(c); sfx(80, 0.3, 'sine', 0.14, -40); }
     // Keep crows from stacking into one big crow.
     for (let i = 0; i < crows.length; i++) for (let j = i + 1; j < crows.length; j++) {
       const a = crows[i].pos, b = crows[j].pos, d = a.distanceTo(b);
@@ -501,14 +519,23 @@ export function createGame(opts) {
         if (p.timer <= 0) { p.active = true; p.g.visible = true; }
         continue;
       }
-      p.gun.rotation.y = T * 2.2;
-      p.gun.position.y = Math.sin(T * 2.5 + p.cloud.x) * 0.2;
+      p.g.position.set(p.cloud.x, p.cloud.y + 1.5, p.cloud.z);
+      p.item.rotation.y = T * 2.2;
+      p.item.position.y = Math.sin(T * 2.5 + p.cloud.x) * 0.2;
       p.ring.scale.setScalar(1 + Math.sin(T * 4) * 0.08);
     }
   }
 
   function animate(dt) {
     const sp = Math.hypot(P.vel.x, P.vel.z);
+    // Grow when the bread crumb kicks in, wobble when it is about to run out.
+    if (P.giant > 0) {
+      P.giant -= dt;
+      if (P.giant <= 0) { P.invuln = 1.5; sfx(500, 0.35, 'triangle', 0.07, -380); }
+    }
+    const want = P.giant <= 0 ? 1 : P.giant < 1.6 && Math.sin(T * 22) > 0 ? GIANT_SIZE - 0.6 : GIANT_SIZE;
+    P.size += (want - P.size) * Math.min(1, 7 * dt);
+    pigeon.scale.setScalar(P.size);
     let wing = 0.08, walk = 0, bob = 0, tilt = 0;
     if (phase === 'winning' || (phase === 'over' && P.hearts > 0 && P.ground === goal)) {
       // happy dance
@@ -523,8 +550,10 @@ export function createGame(opts) {
       wing = P.flapping ? 1.45 + Math.sin(T * 30) * 0.75 : 0.95 + Math.sin(T * 13) * 0.25;
       tilt = P.flapping ? 0.35 : 0.1;
     } else if (sp > 0.6) {
-      P.walk += sp * dt * 2.4;
+      const before = Math.sin(P.walk);
+      P.walk += sp * dt * 2.4 / Math.sqrt(P.size);
       walk = Math.sin(P.walk) * 0.75;
+      if (P.giant > 0 && before * walk < 0) sfx(75, 0.1, 'sine', 0.1, -25);   // giant footsteps
       bob = Math.sin(P.walk * 2);
     } else {
       bob = Math.sin(T * 2.2) * 0.4;
@@ -544,15 +573,15 @@ export function createGame(opts) {
     blob.visible = !!under && phase !== 'dying';
     if (under) {
       blob.position.set(P.pos.x, under.y + 0.06, P.pos.z);
-      blob.scale.setScalar(clamp(1 - (P.pos.y - under.y) * 0.04, 0.45, 1));
+      blob.scale.setScalar(clamp(1 - (P.pos.y - under.y) * 0.04, 0.45, 1) * P.size);
     }
   }
 
   function updateCamera(dt) {
     if (phase === 'intro' || phase === 'over') { cam.yaw += dt * 0.22; cam.pitch += (0.28 - cam.pitch) * Math.min(1, 2 * dt); }
     if (phase !== 'dying' && !(phase === 'over' && P.hearts <= 0))
-      cam.target.lerp(tmp.set(P.pos.x, P.pos.y + 1.7, P.pos.z), 1 - Math.exp(-16 * dt));
-    const cp = Math.cos(cam.pitch), dist = phase === 'intro' ? 9 : 6.8;
+      cam.target.lerp(tmp.set(P.pos.x, P.pos.y + 1.7 * P.size, P.pos.z), 1 - Math.exp(-16 * dt));
+    const cp = Math.cos(cam.pitch), dist = (phase === 'intro' ? 9 : 6.8) * (0.5 + 0.5 * P.size);
     cam.dir.set(Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), Math.cos(cam.yaw) * cp);
     camera.position.copy(cam.target).addScaledVector(cam.dir, -dist);
     camera.position.y += 0.9;
@@ -619,6 +648,7 @@ export function createGame(opts) {
     get ammoCap() { return ammoCap; },
     get fly() { return flyMax > 0 ? clamp(P.flyE / flyMax, 0, 1) : -1; },
     get kills() { return kills; },
+    get giant() { return clamp(P.giant / GIANT_TIME, 0, 1); },
     get nestDist() { return Math.round(Math.hypot(goal.x - P.pos.x, goal.z - P.pos.z)); },
     debug: { P, cam, clouds, path, crows, pickups, fire, hurt, movePlayer, goal },
   };

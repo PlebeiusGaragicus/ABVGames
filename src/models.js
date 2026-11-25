@@ -166,6 +166,19 @@ export function makeCrow() {
   return g;
 }
 
+// A slice of bread: the giant power-up.
+export function makeBread() {
+  const g = new THREE.Group();
+  const CRUST = flat(0xd9903a, { emissive: 0x3a2206 }), CRUMB = flat(0xffe9b0, { emissive: 0x5a4416 });
+  part(new THREE.BoxGeometry(0.9, 0.6, 0.34), CRUST, g, 0, -0.15, 0);
+  part(new THREE.BoxGeometry(0.74, 0.5, 0.38), CRUMB, g, 0, -0.14, 0);
+  const top = part(new THREE.CylinderGeometry(0.52, 0.52, 0.34, 9), CRUST, g, 0, 0.17, 0);
+  top.rotation.x = Math.PI / 2;
+  const face = part(new THREE.CylinderGeometry(0.4, 0.4, 0.38, 9), CRUMB, g, 0, 0.17, 0);
+  face.rotation.x = Math.PI / 2;
+  return g;
+}
+
 export function makeNest() {
   const g = new THREE.Group();
   const ring = part(new THREE.TorusGeometry(1.25, 0.45, 5, 9), 0x9a6a3a, g, 0, 0.35, 0);

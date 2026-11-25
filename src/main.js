@@ -94,7 +94,7 @@ function showMenu() {
   const earned = `You zapped ${crows} crow${crows === 1 ? '' : 's'} and earned ${runBucks} pigeon buck${runBucks === 1 ? '' : 's'}.`;
   if (mode === 'menu') {
     t.innerHTML = 'PIGEON <span>PARKOUR</span>';
-    sub.textContent = 'Hop across the clouds to the golden nest. Watch out for crows: two pecks and you are out! Find a pigeon pistol to zap them and earn pigeon bucks.';
+    sub.textContent = 'Hop across the clouds to the golden nest. Watch out for crows: two pecks and you are out! Find a pigeon pistol to zap them, or a bread crumb to turn GIANT and stomp them.';
     go.innerHTML = `PLAY<small>Course ${save.level}</small>`;
   } else if (mode === 'pause') {
     t.innerHTML = 'PAUSED';
@@ -113,6 +113,7 @@ function showMenu() {
   drawShop();
   $('menu').classList.remove('hidden');
   $('hud').classList.add('hidden');
+  canvas.style.cursor = '';
   if (document.pointerLockElement) document.exitPointerLock();
 }
 
@@ -127,6 +128,7 @@ function play() {
   mode = 'play';
   $('menu').classList.add('hidden');
   $('hud').classList.remove('hidden');
+  canvas.style.cursor = 'none';
   sfx(660, 0.1, 'triangle');
   lock();
 }
@@ -143,8 +145,13 @@ document.addEventListener('pointerlockchange', () => { if (!document.pointerLock
 addEventListener('blur', pause);
 canvas.addEventListener('mousedown', e => {
   if (mode !== 'play' || game.phase !== 'play') return;
-  if (!document.pointerLockElement && !NOLOCK) lock();
-  else if (e.button === 0) mouse.clicked = true;
+  if (e.button === 0) mouse.clicked = true;
+  if (!document.pointerLockElement) lock();
+});
+// If the game ever loses its grip on the pointer, any key press grabs it
+// again, so you never have to click just to look around.
+addEventListener('keydown', e => {
+  if (mode === 'play' && game.phase === 'play' && !e.repeat && e.code !== 'Escape' && !document.pointerLockElement) lock();
 });
 addEventListener('contextmenu', e => e.preventDefault());
 
@@ -175,6 +182,9 @@ function drawHud() {
   const fly = game.fly;
   setHud('flyOn', fly >= 0, on => { $('fly').classList.toggle('hidden', !on); });
   if (fly >= 0) setHud('fly', Math.round(fly * 100), p => { $('flyFill').style.width = `${p}%`; });
+  const giant = game.giant;
+  setHud('giantOn', giant > 0, on => { $('giant').classList.toggle('hidden', !on); });
+  if (giant > 0) setHud('giant', Math.round(giant * 100), p => { $('giantFill').style.width = `${p}%`; });
   setHud('ammo', `${game.ammo}/${game.ammoCap}`, () => {
     const a = $('ammo');
     a.classList.toggle('hidden', game.ammo <= 0);
