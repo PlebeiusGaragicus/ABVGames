@@ -324,6 +324,18 @@ export function makeFlag() {
   return g;
 }
 
+// A trampoline to sit on top of a bouncy cloud that is r big.
+export function makeTrampoline(r) {
+  const g = new THREE.Group(), R = r * 0.62;
+  const ring = part(new THREE.TorusGeometry(R, 0.16, 5, 18), 0xff5d5d, g, 0, 0.1, 0);
+  ring.rotation.x = Math.PI / 2;
+  const pad = part(new THREE.CylinderGeometry(R, R, 0.06, 18), 0x2f4fb5, g, 0, 0.07, 0);
+  pad.receiveShadow = true;
+  const star = part(new THREE.CylinderGeometry(R * 0.4, R * 0.4, 0.06, 5), 0xffd23f, g, 0, 0.09, 0);
+  star.castShadow = false;
+  return g;
+}
+
 export function makeRainbow(R) {
   const g = new THREE.Group();
   [0xff5d5d, 0xff9f43, 0xffd23f, 0x4cd97b, 0x46a6ff, 0xa66bff].forEach((c, i) => {

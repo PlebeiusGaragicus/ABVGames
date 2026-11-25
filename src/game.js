@@ -1,6 +1,6 @@
 import { THREE, keys, wasPressed, mouse, axisX, axisY, lookX, lookY, edgeLook, clamp, wrapAngle, rand, sfx, jingle, mulberry } from './common.js';
-import { KIND_NAMES, SLIDE, LIFT, CROW_UP } from './levels.js';
-import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makePistol, makeBread, makeNest, makeFlag, makeRainbow, makeSky, SKY_LOW } from './models.js';
+import { KIND_NAMES, SLIDE, LIFT, CROW_UP, BOUNCE_V } from './levels.js';
+import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makePistol, makeBread, makeNest, makeFlag, makeTrampoline, makeRainbow, makeSky, SKY_LOW } from './models.js';
 
 // ---------- the upgrade rules ----------
 export const MAX_UPGRADE = 5;
@@ -110,7 +110,7 @@ export function createGame(opts) {
   const clouds = [], path = [], pistolSpots = [], crumbSpots = [], flags = [];
   const mats = {
     start: flat(0xf6f9ff), normal: flat(0xf6f9ff), side: flat(0xf6f9ff),
-    moving: flat(0xd9c4ff), checkpoint: flat(0xffefb8), goal: flat(0xffdf8a), decor: flat(0xe6f0ff), vanish: flat(0xffbfdc),
+    moving: flat(0xd9c4ff), checkpoint: flat(0xffefb8), goal: flat(0xffdf8a), decor: flat(0xe6f0ff), vanish: flat(0xffbfdc), bounce: flat(0xa8f0d2),
   };
   Object.assign(mats.vanish, { transparent: true, opacity: 0.8 });
   function addCloud(c) {
@@ -140,6 +140,7 @@ export function createGame(opts) {
       }
       path.push(c);
       if (kind === 'checkpoint') addFlag(c);
+      if (kind === 'bounce') c.mesh.add(makeTrampoline(c.r));
       if (d.i === 'p') pistolSpots.push(c);
       if (d.i === 'b') crumbSpots.push(c);
     });
@@ -310,13 +311,20 @@ export function createGame(opts) {
 
   function land(c, fallSpeed) {
     P.pos.y = c.y; P.vel.y = 0;
-    P.grounded = true; P.ground = c;
+    P.grounded = true; P.ground = c; P.bounced = false;
     if (fallSpeed > 5) {
       const big = P.giant > 0;
       particles.emit(P.pos, big ? 26 : 8, { color: 0xffffff, speed: big ? 6 : 2.5, up: 1, size: big ? 0.6 : 0.3, life: 0.5, gravity: 2, spread: big ? 1 : 0.3 });
       big ? sfx(70, 0.25, 'sine', 0.14, -30) : sfx(140, 0.08, 'sine', 0.07, -60);
     }
     if (c.idx > progress) progress = c.idx;
+    if (c.kind === 'bounce' && phase !== 'winning') {   // boing! straight back up, much higher than a jump
+      P.vel.y = BOUNCE_V; P.grounded = false; P.ground = null; P.coyote = 0; P.jumpBuf = 0;
+      P.bounced = true; P.flyE = flyMax;
+      c.boing = 0.5;
+      particles.emit(P.pos, 12, { color: [0xa8f0d2, 0xffffff, 0xffd23f], speed: 4, up: 2, size: 0.28, life: 0.5, gravity: 3, spread: 0.6 });
+      sfx(150, 0.3, 'sine', 0.12, 420); sfx(300, 0.22, 'triangle', 0.05, 500, 0.03);
+    }
     if (c.kind === 'vanish' && !c.poof) { c.poof = POOF_TIME; sfx(700, 0.2, 'sine', 0.07, -450); }
     if (c.kind === 'checkpoint' && P.checkpoint !== c && (opts.custom || c.idx > (P.checkpoint.idx ?? 0))) {
       P.checkpoint = c;
@@ -383,6 +391,11 @@ export function createGame(opts) {
   function updateClouds(dt) {
     for (const c of clouds) {
       if (c.kind === 'vanish') updateVanish(c, dt);
+      if (c.boing > 0) {                  // the trampoline squashes and wobbles
+        c.boing = Math.max(0, c.boing - dt);
+        const s = Math.sin(c.boing * 26) * c.boing * 0.9;
+        c.mesh.scale.set(1 + s * 0.12, 1 - s * 0.45, 1 + s * 0.12);
+      }
       if (!c.move) continue;
       const m = c.move, s = Math.sin(T * m.sp + m.ph) * m.amp;
       const nx = c.bx + m.ax * s, ny = c.by + m.ay * s, nz = c.bz + m.az * s;
@@ -441,7 +454,9 @@ export function createGame(opts) {
     }
     if (P.flapping) {
       P.flyE -= dt;
-      P.vel.y = Math.min(P.vel.y + 42 * dt, FLY_UP);
+      // flapping must not slow down a trampoline bounce
+      if (P.bounced && P.vel.y > FLY_UP) P.vel.y -= GRAVITY * dt;
+      else { P.bounced = false; P.vel.y = Math.min(P.vel.y + 42 * dt, FLY_UP); }
       P.flapSfx -= dt;
       if (P.flapSfx <= 0) { P.flapSfx = 0.16; sfx(230, 0.07, 'triangle', 0.045, 90); }
     } else {
