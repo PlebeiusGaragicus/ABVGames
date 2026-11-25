@@ -1,12 +1,12 @@
 import { THREE, keys, clamp, mulberry, typing } from './common.js';
 import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makePistol, makeBread, makeNest, makeFlag, makeSky, SKY_LOW } from './models.js';
-import { LIMITS, KIND_NAMES, hop, reach } from './levels.js';
+import { LIMITS, KIND_NAMES, CROW_UP, hop, reach } from './levels.js';
 
-const CLOUD_COLOR = { normal: 0xf6f9ff, moving: 0xd9c4ff, checkpoint: 0xffefb8, goal: 0xffdf8a };
+const CLOUD_COLOR = { normal: 0xf6f9ff, moving: 0xd9c4ff, vanish: 0xffbfdc, checkpoint: 0xffefb8, goal: 0xffdf8a };
 const RING_COLOR = { fly: 0xff9d2e, none: 0xe23b3b };
 
 // The Level Maker. You look down at the sky from above. Click empty sky to
-// drop a cloud, drag clouds around, and use the buttons to change them.
+// drop a cloud, drag clouds and crows around, and use the buttons to change them.
 export function createEditor({ canvas, onChange, onSelect }) {
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(SKY_LOW.getHex(), 120, 420);
@@ -55,10 +55,11 @@ export function createEditor({ canvas, onChange, onSelect }) {
 
   const view = { x: 0, z: 12, dist: 46 };
   const nodes = [];            // one bunch of 3D stuff per cloud
+  const crowNodes = [];        // and one per crow
   const undo = [];
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(), hit = new THREE.Vector3();
   const dummy = new THREE.Object3D();
-  let level = null, sel = -1, buildY = 0, drag = null, pan = null, active = false, T = 0, note = '';
+  let level = null, sel = -1, selCrow = -1, buildY = 0, drag = null, pan = null, active = false, T = 0, note = '';
 
   // ---------- drawing the level ----------
   function clearNode(n) {
@@ -68,6 +69,7 @@ export function createEditor({ canvas, onChange, onSelect }) {
   function makeNode(i) {
     const c = level.clouds[i], group = new THREE.Group(), kind = KIND_NAMES[c.k];
     const mesh = new THREE.Mesh(cloudGeometry(c.r, mulberry(i * 131 + 7)), flat(CLOUD_COLOR[kind]));
+    if (kind === 'vanish') Object.assign(mesh.material, { transparent: true, opacity: 0.7 });   // see-through, like a ghost
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.index = i;
     group.add(mesh);
@@ -83,13 +85,6 @@ export function createEditor({ canvas, onChange, onSelect }) {
       item.scale.setScalar(c.i === 'p' ? 2.3 : 1.5);
       item.position.set(c.k === 'f' ? 1.2 : 0, 1.5, 0);
       group.add(item);
-    }
-    for (let n = 0; n < c.c; n++) {
-      const crow = makeCrow();
-      const a = n * 2.1 + i;
-      crow.position.set(Math.cos(a) * 1.6, 4 + n * 0.5, Math.sin(a) * 1.6);
-      crow.rotation.y = a;
-      group.add(crow);
     }
     if (kind === 'moving') {             // arrows show which way it moves
       const arrows = new THREE.Group(), purple = new THREE.MeshBasicMaterial({ color: 0x8e5bd0 });
@@ -115,6 +110,30 @@ export function createEditor({ canvas, onChange, onSelect }) {
     scene.add(group);
     return { group, mesh, ring };
   }
+  // A crow floats on a thin pin, so you can see what spot it is over.
+  function makeCrowNode(i) {
+    const k = level.crows[i], group = new THREE.Group(), dark = new THREE.MeshBasicMaterial({ color: 0x23233a, transparent: true, opacity: 0.55 });
+    const crow = makeCrow();
+    crow.scale.setScalar(1.5);
+    crow.rotation.y = i * 2.1;
+    const pin = new THREE.Mesh(new THREE.BoxGeometry(0.1, CROW_UP, 0.1), dark);
+    pin.position.y = -CROW_UP / 2;
+    const foot = new THREE.Mesh(new THREE.CircleGeometry(0.7, 14), dark);
+    foot.rotation.x = -Math.PI / 2;
+    foot.position.y = -CROW_UP + 0.2;
+    // an invisible ball that is easier to grab than a small crow
+    const grab = new THREE.Mesh(new THREE.SphereGeometry(1.7, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+    grab.userData.index = i;
+    group.add(crow, pin, foot, grab);
+    group.position.set(k.x, k.y, k.z);
+    scene.add(group);
+    return { group, crow, grab };
+  }
+  function redrawCrows() {
+    crowNodes.forEach(clearNode);
+    crowNodes.length = 0;
+    level.crows.forEach((_, i) => crowNodes.push(makeCrowNode(i)));
+  }
   function redraw(i) {
     if (nodes[i]) clearNode(nodes[i]);
     nodes[i] = makeNode(i);
@@ -123,6 +142,7 @@ export function createEditor({ canvas, onChange, onSelect }) {
     nodes.forEach(clearNode);
     nodes.length = 0;
     level.clouds.forEach((_, i) => nodes.push(makeNode(i)));
+    redrawCrows();
     refresh();
   }
 
@@ -153,57 +173,78 @@ export function createEditor({ canvas, onChange, onSelect }) {
     const nest = cs.findIndex(c => c.k === 'g');
     status.nest = nest < 0 ? 'none' : how[nest] ?? 'stuck';
     status.clouds = cs.length;
-    status.crows = cs.reduce((s, c) => s + c.c, 0);
+    status.crows = level.crows.length;
     showPick();
     onSelect?.();
   }
   const status = { nest: 'none', clouds: 0, crows: 0 };
 
   function showPick() {
-    const c = level?.clouds[sel];
-    pick.visible = !!c;
-    if (!c) return;
-    pick.position.set(c.x, c.y + 0.15, c.z);
-    pick.scale.set(c.r + 0.5, c.r + 0.5, 1);
+    const c = level?.clouds[sel], k = level?.crows[selCrow];
+    pick.visible = !!(c || k);
+    if (c) {
+      pick.position.set(c.x, c.y + 0.15, c.z);
+      pick.scale.set(c.r + 0.5, c.r + 0.5, 1);
+    } else if (k) {
+      pick.position.set(k.x, k.y, k.z);
+      pick.scale.set(2, 2, 1);
+    }
   }
 
   // ---------- changing the level ----------
-  function remember() {
-    undo.push(JSON.stringify(level.clouds));
+  const snapshot = () => JSON.stringify({ clouds: level.clouds, crows: level.crows });
+  function remember(before = snapshot()) {
+    undo.push(before);
     if (undo.length > 60) undo.shift();
   }
   function changed(i) {
     level.won = false;                    // a changed level has to be beaten again
-    if (i === undefined) redrawAll(); else { redraw(i); refresh(); }
+    if (i === undefined) redrawAll(); else { if (i >= 0) redraw(i); refresh(); }   // -1 = only crows changed
     onChange?.();
   }
   function select(i) {
-    sel = i;
+    sel = i; selCrow = -1;
     if (level.clouds[i]) buildY = level.clouds[i].y;
     showPick();
     onSelect?.();
   }
+  function selectCrow(i) {
+    selCrow = i; sel = -1;
+    showPick();
+    onSelect?.();
+  }
+  const round1 = v => Math.round(v * 10) / 10;
   const api = {
     scene, camera, status,
     get level() { return level; },
     get selected() { return level?.clouds[sel] ?? null; },
     get selectedIndex() { return sel; },
+    get selectedCrow() { return level?.crows[selCrow] ?? null; },
     get note() { return note; },
     get canUndo() { return undo.length > 0; },
     set active(v) { active = v; drag = pan = null; },
     open(lv) {
-      level = lv; sel = -1; buildY = 0; undo.length = 0; note = '';
+      level = lv; sel = selCrow = -1; buildY = 0; undo.length = 0; note = '';
       const s = lv.clouds[0];
       view.x = s.x; view.z = s.z + 12; view.dist = 46;
       redrawAll();
     },
     undo() {
       if (!undo.length) return;
-      level.clouds = JSON.parse(undo.pop());
+      const old = JSON.parse(undo.pop());
+      level.clouds = old.clouds; level.crows = old.crows;
       sel = Math.min(sel, level.clouds.length - 1);
+      if (selCrow >= level.crows.length) selCrow = -1;
       changed();
     },
     raise(d) {
+      const k = api.selectedCrow;
+      if (k) {
+        remember();
+        k.y = round1(clamp(k.y + d, LIMITS.yMin, LIMITS.crowYMax));
+        crowNodes[selCrow].group.position.y = k.y;
+        return changed(-1);
+      }
       const c = api.selected; if (!c) return;
       remember();
       c.y = Math.round(clamp(c.y + d, LIMITS.yMin, LIMITS.yMax) * 10) / 10;
@@ -233,15 +274,32 @@ export function createEditor({ canvas, onChange, onSelect }) {
       c.i = i;
       changed(sel);
     },
-    addCrow(d) {
-      const c = api.selected; if (!c || sel === 0) return;
-      if (d > 0 && (status.crows >= LIMITS.crows || c.c >= LIMITS.crowsPerCloud)) return;
-      if (d < 0 && c.c <= 0) return;
+    // A new crow lands above the picked cloud, next to the picked crow, or in the middle of the view.
+    addCrow() {
+      if (level.crows.length >= LIMITS.crows) return;
       remember();
-      c.c += d;
-      changed(sel);
+      const c = api.selected, k = api.selectedCrow, n = level.crows.length;
+      const spot = c ? { x: c.x + Math.cos(n * 2.1) * 1.5, y: c.y + CROW_UP, z: c.z + Math.sin(n * 2.1) * 1.5 }
+        : k ? { x: k.x - 3.5, y: k.y, z: k.z }
+        : { x: view.x, y: buildY + CROW_UP, z: view.z };
+      // don't drop it right on top of another crow
+      while (level.crows.some(o => Math.hypot(o.x - spot.x, o.y - spot.y, o.z - spot.z) < 2.5)) spot.x -= 3.5;
+      level.crows.push({
+        x: round1(clamp(spot.x, -LIMITS.far, LIMITS.far)), y: round1(clamp(spot.y, LIMITS.yMin, LIMITS.crowYMax)),
+        z: round1(clamp(spot.z, -LIMITS.far, LIMITS.far)),
+      });
+      crowNodes.push(makeCrowNode(n));
+      selCrow = n; sel = -1;
+      changed(-1);
     },
     remove() {
+      if (api.selectedCrow) {
+        remember();
+        level.crows.splice(selCrow, 1);
+        selCrow = -1;
+        redrawCrows();
+        return changed(-1);
+      }
       if (sel <= 0) return;               // the start cloud stays
       remember();
       level.clouds.splice(sel, 1);
@@ -263,18 +321,25 @@ export function createEditor({ canvas, onChange, onSelect }) {
     if (!active || !level) return;
     if (e.button !== 0) { pan = { x: e.clientX, y: e.clientY }; return; }
     aim(e);
-    const found = ray.intersectObjects(nodes.map(n => n.mesh), false)[0];
+    // if the pointer is over a few crows at once, take the one it is nearest the middle of
+    const near = o => ray.ray.distanceSqToPoint(o.object.parent.position);
+    const bird = ray.intersectObjects(crowNodes.map(n => n.grab), false).sort((a, b) => near(a) - near(b))[0];
+    const found = bird ? null : ray.intersectObjects(nodes.map(n => n.mesh), false)[0];
     note = '';
-    if (found) {
+    if (bird) {
+      const i = bird.object.userData.index, k = level.crows[i];
+      selectCrow(i);
+      if (onPlane(k.y)) drag = { crow: true, i, ox: k.x - hit.x, oz: k.z - hit.z, moved: false, before: snapshot() };
+    } else if (found) {
       const i = found.object.userData.index, c = level.clouds[i];
       select(i);
-      if (onPlane(c.y)) drag = { i, ox: c.x - hit.x, oz: c.z - hit.z, moved: false, before: JSON.stringify(level.clouds) };
+      if (onPlane(c.y)) drag = { i, ox: c.x - hit.x, oz: c.z - hit.z, moved: false, before: snapshot() };
     } else if (level.clouds.length >= LIMITS.clouds) {
       note = `That's the most clouds a level can have (${LIMITS.clouds}).`;
       onSelect?.();
     } else if (onPlane(buildY)) {
       remember();
-      level.clouds.push({ x: Math.round(hit.x * 10) / 10, y: buildY, z: Math.round(hit.z * 10) / 10, r: 3.2, k: 'n', i: '', c: 0 });
+      level.clouds.push({ x: round1(hit.x), y: buildY, z: round1(hit.z), r: 3.2, k: 'n', i: '' });
       const i = level.clouds.length - 1;
       nodes.push(makeNode(i));
       select(i);
@@ -292,19 +357,19 @@ export function createEditor({ canvas, onChange, onSelect }) {
       pan.x = e.clientX; pan.y = e.clientY;
     } else if (drag) {
       aim(e);
-      const c = level.clouds[drag.i];
+      const c = (drag.crow ? level.crows : level.clouds)[drag.i];
       if (!onPlane(c.y)) return;
       const x = Math.round(clamp(hit.x + drag.ox, -LIMITS.far, LIMITS.far) * 10) / 10;
       const z = Math.round(clamp(hit.z + drag.oz, -LIMITS.far, LIMITS.far) * 10) / 10;
       if (x === c.x && z === c.z) return;
       c.x = x; c.z = z; drag.moved = true;
-      nodes[drag.i].group.position.set(c.x, c.y, c.z);
-      refresh();
+      (drag.crow ? crowNodes : nodes)[drag.i].group.position.set(c.x, c.y, c.z);
+      if (drag.crow) showPick(); else refresh();
     }
   });
   addEventListener('mouseup', () => {
     if (drag?.moved) {
-      if (drag.before) { undo.push(drag.before); if (undo.length > 60) undo.shift(); }
+      if (drag.before) remember(drag.before);
       level.won = false;
       onChange?.();
       onSelect?.();
@@ -344,6 +409,11 @@ export function createEditor({ canvas, onChange, onSelect }) {
     sun.target.position.set(view.x, buildY, view.z);
     sun.position.set(view.x + 40, buildY + 110, view.z + 30);
     pick.material.color.setHex(Math.sin(T * 6) > 0 ? 0xffd23f : 0xfff3b0);
+    crowNodes.forEach((n, i) => {          // the crows flap and bob a little
+      n.crow.position.y = Math.sin(T * 2.4 + i) * 0.25;
+      const f = Math.sin(T * 9 + i * 1.3) * 0.6;
+      for (const w of n.crow.userData.wings) w.pivot.rotation.z = w.s * f;
+    });
   };
   const typingNow = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
   // Slide the picture up a bit, so the middle of the view is not hidden under the buttons.

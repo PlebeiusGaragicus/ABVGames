@@ -1,16 +1,18 @@
 // Levels you make yourself in the Level Maker.
 //
-// A level is just a list of clouds. The first cloud is where you start.
-// Each cloud is { x, y, z, r, k, i, c }:
+// A level is a list of clouds and a list of crows. The first cloud is where
+// you start. Each cloud is { x, y, z, r, k, i }:
 //   x, z  where it is        y  how high        r  how big
 //   k     what kind: n = normal, mx = slides side to side, mz = slides
-//         forward and back, my = goes up and down, f = flag, g = the nest
+//         forward and back, my = goes up and down, v = vanishes when you
+//         step on it, f = flag, g = the nest
 //   i     what sits on it: '' = nothing, p = pigeon pistol, b = bread crumb
-//   c     how many crows live there
+// Each crow is { x, y, z }: the spot in the sky it flies around.
 
-export const LIMITS = { clouds: 80, crows: 12, crowsPerCloud: 3, rMin: 2, rMax: 6, yMin: -6, yMax: 24, far: 400 };
-export const KIND_NAMES = { n: 'normal', mx: 'moving', mz: 'moving', my: 'moving', f: 'checkpoint', g: 'goal' };
+export const LIMITS = { clouds: 80, crows: 12, rMin: 2, rMax: 6, yMin: -6, yMax: 24, crowYMax: 34, far: 400 };
+export const KIND_NAMES = { n: 'normal', mx: 'moving', mz: 'moving', my: 'moving', v: 'vanish', f: 'checkpoint', g: 'goal' };
 export const SLIDE = 2.2, LIFT = 1.4;   // how far moving clouds travel each way
+export const CROW_UP = 4.5;              // how far above a cloud a new crow floats
 
 const clampN = (v, a, b, d) => Number.isFinite(+v) ? Math.max(a, Math.min(b, +v)) : d;
 const round1 = v => Math.round(v * 10) / 10;
@@ -21,10 +23,11 @@ export function newLevel(name = 'My level') {
   return {
     id: uid(), name, won: false,
     clouds: [
-      { x: 0, y: 0, z: 0, r: 5, k: 'n', i: '', c: 0 },
-      { x: 0, y: 0, z: 12, r: 3.2, k: 'n', i: '', c: 0 },
-      { x: 0, y: 0, z: 25, r: 5, k: 'g', i: '', c: 0 },
+      { x: 0, y: 0, z: 0, r: 5, k: 'n', i: '' },
+      { x: 0, y: 0, z: 12, r: 3.2, k: 'n', i: '' },
+      { x: 0, y: 0, z: 25, r: 5, k: 'g', i: '' },
     ],
+    crows: [],
   };
 }
 
@@ -32,21 +35,30 @@ export function newLevel(name = 'My level') {
 // never break the game. Gives null if it is not a level at all.
 export function cleanLevel(raw) {
   if (!raw || !Array.isArray(raw.clouds) || !raw.clouds.length) return null;
-  let crows = 0, nest = false;
+  const crows = [];
+  const addCrow = (x, y, z) => {
+    if (crows.length < LIMITS.crows) crows.push({
+      x: round1(clampN(x, -LIMITS.far, LIMITS.far, 0)), y: round1(clampN(y, LIMITS.yMin, LIMITS.crowYMax, CROW_UP)),
+      z: round1(clampN(z, -LIMITS.far, LIMITS.far, 0)),
+    });
+  };
+  if (Array.isArray(raw.crows)) for (const k of raw.crows) if (k) addCrow(k.x, k.y, k.z);
+  let nest = false;
   const clouds = raw.clouds.slice(0, LIMITS.clouds).map((c, n) => {
     let k = KIND_NAMES[c.k] ? c.k : 'n', i = c.i === 'p' || c.i === 'b' ? c.i : '';
     if (n === 0 || (k === 'g' && nest)) k = 'n';   // the start is a plain cloud, and there is one nest
     if (k === 'g') { nest = true; i = ''; }
-    const want = n === 0 ? 0 : clampN(c.c, 0, LIMITS.crowsPerCloud, 0) | 0;
-    const count = Math.min(want, LIMITS.crows - crows);
-    crows += count;
-    return {
+    const cloud = {
       x: round1(clampN(c.x, -LIMITS.far, LIMITS.far, 0)), y: round1(clampN(c.y, LIMITS.yMin, LIMITS.yMax, 0)),
       z: round1(clampN(c.z, -LIMITS.far, LIMITS.far, 0)), r: round1(clampN(c.r, LIMITS.rMin, LIMITS.rMax, 3)),
-      k, i, c: count,
+      k, i,
     };
+    // Old levels only said how many crows lived on a cloud. Give each one its own spot.
+    const old = n === 0 ? 0 : clampN(c.c, 0, 3, 0) | 0;
+    for (let j = 0; j < old; j++) addCrow(cloud.x + Math.cos(j * 2.1 + n) * 1.6, cloud.y + 4 + j * 0.5, cloud.z + Math.sin(j * 2.1 + n) * 1.6);
+    return cloud;
   });
-  return { id: typeof raw.id === 'string' ? raw.id : uid(), name: String(raw.name ?? 'A level').slice(0, 30) || 'A level', won: !!raw.won, clouds };
+  return { id: typeof raw.id === 'string' ? raw.id : uid(), name: String(raw.name ?? 'A level').slice(0, 30) || 'A level', won: !!raw.won, clouds, crows };
 }
 
 // ---------- level codes, for sharing ----------
@@ -54,7 +66,7 @@ export function cleanLevel(raw) {
 // copied, sent to a friend, and pasted into their game.
 const TAG = 'PIGEON1.';
 export function encodeLevel(level) {
-  const data = [level.name, level.clouds.map(c => [c.x, c.y, c.z, c.r, c.k, c.i, c.c])];
+  const data = [level.name, level.clouds.map(c => [c.x, c.y, c.z, c.r, c.k, c.i]), level.crows.map(k => [k.x, k.y, k.z])];
   return TAG + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
 }
 export function decodeLevel(text) {
@@ -62,8 +74,11 @@ export function decodeLevel(text) {
     const t = String(text).replace(/\s+/g, '');
     const at = t.indexOf(TAG);
     if (at < 0) return null;
-    const [name, rows] = JSON.parse(decodeURIComponent(escape(atob(t.slice(at + TAG.length)))));
-    return cleanLevel({ name, clouds: rows.map(([x, y, z, r, k, i, c]) => ({ x, y, z, r, k, i, c })) });
+    const [name, rows, birds] = JSON.parse(decodeURIComponent(escape(atob(t.slice(at + TAG.length)))));
+    return cleanLevel({
+      name, clouds: rows.map(([x, y, z, r, k, i, c]) => ({ x, y, z, r, k, i, c })),
+      crows: Array.isArray(birds) ? birds.map(([x, y, z]) => ({ x, y, z })) : [],
+    });
   } catch { return null; }
 }
 

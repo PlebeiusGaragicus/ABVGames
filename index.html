@@ -260,27 +260,27 @@
   <div id="edTop">
     <button id="edBack" class="mini">Back</button>
     <input id="edName" maxlength="30" spellcheck="false" title="The name of your level">
+    <button id="edCrow" class="mini" title="Drop a new crow into the sky">+ Crow</button>
     <button id="edUndo" class="mini">Undo</button>
     <button id="edShare" class="mini">Share</button>
     <button id="edTest" class="go">TEST</button>
   </div>
   <div id="edStatus" class="pill"></div>
   <div id="edBottom">
-    <div id="edHelp">Click empty sky: new cloud &nbsp;·&nbsp; Drag a cloud: move it &nbsp;·&nbsp; W A S D: move the view &nbsp;·&nbsp; Scroll: zoom &nbsp;·&nbsp; Green bridge = you can jump it</div>
+    <div id="edHelp">Click empty sky: new cloud &nbsp;·&nbsp; Drag a cloud or a crow: move it &nbsp;·&nbsp; W A S D: move the view &nbsp;·&nbsp; Scroll: zoom &nbsp;·&nbsp; Green bridge = you can jump it</div>
     <div id="edPanel">
       <div class="edRow">
         <span>Height</span><button data-act="lower">Lower</button><b id="edY"></b><button data-act="raise">Higher</button>
-        <span>Size</span><button data-act="shrink">Smaller</button><b id="edR"></b><button data-act="grow">Bigger</button>
+        <span class="cloudOnly">Size</span><button data-act="shrink" class="cloudOnly">Smaller</button><b id="edR" class="cloudOnly"></b><button data-act="grow" class="cloudOnly">Bigger</button>
         <button data-act="remove" class="danger">Remove</button>
       </div>
-      <div class="edRow">
+      <div class="edRow cloudOnly">
         <span>Type</span>
         <button data-kind="n">Cloud</button><button data-kind="mx">Slides sideways</button><button data-kind="mz">Slides forward</button>
-        <button data-kind="my">Up and down</button><button data-kind="f">Flag</button><button data-kind="g">Nest</button>
+        <button data-kind="my">Up and down</button><button data-kind="v">Vanishing</button><button data-kind="f">Flag</button><button data-kind="g">Nest</button>
       </div>
-      <div class="edRow">
+      <div class="edRow cloudOnly">
         <span>On top</span><button data-item="">Nothing</button><button data-item="p">Pistol</button><button data-item="b">Bread crumb</button>
-        <span>Crows</span><button data-act="crowLess">Fewer</button><b id="edC"></b><button data-act="crowMore">More</button>
       </div>
     </div>
   </div>

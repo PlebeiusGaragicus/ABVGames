@@ -58,8 +58,13 @@ Press **Level Maker** in the lobby to build your own levels.
 
 - **Click empty sky** to drop a cloud. **Drag** a cloud to move it.
 - Click a cloud to change it with the buttons: higher or lower, bigger or
-  smaller, and what type it is (plain, sliding, up and down, a flag, or the
-  nest). You can also put a pistol or a bread crumb on it, and add crows.
+  smaller, and what type it is (plain, sliding, up and down, vanishing, a
+  flag, or the nest). You can also put a pistol or a bread crumb on it.
+- A pink **vanishing** cloud poofs away a blink after you land on it, so jump
+  off fast! It pops back a few seconds later.
+- **+ Crow** drops a crow into the sky. **Drag** a crow to put it anywhere,
+  and use Higher and Lower to set how high it flies. In the game it flies in a
+  small loop around that spot until it sees you.
 - **W A S D** moves the view and scrolling zooms. Keys also work on the picked
   cloud: **R / F** higher and lower, **E / Q** bigger and smaller, **X**
   removes it, **Ctrl+Z** undoes.

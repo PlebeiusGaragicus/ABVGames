@@ -360,7 +360,7 @@ function playLevel(level, from) {
 
 function drawEditor() {
   if (mode !== 'editor' || !editor.level) return;
-  const st = editor.status, c = editor.selected, start = editor.selectedIndex === 0;
+  const st = editor.status, c = editor.selected, crow = editor.selectedCrow, start = editor.selectedIndex === 0;
   const nest = {
     none: '<span class="bad">No nest yet! Click a cloud, then press Nest.</span>',
     jump: '<span class="ok">You can reach the nest by jumping.</span>',
@@ -369,10 +369,17 @@ function drawEditor() {
   }[st.nest];
   $('edStatus').innerHTML = `Clouds ${st.clouds}/${LIMITS.clouds} &nbsp;·&nbsp; Crows ${st.crows}/${LIMITS.crows} &nbsp;·&nbsp; ${nest}`
     + (editor.note ? `<br><span class="bad">${esc(editor.note)}</span>` : '');
-  $('edPanel').classList.toggle('hidden', !c);
+  $('edPanel').classList.toggle('hidden', !c && !crow);
   $('edUndo').disabled = !editor.canUndo;
-  if (!c) return;
-  $('edY').textContent = c.y; $('edR').textContent = c.r; $('edC').textContent = c.c;
+  $('edCrow').disabled = st.crows >= LIMITS.crows;
+  // A picked crow only has a height and a Remove button.
+  for (const el of document.querySelectorAll('#edPanel .cloudOnly')) el.classList.toggle('hidden', !c);
+  const act = name => document.querySelector(`#edPanel [data-act="${name}"]`);
+  if (!c) {
+    if (crow) { $('edY').textContent = crow.y; act('remove').disabled = false; }
+    return;
+  }
+  $('edY').textContent = c.y; $('edR').textContent = c.r;
   for (const b of document.querySelectorAll('#edPanel [data-kind]')) {
     b.classList.toggle('on', b.dataset.kind === c.k);
     b.disabled = start;
@@ -381,14 +388,11 @@ function drawEditor() {
     b.classList.toggle('on', b.dataset.item === c.i);
     b.disabled = c.k === 'g';
   }
-  const act = name => document.querySelector(`#edPanel [data-act="${name}"]`);
   act('remove').disabled = start;
-  act('crowLess').disabled = start || c.c <= 0;
-  act('crowMore').disabled = start || c.c >= LIMITS.crowsPerCloud || st.crows >= LIMITS.crows;
 }
 const ACTS = {
   lower: () => editor.raise(-0.5), raise: () => editor.raise(0.5), shrink: () => editor.grow(-0.3), grow: () => editor.grow(0.3),
-  remove: () => editor.remove(), crowLess: () => editor.addCrow(-1), crowMore: () => editor.addCrow(1),
+  remove: () => editor.remove(),
 };
 for (const b of document.querySelectorAll('#edPanel button')) {
   b.addEventListener('click', () => {
@@ -403,6 +407,7 @@ $('edName').addEventListener('input', () => { if (editor.level) { editor.level.n
 $('edName').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') $('edName').blur(); });
 $('edBack').addEventListener('click', () => { saveLevels(levels); toMenu(); showTab('levels'); });
 $('edUndo').addEventListener('click', () => editor.undo());
+$('edCrow').addEventListener('click', () => { sfx(520, 0.1, 'sawtooth', 0.04, -200); editor.addCrow(); $('edCrow').blur(); });
 $('edShare').addEventListener('click', () => shareLevel(editor.level));
 $('edTest').addEventListener('click', () => {
   if (!playLevel(editor.level, 'editor')) sfx(140, 0.15, 'square', 0.06);   // no nest yet: the status line says so
@@ -413,7 +418,7 @@ function drawLevels() {
   const list = $('levelList');
   list.innerHTML = levels.length ? '' : '<p>No levels yet. Make one, or load a code from a friend!</p>';
   for (const lv of levels) {
-    const row = document.createElement('div'), crows = lv.clouds.reduce((s, c) => s + c.c, 0);
+    const row = document.createElement('div'), crows = lv.crows.length;
     row.className = 'lv';
     row.innerHTML = `<div><b>${esc(lv.name)}</b><small>${lv.clouds.length} clouds · ${crows} crow${crows === 1 ? '' : 's'}${lv.won ? ' · beaten!' : ''}</small></div>`;
     const btn = (text, cls, fn) => { const b = document.createElement('button'); b.textContent = text; b.className = cls; b.addEventListener('click', fn); row.append(b); return b; };

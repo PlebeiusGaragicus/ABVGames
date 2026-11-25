@@ -1,5 +1,5 @@
 import { THREE, keys, wasPressed, mouse, axisX, axisY, lookX, lookY, edgeLook, clamp, wrapAngle, rand, sfx, jingle, mulberry } from './common.js';
-import { KIND_NAMES, SLIDE, LIFT } from './levels.js';
+import { KIND_NAMES, SLIDE, LIFT, CROW_UP } from './levels.js';
 import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makePistol, makeBread, makeNest, makeFlag, makeRainbow, makeSky, SKY_LOW } from './models.js';
 
 // ---------- the upgrade rules ----------
@@ -12,6 +12,7 @@ const GRAVITY = 28, JUMP_V = 11.5, RUN = 8, FLY_SPEED = 9, FLY_UP = 5.5;
 const FALL_Y = -24, BULLET_V = 55, MAX_HEARTS = 2;
 const WHITE = new THREE.Color(0xffffff);
 const GIANT_TIME = 8, GIANT_SIZE = 2.6;   // the bread crumb power-up
+const POOF_TIME = 0.25, POOF_BACK = 3;    // vanishing clouds: how fast they go, and how long they stay gone
 
 
 // Lots of little tumbling bits (feathers, puffs, confetti) drawn in one go.
@@ -109,8 +110,9 @@ export function createGame(opts) {
   const clouds = [], path = [], pistolSpots = [], crumbSpots = [], flags = [];
   const mats = {
     start: flat(0xf6f9ff), normal: flat(0xf6f9ff), side: flat(0xf6f9ff),
-    moving: flat(0xd9c4ff), checkpoint: flat(0xffefb8), goal: flat(0xffdf8a), decor: flat(0xe6f0ff),
+    moving: flat(0xd9c4ff), checkpoint: flat(0xffefb8), goal: flat(0xffdf8a), decor: flat(0xe6f0ff), vanish: flat(0xffbfdc),
   };
+  Object.assign(mats.vanish, { transparent: true, opacity: 0.8 });
   function addCloud(c) {
     c.mesh = new THREE.Mesh(cloudGeometry(c.r, rng), mats[c.kind]);
     c.mesh.position.set(c.x, c.y, c.z);
@@ -140,8 +142,9 @@ export function createGame(opts) {
       if (kind === 'checkpoint') addFlag(c);
       if (d.i === 'p') pistolSpots.push(c);
       if (d.i === 'b') crumbSpots.push(c);
-      for (let n = 0; n < d.c; n++) crowHomes.push(c);
     });
+    // Each crow flies in a small loop around the spot it was put.
+    for (const k of opts.custom.crows ?? []) crowHomes.push({ x: k.x, y: k.y - CROW_UP, z: k.z, loop: 3.5 });
   } else {
     const n = Math.min(24 + level * 5, 64);
     let x = 0, y = 0, z = 0, h = 0;
@@ -261,9 +264,10 @@ export function createGame(opts) {
 
   function spawnCrow(home) {
     const g = makeCrow();
-    g.position.set(home.x + rand(-4, 4), home.y + rand(5, 8), home.z + rand(-4, 4));
+    if (home.loop) g.position.set(home.x + home.loop, home.y + CROW_UP, home.z);
+    else g.position.set(home.x + rand(-4, 4), home.y + rand(5, 8), home.z + rand(-4, 4));
     scene.add(g);
-    crows.push({ g, pos: g.position, vel: new THREE.Vector3(), state: 'patrol', home, a: rand(0, 6), fleeT: 0, flap: rand(0, 6) });
+    crows.push({ g, pos: g.position, vel: new THREE.Vector3(), state: 'patrol', home, a: home.loop ? 0 : rand(0, 6), fleeT: 0, flap: rand(0, 6) });
   }
   for (const home of crowHomes) spawnCrow(home);
   for (let i = 0; !opts.custom && i < crowTarget; i++) {
@@ -313,6 +317,7 @@ export function createGame(opts) {
       big ? sfx(70, 0.25, 'sine', 0.14, -30) : sfx(140, 0.08, 'sine', 0.07, -60);
     }
     if (c.idx > progress) progress = c.idx;
+    if (c.kind === 'vanish' && !c.poof) { c.poof = POOF_TIME; sfx(700, 0.2, 'sine', 0.07, -450); }
     if (c.kind === 'checkpoint' && P.checkpoint !== c && (opts.custom || c.idx > (P.checkpoint.idx ?? 0))) {
       P.checkpoint = c;
       c.flag.userData.cloth.material.color.setHex(0x3ddc84);
@@ -375,14 +380,38 @@ export function createGame(opts) {
   }
 
   // ---------- updates ----------
-  function updateClouds() {
+  function updateClouds(dt) {
     for (const c of clouds) {
+      if (c.kind === 'vanish') updateVanish(c, dt);
       if (!c.move) continue;
       const m = c.move, s = Math.sin(T * m.sp + m.ph) * m.amp;
       const nx = c.bx + m.ax * s, ny = c.by + m.ay * s, nz = c.bz + m.az * s;
       c.dx = nx - c.x; c.dy = ny - c.y; c.dz = nz - c.z;
       c.x = nx; c.y = ny; c.z = nz;
       c.mesh.position.set(nx, ny, nz);
+    }
+  }
+
+  // A vanishing cloud shrinks away a blink after you touch it, drops you,
+  // and pops back a few seconds later.
+  function updateVanish(c, dt) {
+    if (c.poof > 0) {
+      c.poof -= dt;
+      c.mesh.scale.setScalar(0.35 + 0.65 * Math.max(0, c.poof / POOF_TIME));
+      if (c.poof > 0) return;
+      c.poof = 0; c.gone = POOF_BACK;
+      c.mesh.visible = false;
+      particles.emit(tmp.set(c.x, c.y - 0.3, c.z), 22, { color: [0xffbfdc, 0xffffff], speed: 4, up: 1.5, size: 0.4, life: 0.6, gravity: 1, spread: c.r * 0.5 });
+      sfx(380, 0.18, 'triangle', 0.07, -260);
+      if (P.ground === c) { P.grounded = false; P.ground = null; }
+    } else if (c.gone > 0) {
+      c.gone -= dt;
+      if (c.gone > 0) return;
+      c.gone = 0; c.back = 0.3;
+      c.mesh.visible = true;
+    } else if (c.back > 0) {
+      c.back = Math.max(0, c.back - dt);
+      c.mesh.scale.setScalar(1 - c.back / 0.3 * 0.65);
     }
   }
 
@@ -422,7 +451,7 @@ export function createGame(opts) {
     P.pos.x += P.vel.x * dt; P.pos.z += P.vel.z * dt; P.pos.y += P.vel.y * dt;
     if (P.vel.y <= 0) {
       for (const c of clouds) {
-        if (P.pos.y > c.y || prevY < c.y - c.dy - 0.4) continue;
+        if (c.gone > 0 || P.pos.y > c.y || prevY < c.y - c.dy - 0.4) continue;
         if (Math.hypot(P.pos.x - c.x, P.pos.z - c.z) > c.R) continue;
         land(c, -P.vel.y);
         break;
@@ -478,7 +507,8 @@ export function createGame(opts) {
       let tx, ty, tz, sp, turn;
       if (c.state === 'patrol') {
         c.a += dt * 0.7;
-        tx = c.home.x + Math.cos(c.a) * 6; ty = c.home.y + 4.5 + Math.sin(c.a * 2.3); tz = c.home.z + Math.sin(c.a) * 6;
+        const loop = c.home.loop ?? 6;
+        tx = c.home.x + Math.cos(c.a) * loop; ty = c.home.y + 4.5 + Math.sin(c.a * 2.3); tz = c.home.z + Math.sin(c.a) * loop;
         sp = 4; turn = 2;
         if (phase === 'play' && dist < 22 && grace <= 0) {
           c.state = 'chase';
@@ -615,7 +645,7 @@ export function createGame(opts) {
     // The blob shadow shows where you will land.
     let under = null;
     for (const c of clouds) {
-      if (c.y > P.pos.y + 0.1 || Math.hypot(P.pos.x - c.x, P.pos.z - c.z) > c.R) continue;
+      if (c.gone > 0 || c.y > P.pos.y + 0.1 || Math.hypot(P.pos.x - c.x, P.pos.z - c.z) > c.R) continue;
       if (!under || c.y > under.y) under = c;
     }
     blob.visible = !!under && phase !== 'dying';
@@ -643,7 +673,7 @@ export function createGame(opts) {
 
   function update(dt) {
     T += dt; phaseT += dt;
-    updateClouds();
+    updateClouds(dt);
     if (phase === 'play') updatePlay(dt);
     else if (phase === 'intro') movePlayer(dt, 0, 0, false, false);
     else if (phase === 'dying') {
