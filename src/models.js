@@ -56,9 +56,12 @@ export function cloudGeometry(r, rng) {
 export function makePistol(k = PISTOL_SKINS[0]) {
   const g = new THREE.Group();
   const tipCol = glowy(k.tip, k.glow);
-  part(new THREE.BoxGeometry(0.16, 0.2, 0.55), k.body, g);
-  part(new THREE.BoxGeometry(0.13, 0.3, 0.16), k.grip, g, 0, -0.22, -0.16);
-  const barrel = part(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 6), k.grip, g, 0, 0.02, 0.4);
+  // Shiny skins glow a little all over, like polished gold.
+  const c = hex => k.shine ? flat(hex, { emissive: hex, emissiveIntensity: 0.28 }) : hex;
+  const gripCol = c(k.grip);
+  part(new THREE.BoxGeometry(0.16, 0.2, 0.55), c(k.body), g);
+  part(new THREE.BoxGeometry(0.13, 0.3, 0.16), gripCol, g, 0, -0.22, -0.16);
+  const barrel = part(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 6), gripCol, g, 0, 0.02, 0.4);
   barrel.rotation.x = Math.PI / 2;
   const tip = part(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 6), tipCol, g, 0, 0.02, 0.57);
   tip.rotation.x = Math.PI / 2;

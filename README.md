@@ -43,20 +43,21 @@ upgrade has 5 levels and the price doubles every time: 2, 4, 8, 16, 32.
 The lobby has two crates. Each costs **5 pigeon bucks** and pops open with a
 surprise skin you don't have yet, so you never get the same one twice.
 
-- **Pigeon Crate:** 8 pigeon skins, like Goldie, Ninja, Party Parrot and Galaxy.
-- **Pistol Crate:** 8 pistol skins, like Bubblegum, Lava, Banana and Watermelon.
+- **Pigeon Crate:** 8 pigeon skins, like Lava Bird, Ninja, Party Parrot and Galaxy.
+- **Pistol Crate:** 7 pistol skins, like Bubblegum, Lava, Banana and Watermelon.
   Each pistol skin also changes the colour of your shots.
 
 A new skin is put on straight away. Swap between the ones you own in the
 **Skins** tab. To add a skin of your own, add one line of colours to
 `src/skins.js`.
 
-### The owner's skin
+### The owner's skins
 
-There is one more pigeon skin that is never in a crate: the **Golden King**, a
+The gold skins are only for the owner of the game, and are never in a crate.
+The pistol one is the **Golden Blaster**. The pigeon one is the **Golden King**, a
 shiny golden pigeon with a crown, and it leaves a trail of gold coins when it
-flies. It is only for the owner of the game. To get
-it, type the owner's secret word on the lobby screen. The word is set in
+flies. To get
+them both, type the owner's secret word on the lobby screen. The word is set in
 `src/skins.js` (`OWNER_CODE`), and you can change it there.
 
 Your bucks, upgrades, skins and course number are saved.

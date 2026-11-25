@@ -22,6 +22,9 @@ save.fly = clamp(save.fly | 0, 0, MAX_UPGRADE); save.ammo = clamp(save.ammo | 0,
 save.level = Math.max(1, save.level | 0); save.bucks = Math.max(0, save.bucks | 0);
 if (typeof save.skins !== 'object' || !save.skins) save.skins = {};
 if (typeof save.eq !== 'object' || !save.eq) save.eq = {};
+// Older saves: the Goldie pigeon turned into the Lava Bird.
+if (Array.isArray(save.skins.pigeon)) save.skins.pigeon = save.skins.pigeon.map(id => id === 'goldie' ? 'lava' : id);
+if (save.eq.pigeon === 'goldie') save.eq.pigeon = 'lava';
 for (const kind of ['pigeon', 'pistol']) {
   const list = SKINS[kind], first = list[0].id;
   const owned = Array.isArray(save.skins[kind]) ? save.skins[kind].filter(id => list.some(s => s.id === id)) : [];
@@ -30,6 +33,22 @@ for (const kind of ['pigeon', 'pistol']) {
   if (!owned.includes(save.eq[kind])) save.eq[kind] = first;
 }
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* fine */ } };
+// Secret skins belong to the owner. The owner gets all of them. Anyone else
+// who got one from a crate back when it was in there gets their bucks back.
+{
+  const isOwner = save.skins.pigeon.includes('owner');
+  for (const kind of ['pigeon', 'pistol']) for (const s of SKINS[kind]) {
+    if (!s.secret) continue;
+    const have = save.skins[kind].includes(s.id);
+    if (isOwner && !have) save.skins[kind].push(s.id);
+    if (!isOwner && have) {
+      save.skins[kind] = save.skins[kind].filter(id => id !== s.id);
+      if (save.eq[kind] === s.id) save.eq[kind] = SKINS[kind][0].id;
+      save.bucks += CRATE_COST;
+    }
+  }
+  store();
+}
 const worn = kind => skinById(SKINS[kind], save.eq[kind]);
 
 // ---------- game state ----------
@@ -138,7 +157,7 @@ function drawSkins() {
       b.disabled = !have;
       b.title = have ? s.name : 'Hidden in a crate';
       if (have) b.style.background = swatch(kind, s); else b.textContent = '?';
-      if (s.crown) b.innerHTML = '<svg viewBox="0 0 24 24" width="28" height="28"><path fill="#fff" stroke="#7a4b00" stroke-width="1.5" stroke-linejoin="round" d="M3 19h18l1.5-11-5.5 4-5-7-5 7-5.5-4z"/></svg>';
+      if (s.secret) b.innerHTML = '<svg viewBox="0 0 24 24" width="28" height="28"><path fill="#fff" stroke="#7a4b00" stroke-width="1.5" stroke-linejoin="round" d="M3 19h18l1.5-11-5.5 4-5-7-5 7-5.5-4z"/></svg>';
       b.addEventListener('click', () => {
         save.eq[kind] = s.id; store();
         lobby.setSkins(worn('pigeon'), worn('pistol'));
@@ -192,15 +211,20 @@ addEventListener('keydown', e => {
   typed = (typed + e.key.toLowerCase()).slice(-OWNER_CODE.length);
   if (typed !== OWNER_CODE) return;
   typed = '';
-  const king = PIGEON_SKINS.find(s => s.secret);
-  if (!save.skins.pigeon.includes(king.id)) save.skins.pigeon.push(king.id);
-  save.eq.pigeon = king.id;
+  // the owner gets every secret skin, and puts them all on
+  const names = [];
+  for (const kind of ['pigeon', 'pistol']) for (const s of SKINS[kind]) {
+    if (!s.secret) continue;
+    if (!save.skins[kind].includes(s.id)) save.skins[kind].push(s.id);
+    save.eq[kind] = s.id;
+    names.push(s.name);
+  }
   store();
   lobby.setSkins(worn('pigeon'), worn('pistol'));
   lobby.celebrate();
   jingle([392, 523, 659, 784, 1047, 1319, 1568], 0.1, 'square', 0.07);
-  $('reveal').querySelector('small').textContent = 'OWNER SKIN UNLOCKED!';
-  $('reveal').querySelector('b').textContent = king.name;
+  $('reveal').querySelector('small').textContent = 'OWNER SKINS UNLOCKED!';
+  $('reveal').querySelector('b').innerHTML = names.join('<br>');
   $('reveal').classList.remove('hidden');
   showTab('skins');
   drawLobby();
