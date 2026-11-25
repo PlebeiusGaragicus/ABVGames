@@ -1,0 +1,12 @@
+{
+  "name": "Hat Trick Chess",
+  "tagline": "Chess with robots in hats, where every capture is a firefight.",
+  "emoji": "🎩",
+  "color": "#e63946",
+  "kind": "native",
+  "launch": ["build/hattrick"],
+  "icon": "pkgbuild/hattrick.svg",
+  "screenshot": "screenshot.png",
+  "wmClass": "hattrick",
+  "keywords": ["chess", "robots", "board game"]
+}
