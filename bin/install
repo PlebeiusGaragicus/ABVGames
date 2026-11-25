@@ -1,0 +1,10 @@
+#!/bin/sh
+# Adds Carland to the app launcher (no sudo needed).
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+mkdir -p "$DATA/applications" "$DATA/icons/hicolor/scalable/apps"
+cp "$ROOT/app/carland.svg" "$DATA/icons/hicolor/scalable/apps/carland.svg"
+sed "s|@ROOT@|$ROOT|" "$ROOT/app/carland.desktop" > "$DATA/applications/carland.desktop"
+update-desktop-database "$DATA/applications" 2>/dev/null || true
+echo "Carland is in the app launcher."

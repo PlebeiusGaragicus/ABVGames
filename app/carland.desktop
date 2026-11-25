@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Carland
+Comment=Car soccer and hide-and-seek in a blocky world
+Exec=@ROOT@/bin/carland
+Icon=carland
+Terminal=false
+Categories=Game;
+Keywords=car;soccer;hide;seek;
+StartupWMClass=chrome-__home_satoshi_Work_carland_index.html-Default
