@@ -72,9 +72,6 @@ export function createLobby() {
     pigeon = makePigeon(pigeonSkin, pistolSkin);
     sparkle = !!pigeonSkin.sparkle;
     coinTrail = !!pigeonSkin.coinTrail;
-    const hand = pigeon.userData.hand;
-    hand.visible = true;
-    hand.rotation.x = -1.15;   // pistol pointing at the sky, like a hero
     stand.add(pigeon);
   }
 
@@ -135,7 +132,7 @@ export function createLobby() {
         coins.emit(new THREE.Vector3(0, pigeon.position.y + 0.5, 0), 1, { color: [0xffd23f, 0xffc21a, 0xffe680], speed: 1.6, up: 0.5, size: 0.22, life: 1.4, gravity: 5, spread: 0.4 });
       if (sparkle && Math.random() < dt * 9)
         particles.emit(new THREE.Vector3(0, pigeon.position.y + 1.0, 0), 1, { color: [0xffe14d, 0xffffff], speed: 1.2, up: 1.4, size: 0.1, life: 0.8, gravity: 1, spread: 0.7 });
-      posePigeon(pigeon, { wing: hop > 0 ? 1.2 + Math.sin(T * 24) * 0.5 : 0.1 + Math.sin(T * 1.8) * 0.04, bob: Math.sin(T * 2.2) * 0.45, hold: 1.95 + Math.sin(T * 1.8) * 0.05 });
+      posePigeon(pigeon, { wing: hop > 0 ? 1.2 + Math.sin(T * 24) * 0.5 : 0.1 + Math.sin(T * 1.8) * 0.04, bob: Math.sin(T * 2.2) * 0.45, hold: 2.25 + Math.sin(T * 1.8) * 0.05, aim: -0.95 });
     }
     for (const c of crows) {
       c.a += dt * c.sp;

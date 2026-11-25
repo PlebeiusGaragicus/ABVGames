@@ -556,9 +556,8 @@ export function createGame(opts) {
     } else {
       bob = Math.sin(T * 2.2) * 0.4;
     }
-    posePigeon(pigeon, { wing, walk, bob, tilt, hold: P.ammo > 0 && !P.flapping && phase === 'play' ? 1.2 : 0 });
+    posePigeon(pigeon, { wing, walk, bob, tilt, hold: P.ammo > 0 ? 1.25 : 0 });
     pigeon.rotation.set(0, P.yaw, P.spin);
-    pigeon.userData.hand.visible = P.ammo > 0;
     P.invuln -= dt;
     pigeon.visible = P.invuln <= 0 || phase !== 'play' || Math.floor(T * 14) % 2 === 0;
     if (coins && P.flapping && phase === 'play') {

@@ -141,28 +141,49 @@ export function makePigeon(k = PIGEON_SKINS[0], gun = PISTOL_SKINS[0]) {
     legs.push(pivot);
   }
 
-  const hand = new THREE.Group();
-  hand.position.set(1.2, 0.45, 0.22);
-  hand.add(makePistol(gun));
-  hand.scale.setScalar(1.25);
-  hand.visible = false;
-  body.add(hand);
+  // The pistol arm: a small front wing that reaches out from the shoulder.
+  // At its end is a hand of feather fingers cupped around the pistol handle.
+  // It only shows while the pigeon has a pistol.
+  const arm = new THREE.Group();
+  arm.position.set(0.5, 1.0, 0.1);
+  body.add(arm);
+  part(new THREE.BoxGeometry(0.1, 0.58, 0.26), WING, arm, 0, -0.27, 0);
+  part(new THREE.BoxGeometry(0.12, 0.09, 0.27), TIP, arm, 0, -0.3, 0);
+  part(new THREE.BoxGeometry(0.12, 0.09, 0.27), TIP, arm, 0, -0.46, 0);
+  const hand = new THREE.Group();          // the wrist
+  hand.position.set(0, -0.56, 0);
+  hand.rotation.order = 'ZYX';
+  hand.scale.setScalar(1.2);
+  arm.add(hand);
+  const held = new THREE.Group();          // pistol + fingers, measured from the pistol
+  held.position.set(0, 0.22, 0.28);
+  hand.add(held);
+  held.add(makePistol(gun));
+  part(new THREE.BoxGeometry(0.21, 0.32, 0.08), WING, held, 0, -0.22, -0.285);      // palm, behind the handle
+  [-0.125, -0.215, -0.305].forEach((y, i) => {                                       // three feather fingers
+    const col = i === 1 ? WING : TIP;
+    part(new THREE.BoxGeometry(0.05, 0.075, 0.24), col, held, 0.095, y, -0.165);     // along the side
+    part(new THREE.BoxGeometry(0.17, 0.075, 0.05), col, held, 0.035, y, -0.05);      // curled round the front
+  });
+  part(new THREE.BoxGeometry(0.05, 0.085, 0.2), TIP, held, -0.095, -0.115, -0.2);    // thumb feather
+  arm.visible = false;
 
-  g.userData = { body, head, wings, legs, hand };
+  g.userData = { body, head, wings, legs, arm, hand };
   return g;
 }
 
 // wing: 0 = folded, about 1.5 = spread flat. walk and bob are in radians.
-// hold: how far one wing lifts out to hold the pistol (0 = not holding,
-// about 0.9 = out to the side, about 2 = up in the air). The pistol sits at
-// the tip of that wing.
-export function posePigeon(g, { wing = 0, walk = 0, bob = 0, tilt = 0, hold = 0 }) {
-  const { body, head, wings, legs, hand } = g.userData;
-  for (const w of wings) { w.pivot.rotation.z = w.s * wing; w.pivot.rotation.x = 0; }
+// hold: how far the pistol arm swings forward (0 = no pistol, so the arm is
+// hidden; about 1.2 = pointing ahead; about 2.3 = up in the air).
+// aim: tips the pistol up (negative) or down, whatever the arm is doing.
+export function posePigeon(g, { wing = 0, walk = 0, bob = 0, tilt = 0, hold = 0, aim = 0 }) {
+  const { body, head, wings, legs, arm, hand } = g.userData;
+  for (const w of wings) w.pivot.rotation.z = w.s * wing;
+  arm.visible = hold > 0;
   if (hold) {
-    wings[1].pivot.rotation.z = hold;
-    wings[1].pivot.rotation.x = -0.25;
-    hand.position.set(0.47 + Math.sin(hold) * 1.0, 1.08 - Math.cos(hold) * 1.0, 0.5);
+    const out = 0.22;                       // the arm leans out a little from the body
+    arm.rotation.set(-hold, 0, out);
+    hand.rotation.set(hold + aim, 0, -out); // turn the wrist back so the pistol stays level
   }
   legs[0].rotation.x = walk; legs[1].rotation.x = -walk;
   head.position.z = 0.44 + bob * 0.09;
