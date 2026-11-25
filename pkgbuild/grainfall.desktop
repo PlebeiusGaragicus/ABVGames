@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Grainfall
+Comment=Pour materials and watch them react
+Comment[da]=Hæld materialer ud og se dem reagere
+Comment[de]=Materialien einschütten und zusehen, wie sie reagieren
+Comment[es]=Vierte materiales y mira cómo reaccionan
+Comment[fr]=Versez des matériaux et regardez-les réagir
+Comment[pt]=Despeje materiais e veja-os reagir
+Comment[ja]=素材を流し込んで反応を眺める
+Exec=grainfall
+Icon=grainfall
+Terminal=false
+Categories=Game;Simulation;
+Keywords=sand;falling sand;sandbox;physics;
+StartupWMClass=grainfall

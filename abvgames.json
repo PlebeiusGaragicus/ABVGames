@@ -1,0 +1,12 @@
+{
+  "name": "Grainfall",
+  "tagline": "Pour sand, water, lava and more, and watch them react.",
+  "emoji": "⏳",
+  "color": "#f4a261",
+  "kind": "native",
+  "launch": ["build/grainfall"],
+  "icon": "pkgbuild/grainfall.svg",
+  "screenshot": "screenshot.png",
+  "wmClass": "grainfall",
+  "keywords": ["sand", "sandbox", "physics"]
+}
