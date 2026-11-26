@@ -356,7 +356,7 @@ export function makeCrate(color = 0x3f8cff, trim = 0x1d3f8a) {
   return g;
 }
 
-// A slice of bread: the giant power-up.
+// A slice of bread: eat it to get one heart back.
 export function makeBread() {
   const g = new THREE.Group();
   const CRUST = flat(0xd9903a, { emissive: 0x3a2206 }), CRUMB = flat(0xffe9b0, { emissive: 0x5a4416 });

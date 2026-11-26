@@ -43,8 +43,8 @@ k is the kind of cloud:
   "s" speed cloud: the pigeon runs twice as fast for 4 seconds
   "f" checkpoint flag: put one every 7 to 9 clouds on long levels
   "g" the golden nest, the goal. Exactly ONE, at the end, with r 5.
-i is what sits on the cloud: "" nothing, "p" a pigeon pistol (zaps crows), "b" a bread crumb (makes the pigeon giant for 8 seconds).
-Crows fly in a small loop around their spot. Put each one about 4.5 above a cloud. At most 12. Give the player a pistol or a bread crumb before the first crows.
+i is what sits on the cloud: "" nothing, "p" a pigeon pistol (zaps crows), "b" a bread crumb (gives the pigeon one heart back).
+Crows fly in a small loop around their spot. Put each one about 4.5 above a cloud. At most 12. Give the player a pistol before the first crows, and a bread crumb after a group of crows.
 
 JUMPING RULES. The level must be possible, so check every hop on the way from the start to the nest:
   gap = (distance between the two cloud centres, using x and z) - r of one - r of the other.

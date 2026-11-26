@@ -11,7 +11,7 @@ export const upgradeCost = lvl => 2 * 2 ** lvl;     // 2, 4, 8, 16, 32 pigeon bu
 const GRAVITY = 28, JUMP_V = 11.5, RUN = 8, FLY_SPEED = 9, FLY_UP = 5.5;
 const FALL_Y = -24, BULLET_V = 55, MAX_HEARTS = 2;
 const WHITE = new THREE.Color(0xffffff);
-const GIANT_TIME = 8, GIANT_SIZE = 2.6;   // the bread crumb power-up
+const GIANT_TIME = 8, GIANT_SIZE = 2.6;   // giant mode (nothing turns it on right now; bread crumbs heal instead)
 const ZOOM_TIME = 4;                      // seconds of super speed after a speed cloud
 const ROCKET_V = 34, BOOM_R = 7;          // the owner's rocket launcher: slower shots, but a big boom
 const POOF_BACK = 3;                     // seconds a vanishing cloud stays gone
@@ -220,7 +220,7 @@ export function createGame(opts) {
     item.scale.setScalar(kind === 'bread' ? 1.5 : rocket ? 1.7 : 2.3);
     g.add(item);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.07, 4, 20),
-      new THREE.MeshBasicMaterial({ color: kind === 'bread' ? 0xff9d4d : 0xffe066, transparent: true, opacity: 0.8 }));
+      new THREE.MeshBasicMaterial({ color: kind === 'bread' ? 0xff4d6d : 0xffe066, transparent: true, opacity: 0.8 }));
     ring.rotation.x = Math.PI / 2;
     ring.position.y = -0.9;
     g.add(ring);
@@ -286,7 +286,7 @@ export function createGame(opts) {
   const bulletMats = shotColors.map(color => new THREE.MeshBasicMaterial({ color }));
   let shotN = 0;
   const crows = [];
-  let T = 0, phase = 'intro', phaseT = 0, grace = 0, kills = 0, spawnT = 6, cawT = 0, emptyT = 0, progress = 0;
+  let T = 0, phase = 'intro', phaseT = 0, grace = 0, kills = 0, spawnT = 6, cawT = 0, emptyT = 0, fullT = 0, progress = 0;
   const crowTarget = opts.custom ? crowHomes.length : Math.min(3 + level * 2, 13);
   const crowSpeed = Math.min(5.0 + level * 0.3, 7.2);
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
@@ -556,16 +556,22 @@ export function createGame(opts) {
 
     if (P.pos.y < FALL_Y && phase === 'play') respawn();
 
+    if (fullT > 0) fullT -= dt;
     for (const p of pickups) {
       if (!p.active) continue;
       if (Math.hypot(P.pos.x - p.g.position.x, P.pos.y + 0.8 * P.size - p.g.position.y, P.pos.z - p.g.position.z) > 1.9 * P.size) continue;
+      // A bread crumb gives one heart back. With full hearts it stays put for later.
+      if (p.kind === 'bread' && P.hearts >= MAX_HEARTS) {
+        if (fullT <= 0) { fullT = 4; opts.toast?.('Your hearts are full. Save this bread crumb for later!'); }
+        continue;
+      }
       p.active = false; p.g.visible = false;
       if (p.kind === 'bread') {
         p.timer = 35;
-        P.giant = GIANT_TIME;
-        particles.emit(p.g.position, 26, { color: [0xc98a3c, 0xf9e7bd, 0xffffff], speed: 5, up: 3, size: 0.26, life: 0.9 });
-        jingle([196, 262, 330, 392, 523, 659], 0.07, 'sawtooth', 0.06);
-        opts.toast?.('BREAD CRUMB! You are GIANT! Stomp the crows!');
+        P.hearts = Math.min(MAX_HEARTS, P.hearts + 1);
+        particles.emit(p.g.position, 26, { color: [0xff4d6d, 0xff9db0, 0xf9e7bd, 0xffffff], speed: 5, up: 3, size: 0.26, life: 0.9 });
+        jingle([523, 659, 784, 1047], 0.08, 'triangle', 0.08);
+        opts.toast?.('YUM! Bread crumb! You got a heart back!');
       } else {
         p.timer = 25;
         P.ammo = ammoCap;

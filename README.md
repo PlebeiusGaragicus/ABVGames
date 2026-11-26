@@ -22,8 +22,8 @@ the crows!
   where one is coming from.
 - **Pigeon pistols** float on little side clouds. A pistol holds 1 shot. Zap a
   crow with it and you earn **1 pigeon buck**.
-- **Bread crumbs** make you GIANT for 8 seconds. Crows can't hurt you, and
-  every crow you touch gets stomped for 1 pigeon buck.
+- **Bread crumbs** give you **one heart back**. If your hearts are already
+  full, the crumb stays where it is so you can come back for it later.
 - Red flags are checkpoints. They refill your hearts, and if you fall you come
   back to the last one.
 - Purple clouds move. Reach the nest under the golden beam to win, then try
