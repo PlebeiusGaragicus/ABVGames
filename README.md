@@ -15,6 +15,7 @@ the crows!
 | **Space** | Jump. With the Wings upgrade, hold Space in the air to fly |
 | **Mouse** or **Arrow keys** | Look around. Just move the mouse, no click needed |
 | **Click** or **F** | Shoot the pigeon pistol |
+| **Right mouse button** or **Q** (hold) | Aim down the iron sights. You need a pistol first |
 | **Esc** | Pause. Press it again to go back to the menu |
 
 - Crows chase you. **Two pecks and you are out.** A red "CROW!" tag shows
@@ -90,6 +91,13 @@ shiny golden pigeon with a crown, and it leaves a trail of gold coins when it
 flies. To get
 them both, type the owner's secret word on the lobby screen. The word is set in
 `src/skins.js` (`OWNER_CODE`), and you can change it there.
+
+### The dev weapon
+
+Once the owner's word has been typed, the **Skins** tab also shows a
+**DEV ONLY** switch: Pistol or **Rocket Launcher**. Rockets fly slower than
+pistol shots, but they go BOOM and zap every crow near the blast. Nobody
+else sees the switch.
 
 Your bucks, upgrades, skins and course number are saved.
 

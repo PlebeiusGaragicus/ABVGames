@@ -65,8 +65,83 @@ export function makePistol(k = PISTOL_SKINS[0]) {
   barrel.rotation.x = Math.PI / 2;
   const tip = part(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 6), tipCol, g, 0, 0.02, 0.57);
   tip.rotation.x = Math.PI / 2;
-  part(new THREE.BoxGeometry(0.06, 0.07, 0.3), k.sight ? glowy(k.sight, k.glow) : tipCol, g, 0, 0.13, -0.05);
+  const sightCol = k.sight ? glowy(k.sight, k.glow) : tipCol;
+  part(new THREE.BoxGeometry(0.06, 0.07, 0.3), sightCol, g, 0, 0.13, -0.05);
+  // Iron sights: a notch at the back and a post at the front. Line them up to aim.
+  for (const s of [-1, 1]) part(new THREE.BoxGeometry(0.024, 0.07, 0.04), gripCol, g, s * 0.042, 0.165, -0.24);
+  part(new THREE.BoxGeometry(0.026, 0.12, 0.03), sightCol, g, 0, 0.14, 0.56);
+  g.userData = { sightY: 0.2, rearZ: -0.24, muzzleZ: 0.8 };
   return g;
+}
+
+// A chunky toy rocket launcher, pointing along +z. It has the same handle
+// as the pistol, so the pigeon holds it the same way. Only for the owner.
+export function makeRocketLauncher(k = PISTOL_SKINS[0]) {
+  const g = new THREE.Group();
+  const tipCol = glowy(k.tip, k.glow);
+  const c = hex => k.shine ? flat(hex, { emissive: hex, emissiveIntensity: 0.28 }) : hex;
+  const gripCol = c(k.grip), sightCol = k.sight ? glowy(k.sight, k.glow) : tipCol;
+  const tube = part(new THREE.CylinderGeometry(0.13, 0.13, 1.15, 8), c(k.body), g, 0, 0.03, 0.08);
+  tube.rotation.x = Math.PI / 2;
+  const back = part(new THREE.CylinderGeometry(0.19, 0.13, 0.2, 8), gripCol, g, 0, 0.03, -0.58);   // the flared back end
+  back.rotation.x = -Math.PI / 2;
+  for (const z of [-0.3, 0.42]) {                                                                 // two bands round the tube
+    const band = part(new THREE.CylinderGeometry(0.15, 0.15, 0.09, 8), k.barrel ? c(k.barrel) : gripCol, g, 0, 0.03, z);
+    band.rotation.x = Math.PI / 2;
+  }
+  const mouth = part(new THREE.CylinderGeometry(0.17, 0.15, 0.12, 8), tipCol, g, 0, 0.03, 0.68);
+  mouth.rotation.x = Math.PI / 2;
+  const nose = part(new THREE.ConeGeometry(0.1, 0.24, 6), 0xe23b3b, g, 0, 0.03, 0.8);              // the rocket peeking out
+  nose.rotation.x = Math.PI / 2;
+  part(new THREE.BoxGeometry(0.13, 0.3, 0.16), gripCol, g, 0, -0.22, -0.16);                      // handle
+  part(new THREE.BoxGeometry(0.1, 0.2, 0.12), gripCol, g, 0, -0.18, 0.3);                         // front handle
+  // Iron sights, like the pistol's but taller.
+  for (const s of [-1, 1]) part(new THREE.BoxGeometry(0.024, 0.14, 0.04), gripCol, g, s * 0.042, 0.21, -0.26);
+  part(new THREE.BoxGeometry(0.11, 0.04, 0.04), gripCol, g, 0, 0.16, -0.26);
+  part(new THREE.BoxGeometry(0.026, 0.14, 0.03), sightCol, g, 0, 0.21, 0.5);
+  g.userData = { sightY: 0.28, rearZ: -0.26, muzzleZ: 1.05 };
+  return g;
+}
+
+// weapon is 'pistol' or 'rocket'.
+export const makeWeapon = (weapon, k) => weapon === 'rocket' ? makeRocketLauncher(k) : makePistol(k);
+
+// A little rocket, pointing along +z.
+export function makeRocket(color = 0xe23b3b) {
+  const g = new THREE.Group();
+  const body = part(new THREE.CylinderGeometry(0.16, 0.16, 0.6, 7), 0xf4f4f4, g);
+  body.rotation.x = Math.PI / 2;
+  const nose = part(new THREE.ConeGeometry(0.16, 0.34, 7), color, g, 0, 0, 0.47);
+  nose.rotation.x = Math.PI / 2;
+  for (let i = 0; i < 4; i++) {
+    const fin = part(new THREE.BoxGeometry(0.04, 0.3, 0.24), color, g, 0, 0, -0.24);
+    fin.rotation.z = i * Math.PI / 2;
+    fin.translateY(0.18);
+  }
+  const fire = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.5, 6), new THREE.MeshBasicMaterial({ color: 0xffb02e }));
+  fire.rotation.x = -Math.PI / 2;
+  fire.position.z = -0.55;
+  g.add(fire);
+  g.userData = { fire };
+  return g;
+}
+
+// The flash that pops out of the end of a blaster for a blink when it fires.
+export function makeFlash(shot) {
+  const flash = new THREE.Group();
+  const bright = new THREE.MeshBasicMaterial({ color: new THREE.Color(shot).lerp(new THREE.Color(0xffffff), 0.45) });
+  const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const spike = new THREE.Mesh(new THREE.OctahedronGeometry(0.13), bright);
+  spike.scale.set(1, 1, 2.6);
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.2), bright);
+  star.scale.set(1.5, 1.5, 0.25);
+  const star2 = star.clone();
+  star2.rotation.z = Math.PI / 4;
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), white);
+  flash.add(spike, star, star2, core);
+  flash.visible = false;
+  flash.userData = { mat: bright };
+  return flash;
 }
 
 // A little crown that sits on a pigeon's head.
@@ -87,7 +162,7 @@ function makeCrown() {
 }
 
 // The hero. Feet at the origin, facing +z, about 1.7 tall.
-export function makePigeon(k = PIGEON_SKINS[0], gun = PISTOL_SKINS[0]) {
+export function makePigeon(k = PIGEON_SKINS[0], gun = PISTOL_SKINS[0], weapon = 'pistol') {
   const g = new THREE.Group();
   const body = new THREE.Group();
   g.add(body);
@@ -161,7 +236,8 @@ export function makePigeon(k = PIGEON_SKINS[0], gun = PISTOL_SKINS[0]) {
   const held = new THREE.Group();          // pistol + fingers, measured from the pistol
   held.position.set(0, 0.22, 0.28);
   hand.add(held);
-  held.add(makePistol(gun));
+  const blaster = makeWeapon(weapon, gun);
+  held.add(blaster);
   part(new THREE.BoxGeometry(0.21, 0.32, 0.08), WING, held, 0, -0.22, -0.285);      // palm, behind the handle
   [-0.125, -0.215, -0.305].forEach((y, i) => {                                       // three feather fingers
     const col = i === 1 ? WING : TIP;
@@ -169,24 +245,12 @@ export function makePigeon(k = PIGEON_SKINS[0], gun = PISTOL_SKINS[0]) {
     part(new THREE.BoxGeometry(0.17, 0.075, 0.05), col, held, 0.035, y, -0.05);      // curled round the front
   });
   part(new THREE.BoxGeometry(0.05, 0.085, 0.2), TIP, held, -0.095, -0.115, -0.2);    // thumb feather
-  // The flash that pops out of the end of the pistol for a blink when it fires.
-  const flash = new THREE.Group();
-  const bright = new THREE.MeshBasicMaterial({ color: new THREE.Color(gun.shot).lerp(new THREE.Color(0xffffff), 0.45) });
-  const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const spike = new THREE.Mesh(new THREE.OctahedronGeometry(0.13), bright);
-  spike.scale.set(1, 1, 2.6);
-  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.2), bright);
-  star.scale.set(1.5, 1.5, 0.25);
-  const star2 = star.clone();
-  star2.rotation.z = Math.PI / 4;
-  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), white);
-  flash.add(spike, star, star2, core);
-  flash.position.set(0, 0.02, 0.8);
-  flash.visible = false;
+  const flash = makeFlash(gun.shot);
+  flash.position.set(0, 0.02, blaster.userData.muzzleZ);
   held.add(flash);
   arm.visible = false;
 
-  g.userData = { body, head, wings, legs, arm, hand, held, flash, flashMat: bright };
+  g.userData = { body, head, wings, legs, arm, hand, held, flash, flashMat: flash.userData.mat };
   return g;
 }
 

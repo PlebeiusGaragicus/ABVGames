@@ -52,10 +52,14 @@ const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save))
   store();
 }
 const worn = kind => skinById(SKINS[kind], save.eq[kind]);
+// The dev option: the owner of the game can swap the pistol for a rocket launcher.
+const isOwner = () => save.skins.pigeon.includes('owner');
+const weapon = () => isOwner() && save.weapon === 'rocket' ? 'rocket' : 'pistol';
+const dress = () => lobby.setSkins(worn('pigeon'), worn('pistol'), weapon());
 
 // ---------- game state ----------
 const lobby = createLobby();
-lobby.setSkins(worn('pigeon'), worn('pistol'));
+dress();
 let game = null;
 let mode = 'menu';          // menu (the lobby) | editor | play | pause | won | dead
 // While you play a level from the Level Maker: { level, from: 'editor' or 'lobby' }
@@ -74,7 +78,7 @@ function newGame() {
   runBucks = 0;
   game = createGame({
     level: custom ? 2 : save.level, custom: custom?.level, fly: save.fly, ammo: save.ammo,
-    pigeonSkin: worn('pigeon'), pistolSkin: worn('pistol'),
+    pigeonSkin: worn('pigeon'), pistolSkin: worn('pistol'), weapon: weapon(),
     toast,
     onKill(pos) {
       save.bucks++; runBucks++; store();
@@ -171,7 +175,7 @@ function drawSkins() {
       if (s.secret) b.innerHTML = '<svg viewBox="0 0 24 24" width="28" height="28"><path fill="#fff" stroke="#7a4b00" stroke-width="1.5" stroke-linejoin="round" d="M3 19h18l1.5-11-5.5 4-5-7-5 7-5.5-4z"/></svg>';
       b.addEventListener('click', () => {
         save.eq[kind] = s.id; store();
-        lobby.setSkins(worn('pigeon'), worn('pistol'));
+        dress();
         sfx(700, 0.08, 'triangle', 0.06, 200);
         drawSkins();
       });
@@ -180,6 +184,18 @@ function drawSkins() {
   }
   $('eqPigeon').textContent = worn('pigeon').name;
   $('eqPistol').textContent = worn('pistol').name;
+  // Only the owner ever sees the dev switch.
+  $('devRow').classList.toggle('hidden', !isOwner());
+  for (const b of document.querySelectorAll('#devRow [data-weapon]')) b.classList.toggle('on', b.dataset.weapon === weapon());
+}
+for (const b of document.querySelectorAll('#devRow [data-weapon]')) {
+  b.addEventListener('click', () => {
+    if (!isOwner()) return;
+    save.weapon = b.dataset.weapon; store();
+    dress();
+    b.dataset.weapon === 'rocket' ? sfx(160, 0.4, 'sawtooth', 0.07, 500) : sfx(700, 0.08, 'triangle', 0.06, 200);
+    drawSkins(); resize();
+  });
 }
 
 function drawLobby() {
@@ -200,7 +216,7 @@ function openCrate(kind) {
   $('reveal').classList.add('hidden');
   drawShop(); drawCrates();
   lobby.openCrate(kind, () => {
-    lobby.setSkins(worn('pigeon'), worn('pistol'));
+    dress();
     lobby.celebrate();
     jingle([523, 659, 784, 1047, 1319], 0.09, 'square', 0.07);
     $('reveal').querySelector('small').textContent = `NEW ${kind.toUpperCase()} SKIN!`;
@@ -231,7 +247,7 @@ addEventListener('keydown', e => {
     names.push(s.name);
   }
   store();
-  lobby.setSkins(worn('pigeon'), worn('pistol'));
+  dress();
   lobby.celebrate();
   jingle([392, 523, 659, 784, 1047, 1319, 1568], 0.1, 'square', 0.07);
   $('reveal').querySelector('small').textContent = 'OWNER SKINS UNLOCKED!';
@@ -257,7 +273,7 @@ function showLobby() {
   $('lobby').classList.remove('hidden');
   canvas.style.cursor = '';
   if (document.pointerLockElement) document.exitPointerLock();
-  lobby.setSkins(worn('pigeon'), worn('pistol'));
+  dress();
   drawLobby();
   resize();
 }
@@ -557,9 +573,10 @@ function drawHud() {
   setHud('ammo', `${game.ammo}/${game.ammoCap}`, () => {
     const a = $('ammo');
     a.classList.toggle('hidden', game.ammo <= 0);
-    a.innerHTML = 'PISTOL ' + Array.from({ length: game.ammoCap }, (_, i) => `<i class="${i < game.ammo ? '' : 'used'}"></i>`).join('');
+    a.innerHTML = (game.rocket ? 'ROCKETS ' : 'PISTOL ') + Array.from({ length: game.ammoCap }, (_, i) => `<i class="${i < game.ammo ? '' : 'used'}"></i>`).join('');
     $('cross').classList.toggle('armed', game.ammo > 0);
   });
+  setHud('ads', game.aiming, on => { $('cross').classList.toggle('ads', on); });
   // A red tag at the edge of the screen points at a crow that is chasing you.
   const th = mode === 'play' ? game.threat() : null, arrow = $('crowArrow');
   if (th) {

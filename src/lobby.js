@@ -64,12 +64,12 @@ export function createLobby() {
   scene.add(stand);
   let pigeon = null, T = 0, hop = 0, crate = null, wide = true, sparkle = false, coinTrail = false;
 
-  function setSkins(pigeonSkin, pistolSkin) {
+  function setSkins(pigeonSkin, pistolSkin, weapon) {
     if (pigeon) {
       stand.remove(pigeon);
       pigeon.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
     }
-    pigeon = makePigeon(pigeonSkin, pistolSkin);
+    pigeon = makePigeon(pigeonSkin, pistolSkin, weapon);
     sparkle = !!pigeonSkin.sparkle;
     coinTrail = !!pigeonSkin.coinTrail;
     stand.add(pigeon);

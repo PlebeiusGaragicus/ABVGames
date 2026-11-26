@@ -1,6 +1,6 @@
 import { THREE, keys, wasPressed, mouse, axisX, axisY, lookX, lookY, edgeLook, clamp, wrapAngle, rand, sfx, jingle, mulberry } from './common.js';
 import { KIND_NAMES, SLIDE, LIFT, CROW_UP, BOUNCE_V, ZOOM_X } from './levels.js';
-import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makePistol, makeBread, makeNest, makeFlag, makeTrampoline, makeSpeedPad, makeRainbow, makeSky, SKY_LOW } from './models.js';
+import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makeWeapon, makeRocket, makeFlash, makeBread, makeNest, makeFlag, makeTrampoline, makeSpeedPad, makeRainbow, makeSky, SKY_LOW } from './models.js';
 
 // ---------- the upgrade rules ----------
 export const MAX_UPGRADE = 5;
@@ -13,6 +13,7 @@ const FALL_Y = -24, BULLET_V = 55, MAX_HEARTS = 2;
 const WHITE = new THREE.Color(0xffffff);
 const GIANT_TIME = 8, GIANT_SIZE = 2.6;   // the bread crumb power-up
 const ZOOM_TIME = 4;                      // seconds of super speed after a speed cloud
+const ROCKET_V = 34, BOOM_R = 7;          // the owner's rocket launcher: slower shots, but a big boom
 const POOF_BACK = 3;                     // seconds a vanishing cloud stays gone
 
 
@@ -78,6 +79,9 @@ export const makeCoins = (scene, max) => new Particles(scene, max,
 
 export function createGame(opts) {
   const level = opts.level;
+  const rocket = opts.weapon === 'rocket';
+  const gunName = rocket ? 'Rocket Launcher' : 'Pigeon Pistol';
+  const SHOT_V = rocket ? ROCKET_V : BULLET_V;
   let flyMax = FLY_TIME[opts.fly], ammoCap = AMMO_CAP[opts.ammo];
   const rng = mulberry(level * 7919 + 13);
   const R = (a, b) => a + rng() * (b - a);
@@ -86,6 +90,7 @@ export function createGame(opts) {
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(SKY_LOW.getHex(), 70, 270);
   const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 700);
+  scene.add(camera);   // so the blaster you aim with can ride on it
 
   const sky = makeSky();
   scene.add(sky);
@@ -210,8 +215,8 @@ export function createGame(opts) {
   // ---------- pickups: pigeon pistols and bread crumbs ----------
   function makePickup(c, kind) {
     const g = new THREE.Group();
-    const item = kind === 'bread' ? makeBread() : makePistol(opts.pistolSkin);
-    item.scale.setScalar(kind === 'bread' ? 1.5 : 2.3);
+    const item = kind === 'bread' ? makeBread() : makeWeapon(opts.weapon, opts.pistolSkin);
+    item.scale.setScalar(kind === 'bread' ? 1.5 : rocket ? 1.7 : 2.3);
     g.add(item);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.07, 4, 20),
       new THREE.MeshBasicMaterial({ color: kind === 'bread' ? 0xff9d4d : 0xffe066, transparent: true, opacity: 0.8 }));
@@ -225,7 +230,7 @@ export function createGame(opts) {
   const pickups = [...pistolSpots.map(c => makePickup(c, 'pistol')), ...crumbSpots.map(c => makePickup(c, 'bread'))];
 
   // ---------- the pigeon ----------
-  const pigeon = makePigeon(opts.pigeonSkin, opts.pistolSkin);
+  const pigeon = makePigeon(opts.pigeonSkin, opts.pistolSkin, opts.weapon);
   scene.add(pigeon);
   const blob = new THREE.Mesh(new THREE.CircleGeometry(0.62, 14),
     new THREE.MeshBasicMaterial({ color: 0x1b2a55, transparent: true, opacity: 0.3, depthWrite: false }));
@@ -247,14 +252,33 @@ export function createGame(opts) {
     zoom: 0,             // seconds of super speed left, from a speed cloud
     giant: 0, size: 1,   // giant = seconds of bread crumb power left, size = how big right now
     kick: 0,             // 1 right after a shot, fades to 0: the pistol kick-back
+    ads: 0,              // 0 = normal view, 1 = looking down the sights (right mouse button)
   };
+
+  // The blaster you see when you aim down the sights. It rides on the camera,
+  // placed so the back notch and the front post line up on the middle of the screen.
+  const view = new THREE.Group();
+  const viewGun = makeWeapon(opts.weapon, opts.pistolSkin);
+  const SIGHT = viewGun.userData;
+  const viewFlash = makeFlash(shotColor0());
+  viewFlash.position.set(0, 0.02, SIGHT.muzzleZ);
+  viewGun.add(viewFlash);
+  viewGun.traverse(o => { o.castShadow = false; });
+  viewGun.rotation.y = Math.PI;
+  view.add(viewGun);
+  view.visible = false;
+  camera.add(view);
+  const ADS_FOV = rocket ? 46 : 40, EYE_BACK = rocket ? 0.72 : 1.0;
+  function shotColor0() { return opts.pistolSkin?.shots?.[0] ?? opts.pistolSkin?.shot ?? 0xffe14d; }
   const cam = { yaw: startYaw, pitch: 0.3, target: new THREE.Vector3(first.x, first.y + 1.7, first.z), dir: new THREE.Vector3() };
 
   const particles = new Particles(scene);
   // The Golden King drops a trail of spinning gold coins when it flies.
   const coins = opts.pigeonSkin?.coinTrail ? makeCoins(scene, 240) : null;
   let coinT = 0, coinN = 0;
-  const bullets = [];
+  const bullets = [], booms = [];
+  const boomGeo = new THREE.IcosahedronGeometry(1, 1);
+  let shake = 0;
   const bulletGeo = new THREE.OctahedronGeometry(0.24);
   // One colour for every shot, or the next colour from the skin's list each time.
   const shotColors = opts.pistolSkin?.shots ?? [opts.pistolSkin?.shot ?? 0xffe14d];
@@ -352,7 +376,7 @@ export function createGame(opts) {
 
   function fire() {
     if (P.ammo <= 0) {
-      if (emptyT <= 0) { emptyT = 1.5; sfx(120, 0.06, 'square', 0.05); opts.toast?.('No pistol! Look for one on a side cloud.'); }
+      if (emptyT <= 0) { emptyT = 1.5; sfx(120, 0.06, 'square', 0.05); opts.toast?.(rocket ? 'No rocket launcher! Look for one on a side cloud.' : 'No pistol! Look for one on a side cloud.'); }
       return;
     }
     P.ammo--;
@@ -360,6 +384,8 @@ export function createGame(opts) {
     P.aimT = 0.45;
     P.yaw = cam.yaw;
     const start = new THREE.Vector3(P.pos.x + Math.sin(cam.yaw) * 0.8 * P.size, P.pos.y + P.size, P.pos.z + Math.cos(cam.yaw) * 0.8 * P.size);
+    // Down the sights, the shot leaves from right in front of your eye.
+    if (P.ads > 0.6) { start.copy(camera.position).addScaledVector(cam.dir, 2.2); start.y -= 0.14; }
     // A little aim help: if a crow is close to the crosshair, shoot where it's going.
     let best = null, bestAng = 0.14;
     for (const c of crows) {
@@ -370,16 +396,19 @@ export function createGame(opts) {
       if (ang < bestAng && tmp2.copy(c.pos).sub(P.pos).dot(cam.dir) > 0) { best = c; bestAng = ang; }
     }
     const aim = new THREE.Vector3();
-    if (best) aim.copy(best.pos).addScaledVector(best.vel, best.pos.distanceTo(start) / BULLET_V);
+    if (best) aim.copy(best.pos).addScaledVector(best.vel, best.pos.distanceTo(start) / SHOT_V);
     else aim.copy(camera.position).addScaledVector(cam.dir, 60);
     const n = shotN++ % shotColors.length, color = shotColors[n];
     pigeon.userData.flashMat.color.set(color).lerp(WHITE, 0.45);
-    const mesh = new THREE.Mesh(bulletGeo, bulletMats[n]);
+    viewFlash.userData.mat.color.set(color).lerp(WHITE, 0.45);
+    const mesh = rocket ? makeRocket(color) : new THREE.Mesh(bulletGeo, bulletMats[n]);
     mesh.position.copy(start);
+    if (rocket) mesh.lookAt(aim);
     scene.add(mesh);
-    bullets.push({ mesh, pos: mesh.position, vel: aim.sub(start).normalize().multiplyScalar(BULLET_V), life: 1.6, color });
-    particles.emit(start, 6, { color: [color, 0xffffff], speed: 3, up: 0.5, size: 0.14, life: 0.3, gravity: 0 });
-    sfx(900, 0.16, 'square', 0.07, -650);
+    bullets.push({ mesh, pos: mesh.position, vel: aim.sub(start).normalize().multiplyScalar(SHOT_V), life: rocket ? 2.4 : 1.6, color, rocket });
+    if (P.ads <= 0.6) particles.emit(start, rocket ? 14 : 6, { color: rocket ? [0xffffff, 0xd9dee8, color] : [color, 0xffffff], speed: 3, up: 0.5, size: rocket ? 0.24 : 0.14, life: rocket ? 0.5 : 0.3, gravity: 0 });
+    if (rocket) { sfx(160, 0.5, 'sawtooth', 0.08, 500); sfx(90, 0.25, 'square', 0.07, -40); }
+    else sfx(900, 0.16, 'square', 0.07, -650);
     if (P.ammo === 0) opts.toast?.('Out of ammo!');
   }
 
@@ -392,6 +421,31 @@ export function createGame(opts) {
     jingle([988, 1319], 0.08, 'square', 0.06);
     kills++;
     opts.onKill?.(c.pos);
+  }
+
+  // A rocket goes BOOM: a big cartoon puff that zaps every crow close by.
+  function explode(pos, color) {
+    for (const c of crows.filter(c => c.pos.distanceTo(pos) < BOOM_R)) killCrow(c);
+    const mesh = new THREE.Mesh(boomGeo, new THREE.MeshBasicMaterial({ color: 0xffc23d, transparent: true, opacity: 0.85, depthWrite: false }));
+    mesh.position.copy(pos);
+    scene.add(mesh);
+    booms.push({ mesh, t: 0 });
+    particles.emit(pos, 40, { color: [0xff7a1a, 0xffd23f, 0xffffff, color], speed: 11, up: 3, size: 0.42, life: 0.9, gravity: 6, spread: 0.6 });
+    particles.emit(pos, 22, { color: [0xffffff, 0xd9dee8, 0xaab3c6], speed: 4, up: 2, size: 0.5, life: 1.2, gravity: -1, spread: 1.2 });
+    sfx(110, 0.6, 'sawtooth', 0.13, -80); sfx(55, 0.7, 'sine', 0.16, -25); sfx(300, 0.25, 'square', 0.06, -250);
+    shake = Math.max(shake, clamp(1.3 - pos.distanceTo(P.pos) / 45, 0.2, 1));
+  }
+  function updateBooms(dt) {
+    shake = Math.max(0, shake - dt * 2.6);
+    for (let i = booms.length - 1; i >= 0; i--) {
+      const b = booms[i];
+      b.t += dt;
+      const k = b.t / 0.4;
+      b.mesh.scale.setScalar(BOOM_R * (0.25 + 0.75 * Math.sqrt(Math.min(1, k))));
+      b.mesh.material.opacity = 0.85 * Math.max(0, 1 - k);
+      b.mesh.material.color.setHex(k < 0.25 ? 0xffffff : 0xffb02e);
+      if (k >= 1) { scene.remove(b.mesh); b.mesh.material.dispose(); booms.splice(i, 1); }
+    }
   }
 
   // ---------- updates ----------
@@ -481,8 +535,9 @@ export function createGame(opts) {
   }
 
   function updatePlay(dt) {
-    cam.yaw -= mouse.dx * 0.0026 + (lookX() * 2.3 + edgeLook() * 2.0) * dt;
-    cam.pitch = clamp(cam.pitch + mouse.dy * 0.0022 + lookY() * 1.4 * dt, -0.95, 1.3);
+    const slow = 1 - 0.5 * P.ads;   // steadier while you aim down the sights
+    cam.yaw -= (mouse.dx * 0.0026 + (lookX() * 2.3 + edgeLook() * 2.0) * dt) * slow;
+    cam.pitch = clamp(cam.pitch + (mouse.dy * 0.0022 + lookY() * 1.4 * dt) * slow, -0.95, 1.3);
     const ix = axisX(), iy = axisY();
     const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
     let mx = fx * iy - fz * ix, mz = fz * iy + fx * ix;
@@ -491,6 +546,9 @@ export function createGame(opts) {
     movePlayer(dt, mx, mz, wasPressed('Space'), keys.has('Space'));
 
     P.aimT -= dt; emptyT -= dt;
+    const aimHeld = mouse.aim || keys.has('KeyQ');
+    if (aimHeld && P.ammo <= 0 && P.kick <= 0 && emptyT <= 0) { emptyT = 2.5; opts.toast?.(`You need a ${rocket ? 'rocket launcher' : 'pistol'} to aim. Look for one on a side cloud.`); }
+    if (aimHeld && P.ammo > 0) P.aimT = 0.2;
     if (P.aimT > 0) P.yaw = cam.yaw;
     else if (ml > 0.1) P.yaw += wrapAngle(Math.atan2(mx, mz) - P.yaw) * Math.min(1, 12 * dt);
     if ((mouse.clicked || wasPressed('KeyF')) && phase === 'play') fire();
@@ -512,7 +570,7 @@ export function createGame(opts) {
         P.ammo = ammoCap;
         particles.emit(p.g.position, 16, { color: [0xffe14d, 0xff6b2c, 0xffffff], speed: 4, up: 3, size: 0.2, life: 0.8 });
         jingle([659, 880, 1175], 0.07, 'square');
-        opts.toast?.(ammoCap > 1 ? `Pigeon Pistol! ${ammoCap} shots. Click to shoot.` : 'Pigeon Pistol! 1 shot. Click to shoot.');
+        opts.toast?.(ammoCap > 1 ? `${gunName}! ${ammoCap} shots. Click to shoot.` : `${gunName}! 1 shot. Click to shoot.`);
       }
     }
   }
@@ -578,8 +636,14 @@ export function createGame(opts) {
       b.life -= dt;
       tmp2.copy(b.pos);
       b.pos.addScaledVector(b.vel, dt);
-      b.mesh.rotation.x += dt * 20; b.mesh.rotation.y += dt * 14;
-      particles.emit(b.pos, 1, { color: b.color, speed: 0.5, up: 0, size: 0.12, life: 0.25, gravity: 0, spread: 0.05 });
+      if (b.rocket) {
+        b.mesh.rotation.z += dt * 9;
+        b.mesh.userData.fire.scale.setScalar(0.7 + Math.random() * 0.6);
+        if (b.life < 2.3) particles.emit(tmp.copy(b.pos).addScaledVector(b.vel, -0.02), 2, { color: [0xffffff, 0xd9dee8, 0xffb02e], speed: 0.8, up: 0.3, size: 0.2, life: 0.5, gravity: -1, spread: 0.1 });
+      } else {
+        b.mesh.rotation.x += dt * 20; b.mesh.rotation.y += dt * 14;
+        particles.emit(b.pos, 1, { color: b.color, speed: 0.5, up: 0, size: 0.12, life: 0.25, gravity: 0, spread: 0.05 });
+      }
       // Did the shot pass close to a crow this frame?
       let hit = null;
       const seg = tmp.copy(b.pos).sub(tmp2), len2 = seg.lengthSq() || 1;
@@ -587,6 +651,12 @@ export function createGame(opts) {
         const t = clamp(((c.pos.x - tmp2.x) * seg.x + (c.pos.y - tmp2.y) * seg.y + (c.pos.z - tmp2.z) * seg.z) / len2, 0, 1);
         const d = Math.hypot(tmp2.x + seg.x * t - c.pos.x, tmp2.y + seg.y * t - c.pos.y, tmp2.z + seg.z * t - c.pos.z);
         if (d < 1.35) { hit = c; break; }
+      }
+      if (b.rocket) {
+        // A rocket also pops when it bumps into a cloud, or runs out of puff.
+        const bump = clouds.some(c => !(c.gone > 0) && b.pos.y < c.y && b.pos.y > c.y - 1.4 && Math.hypot(b.pos.x - c.x, b.pos.z - c.z) < c.r * 0.95);
+        if (hit || bump || b.life <= 0) { explode(b.pos, b.color); scene.remove(b.mesh); bullets.splice(i, 1); }
+        continue;
       }
       if (hit) killCrow(hit);
       if (hit || b.life <= 0) { scene.remove(b.mesh); bullets.splice(i, 1); }
@@ -656,7 +726,19 @@ export function createGame(opts) {
     posePigeon(pigeon, { wing, walk, bob, tilt, hold: armed ? 1.25 : 0, kick: P.kick });
     pigeon.rotation.set(0, P.yaw, P.spin);
     P.invuln -= dt;
-    pigeon.visible = P.invuln <= 0 || phase !== 'play' || Math.floor(T * 14) % 2 === 0;
+    // Hold the right mouse button (or Q) to look down the sights.
+    const aiming = phase === 'play' && armed && (mouse.aim || keys.has('KeyQ'));
+    P.ads = clamp(P.ads + (aiming ? dt : -dt) / 0.16, 0, 1);
+    const a = P.ads * P.ads * (3 - 2 * P.ads);
+    view.visible = a > 0.02;
+    if (view.visible) {
+      // slide up from the bottom corner until the sights sit on the middle of the screen
+      view.position.set((1 - a) * 0.3, -SIGHT.sightY - (1 - a) * 0.45 - P.kick * 0.012, -EYE_BACK + SIGHT.rearZ - P.kick * 0.07);
+      view.rotation.set(P.kick * 0.09 + (1 - a) * 0.3, 0, 0);
+      viewFlash.visible = P.kick > 0.55;
+      if (viewFlash.visible) { viewFlash.scale.setScalar(0.5 + Math.random() * 0.5); viewFlash.rotation.z = Math.random() * 6.28; }
+    }
+    pigeon.visible = a < 0.5 && (P.invuln <= 0 || phase !== 'play' || Math.floor(T * 14) % 2 === 0);
     if (coins && P.flapping && phase === 'play') {
       coinT -= dt;
       if (coinT <= 0) {
@@ -689,12 +771,16 @@ export function createGame(opts) {
     if (phase !== 'dying' && !(phase === 'over' && P.hearts <= 0))
       cam.target.lerp(tmp.set(P.pos.x, P.pos.y + 1.7 * P.size, P.pos.z), 1 - Math.exp(-16 * dt));
     // The view stretches wide while you zoom, so it feels fast.
-    const fov = P.zoom > 0 && phase === 'play' ? 76 : 62;
-    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, 6 * dt); camera.updateProjectionMatrix(); }
+    const a = P.ads * P.ads * (3 - 2 * P.ads);
+    const wide = P.zoom > 0 && phase === 'play' ? 76 : 62, fov = wide + (ADS_FOV - wide) * a;
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, (a > 0 ? 18 : 6) * dt); camera.updateProjectionMatrix(); }
     const cp = Math.cos(cam.pitch), dist = (phase === 'intro' ? 9 : 6.8) * (0.5 + 0.5 * P.size);
     cam.dir.set(Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), Math.cos(cam.yaw) * cp);
     camera.position.copy(cam.target).addScaledVector(cam.dir, -dist);
     camera.position.y += 0.9;
+    // Down the sights: the camera slides into the pigeon's eye.
+    if (a > 0) camera.position.lerp(tmp.set(P.pos.x + Math.sin(cam.yaw) * 0.4 * P.size, P.pos.y + 1.45 * P.size, P.pos.z + Math.cos(cam.yaw) * 0.4 * P.size), a);
+    if (shake > 0) camera.position.add(tmp.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(shake * 0.22));
     camera.lookAt(tmp.copy(camera.position).add(cam.dir));
     sky.position.copy(camera.position);
     sea.position.x = camera.position.x; sea.position.z = camera.position.z;
@@ -726,6 +812,7 @@ export function createGame(opts) {
     animate(dt);
     updateCrows(dt);
     updateBullets(dt);
+    updateBooms(dt);
     updatePickups(dt);
     particles.update(dt);
     coins?.update(dt);
@@ -757,12 +844,14 @@ export function createGame(opts) {
     get hearts() { return P.hearts; },
     get ammo() { return P.ammo; },
     get ammoCap() { return ammoCap; },
+    get aiming() { return P.ads > 0.5; },
+    gunName, rocket,
     get fly() { return flyMax > 0 ? clamp(P.flyE / flyMax, 0, 1) : -1; },
     get kills() { return kills; },
     title: opts.custom?.name ?? null,
     get giant() { return clamp(P.giant / GIANT_TIME, 0, 1); },
     get zoom() { return clamp(P.zoom / ZOOM_TIME, 0, 1); },
     get nestDist() { return Math.round(Math.hypot(goal.x - P.pos.x, goal.z - P.pos.z)); },
-    debug: { P, cam, clouds, path, crows, pickups, fire, hurt, movePlayer, goal },
+    debug: { P, cam, clouds, path, crows, pickups, bullets, fire, hurt, movePlayer, goal },
   };
 }

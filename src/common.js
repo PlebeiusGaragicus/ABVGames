@@ -25,7 +25,11 @@ export const lookY = () => (down('ArrowDown') ? 1 : 0) - (down('ArrowUp') ? 1 : 
 
 // Moving the mouse always looks around, whether or not the game has grabbed
 // the pointer. No click needed.
-export const mouse = { dx: 0, dy: 0, clicked: false, x: 0.5, inside: false };
+// aim is true while the right mouse button is held down.
+export const mouse = { dx: 0, dy: 0, clicked: false, x: 0.5, inside: false, aim: false };
+addEventListener('mousedown', e => { if (e.button === 2) mouse.aim = true; });
+addEventListener('mouseup', e => { if (e.button === 2) mouse.aim = false; });
+addEventListener('blur', () => { mouse.aim = false; });
 addEventListener('mousemove', e => {
   mouse.dx += e.movementX; mouse.dy += e.movementY;
   mouse.x = e.clientX / innerWidth; mouse.inside = true;

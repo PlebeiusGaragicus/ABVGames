@@ -25,6 +25,12 @@
     border: 3px solid #fffc; border-radius: 50%; box-sizing: border-box; box-shadow: 0 0 0 1.5px #0005; }
   #cross::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #fff; }
   #cross.armed { border-color: #ffe14d; }
+  #cross.ads { display: none; }   /* the iron sights do the aiming */
+  #devRow { margin-top: 2px; padding: 8px 10px; border-radius: 12px; background: #0003; border: 2px dashed #ffd23f99; }
+  #devRow h4 small { font-weight: 800; font-size: 11px; background: #ffd23f; color: #5a3a00; border-radius: 6px; padding: 1px 6px; margin-right: 6px; vertical-align: 2px; }
+  #devRow .row { justify-content: flex-start; }
+  #devRow button { font-size: 15px; font-weight: 800; padding: 5px 14px; border-radius: 10px; background: #2a62d9; box-shadow: 0 3px 0 #0004; }
+  #devRow button.on { background: #ffd23f; color: #5a3a00; }
   #toast { position: absolute; top: 20%; left: 0; right: 0; text-align: center; font-size: clamp(22px, 3.4vw, 38px);
     opacity: 0; transition: opacity .25s; }
   #toast.show { opacity: 1; }
@@ -202,7 +208,7 @@
   <div id="top" class="pill"></div>
   <div id="cross"></div>
   <div id="toast"></div>
-  <div id="help" class="pill"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrows</kbd> look &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Esc</kbd> pause</div>
+  <div id="help" class="pill"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrows</kbd> look &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Right click</kbd> or <kbd>Q</kbd> aim &nbsp; <kbd>Esc</kbd> pause</div>
   <div id="gear">
     <div id="fly"><div id="flyFill"></div><span>WINGS (hold Space in the air)</span></div>
     <div id="ammo" class="pill"></div>
@@ -239,6 +245,10 @@
         <div class="tiles" data-kind="pigeon"></div>
         <h4>Pistol: <b id="eqPistol"></b></h4>
         <div class="tiles" data-kind="pistol"></div>
+        <div id="devRow" class="hidden">
+          <h4><small>DEV ONLY</small>Weapon</h4>
+          <div class="row"><button data-weapon="pistol">Pistol</button><button data-weapon="rocket">Rocket Launcher</button></div>
+        </div>
       </section>
       <section data-tab="upgrades" id="upSlot"></section>
       <section data-tab="levels">
@@ -251,7 +261,7 @@
       <section data-tab="how">
         <p>Hop across the clouds to the golden nest. Crows chase you: two pecks and you are out!</p>
         <p>Find a <b>pigeon pistol</b> to zap crows, or a <b>bread crumb</b> to turn GIANT and stomp them. Every crow is 1 pigeon buck.</p>
-        <p id="keys2"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrow keys</kbd> look &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Esc</kbd> pause</p>
+        <p id="keys2"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrow keys</kbd> look &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Right click</kbd> or <kbd>Q</kbd> aim &nbsp; <kbd>Esc</kbd> pause</p>
       </section>
     </div>
   </div>
@@ -317,7 +327,7 @@
       </div>
     </div>
   </div>
-  <p id="keys"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrow keys</kbd> look around &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Esc</kbd> pause</p>
+  <p id="keys"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrow keys</kbd> look around &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Right click</kbd> or <kbd>Q</kbd> aim &nbsp; <kbd>Esc</kbd> pause</p>
 </div>
 
 <script type="module" src="src/main.js"></script>
