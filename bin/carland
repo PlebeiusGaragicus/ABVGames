@@ -1,11 +1,12 @@
 #!/bin/sh
-# Opens Carland in its own app window. Chromium only runs ES modules from
+# Opens Car Soccer in its own app window. Chromium only runs ES modules from
 # file:// with --allow-file-access-from-files, and only honours that flag in
-# a fresh browser process, hence the private profile.
+# a fresh browser process, hence the private profile. Extensions are off so
+# a brand new profile does not pop up an extension welcome page.
 set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
 PROFILE="${XDG_DATA_HOME:-$HOME/.local/share}/carland/browser"
 mkdir -p "$PROFILE"
 exec chromium --user-data-dir="$PROFILE" \
-  --allow-file-access-from-files --no-first-run --no-default-browser-check \
+  --allow-file-access-from-files --disable-extensions --no-first-run --no-default-browser-check \
   --app="file://$ROOT/index.html" "$@"

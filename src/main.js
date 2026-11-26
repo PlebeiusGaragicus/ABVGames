@@ -1,6 +1,5 @@
 import { THREE, wasPressed, endFrame, disposeScene, sfx, clamp } from './common.js';
 import { createSoccer } from './soccer.js';
-import { createHideSeek } from './hideseek.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('c');
@@ -11,7 +10,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const hud = { top: $('top'), banner: $('banner'), help: $('help'), boost: $('boost'), boostFill: $('boostFill'), arrow: $('arrow') };
 const menu = $('menu');
-let game = null, gameId = null;
+let game = null;
 
 function clearHud() {
   hud.top.innerHTML = ''; hud.banner.innerHTML = ''; hud.help.innerHTML = '';
@@ -23,16 +22,14 @@ function stop() {
   game = null;
   clearHud();
 }
-function start(id) {
+function start() {
   stop();
-  gameId = id;
-  const ctx = { hud, restart: () => start(id) };
-  game = id === 'soccer' ? createSoccer(ctx) : createHideSeek(ctx, id);
+  game = createSoccer({ hud, restart: start });
   menu.classList.add('hidden');
   resize();
   sfx(660, 0.1, 'triangle');
 }
-function toMenu() { stop(); gameId = null; menu.classList.remove('hidden'); }
+function toMenu() { stop(); menu.classList.remove('hidden'); }
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -41,16 +38,14 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-for (const b of document.querySelectorAll('.card')) b.addEventListener('click', () => start(b.dataset.game));
+$('play').addEventListener('click', e => { e.currentTarget.blur(); start(); });
 
 let last = performance.now();
 function frame(now) {
   const dt = clamp((now - last) / 1000, 0, 1 / 30);
   last = now;
   if (!game) {
-    if (wasPressed('Digit1')) start('soccer');
-    else if (wasPressed('Digit2')) start('seek');
-    else if (wasPressed('Digit3')) start('hide');
+    if (wasPressed('Enter') || wasPressed('Space') || wasPressed('Digit1')) start();
   } else if (wasPressed('Escape')) {
     toMenu();
   } else {
@@ -62,7 +57,6 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-// handy for testing: index.html?game=soccer|seek|hide
-const auto = new URLSearchParams(location.search).get('game');
-if (['soccer', 'seek', 'hide'].includes(auto)) start(auto);
-window.__carland = { get game() { return game; } };
+// handy for testing: index.html?play
+if (new URLSearchParams(location.search).has('play')) start();
+window.__carsoccer = { get game() { return game; } };
