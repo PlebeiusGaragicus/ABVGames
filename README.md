@@ -32,6 +32,7 @@ be somebody else in the same village. The bots earn a few coins each work day.
 | **Space** | Work with your tools in the little games |
 | **Left / Right** or drag the mouse | Turn the view |
 | Mouse wheel | Zoom |
+| **M** | Music on or off |
 | **Esc** | Pause, or go back to the menu |
 
 The **yellow diamond** always shows where to go next.

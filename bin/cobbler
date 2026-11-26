@@ -7,5 +7,5 @@ ROOT="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
 PROFILE="${XDG_DATA_HOME:-$HOME/.local/share}/cobbler/browser"
 mkdir -p "$PROFILE"
 exec chromium --user-data-dir="$PROFILE" \
-  --allow-file-access-from-files --no-first-run --no-default-browser-check \
+  --allow-file-access-from-files --autoplay-policy=no-user-gesture-required --no-first-run --no-default-browser-check \
   --app="file://$ROOT/index.html" "$@"

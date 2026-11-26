@@ -62,6 +62,26 @@ export function jingle(notes, step = 0.11, type = 'triangle', vol = 0.07) {
   notes.forEach((f, i) => setTimeout(() => sfx(f, step * 1.8, type, vol), i * step * 1000));
 }
 
+// ---------- music ----------
+// The background song loops quietly under the game. M turns it off and on.
+// Browsers only let sound start after a key press or click, so we keep trying until one lands.
+const MUSIC_KEY = 'cobbler1500.music';
+const song = new Audio(new URL('../music/theme.mp3', import.meta.url).href);
+song.loop = true; song.volume = 0.3;
+let musicOn = true;
+try { musicOn = localStorage.getItem(MUSIC_KEY) !== 'off'; } catch { /* no storage, music stays on */ }
+const playSong = () => { if (musicOn && song.paused) song.play().catch(() => { /* waits for the first click */ }); };
+function showMusic() { const el = document.getElementById('musicState'); if (el) el.textContent = musicOn ? 'on' : 'off'; }
+export function toggleMusic() {
+  musicOn = !musicOn;
+  try { localStorage.setItem(MUSIC_KEY, musicOn ? 'on' : 'off'); } catch { /* fine */ }
+  if (musicOn) playSong(); else song.pause();
+  showMusic();
+}
+addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) toggleMusic(); else playSong(); });
+addEventListener('pointerdown', playSong);
+playSong(); showMusic();
+
 // ---------- blocky bits ----------
 const matCache = new Map();
 export function mat(color, opts) {
