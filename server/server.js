@@ -419,7 +419,8 @@ function startJob(job) {
   const cwd = job.kind === 'new' ? WORK : job.kind === 'app' ? ROOT : g.dir;
   const title = job.kind === 'new' ? 'new game' : job.kind === 'app' ? 'the app' : g.name;
   const args = ['-p', buildPrompt(job), '--output-format', 'stream-json', '--verbose',
-    '--permission-mode', 'auto', '--name', `ABVGames: ${title}`];
+    '--permission-mode', 'auto', '--name', `ABVGames: ${title}`,
+    '--model', 'claude-fable-5-2', '--effort', 'high'];
   const child = spawn(claude, args, { cwd, env: claudeEnv(), detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   jobProcs.set(job.id, child);
   addJobEvent(job, { t: 'step', icon: '🚀', text: 'The builder is waking up' });

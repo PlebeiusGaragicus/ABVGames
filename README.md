@@ -58,7 +58,9 @@ first, and a desktop notification tells you when it is done.
   Qt games launch straight from `build/`, so a rebuilt game needs no sudo.
 - Each request starts one headless Claude Code session
   (`claude -p … --output-format stream-json --permission-mode auto`) in the
-  game's folder. The prompt wraps the kid's words with the house rules (see
+  game's folder. The builder is hard-coded to Fable 5.2 at high effort
+  (`--model claude-fable-5-2 --effort high` in `startJob`), whatever the
+  global Claude Code settings say. The prompt wraps the kid's words with the house rules (see
   `buildPrompt` in the server). Only one builder runs at a time; others wait
   in line.
 - A game's version number is how many commits its git repo has.
