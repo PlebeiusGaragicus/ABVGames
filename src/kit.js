@@ -95,6 +95,53 @@ export function tmat(name, color = 0xffffff) {
 }
 const asMat = c => c?.isMaterial ? c : mat(c);
 
+// Timber-framed walls: a brick foot, wall panels, and oak posts beside every door and window.
+// `low` gets everything below your waist, `up` gets the rest, so the top can lift away when you are indoors.
+// Returns wall(axis, fixed, a1, a2, openings, out): openings are { c, w, door }, `out` adds shutters on that side.
+export function wallKit(low, up, col, PL, shutC = 0x2f5a3a) {
+  const T = 0.3, BR = tmat('brick'), BEAM = C.BEAM;
+  return function wall(axis, fixed, a1, a2, ops = [], out = 0) {
+    const seg = (a, b, y0, y1, grp, color = PL, th = T) => {
+      if (b - a < 0.02) return;
+      const m = box(axis === 'x' ? b - a : th, y1 - y0, axis === 'x' ? th : b - a, color);
+      m.position.set(axis === 'x' ? (a + b) / 2 : fixed, (y0 + y1) / 2, axis === 'x' ? fixed : (a + b) / 2);
+      grp.add(m);
+    };
+    const split = f => {
+      const res = []; let s = a1;
+      for (const o of ops.filter(f).sort((p, q) => p.c - q.c)) { res.push([s, o.c - o.w / 2]); s = o.c + o.w / 2; }
+      res.push([s, a2]); return res;
+    };
+    for (const [a, b] of split(o => o.door)) {
+      seg(a, b, 0, 0.3, low, BR, T + 0.08); seg(a, b, 0.3, 1.1, low); seg(a, b, 1.1, 1.22, up, BEAM, T + 0.06);
+      if (col && b - a > 0.02) axis === 'x' ? col(a, fixed - T / 2, b, fixed + T / 2) : col(fixed - T / 2, a, fixed + T / 2, b);
+    }
+    for (const [a, b] of split(() => true)) seg(a, b, 1.1, 2.2, up);
+    seg(a1, a2, 2.2, 2.8, up); seg(a1, a2, 2.8, 3.0, up, BEAM, T + 0.08);
+    for (const o of ops) {
+      const bar = (w, h, y, off, grp = up, th = 0.14) => {
+        const m = box(axis === 'x' ? w : th, h, axis === 'x' ? th : w, BEAM);
+        m.position.set(axis === 'x' ? o.c + off : fixed, y, axis === 'x' ? fixed : o.c + off); grp.add(m);
+      };
+      for (const s of [-1, 1]) {      // oak posts on both sides
+        bar(0.18, 1.7, 1.95, s * (o.w / 2 + 0.09), up, T + 0.08);
+        bar(0.18, o.door ? 1.1 : 0.8, o.door ? 0.55 : 0.7, s * (o.w / 2 + 0.09), low, T + 0.08);
+      }
+      bar(o.w + 0.3, 0.14, 2.2, 0, up, T + 0.06);
+      if (!o.door) {
+        bar(o.w + 0.2, 0.1, 1.14, 0, up, T + 0.1); bar(o.w, 0.08, 1.7, 0);
+        const n = Math.max(1, Math.round(o.w / 1.1));
+        for (let i = 1; i <= n; i++) if (i < n || n === 1) bar(0.08, 1.06, 1.67, n === 1 ? 0 : -o.w / 2 + i * o.w / n);
+        if (out) for (const s of [-1, 1]) {   // wooden shutters, folded open
+          const m = box(axis === 'x' ? o.w / 2 : 0.05, 1.0, axis === 'x' ? 0.05 : o.w / 2, shutC);
+          const a = o.c + s * (o.w * 0.75 + 0.2), f = fixed + out * (T / 2 + 0.04);
+          m.position.set(axis === 'x' ? a : f, 1.66, axis === 'x' ? f : a); up.add(m);
+        }
+      }
+    }
+  };
+}
+
 // A triangle wall (a gable end) facing along z.
 export function prism(span, h, depth, color) {
   const s = new THREE.Shape(); s.moveTo(-span / 2, 0); s.lineTo(span / 2, 0); s.lineTo(0, h); s.closePath();

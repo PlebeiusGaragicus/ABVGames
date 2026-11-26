@@ -6,7 +6,7 @@ import { textTex, plane, prism, gable, roofSlabs, tree, willow, bake, tmat, MARK
 const { PLASTER, BEAM, WOOD, DARK, STONE, IRON } = C;
 
 // Blocky animals. Legs are pivots so they can trot.
-function animal(kind) {
+export function animal(kind, coat) {
   const g = new THREE.Group(), legs = [];
   const leg = (x, z, h, w, c) => { const p = new THREE.Group(); p.position.set(x, h, z); put(p, box(w, h, w, c), 0, -h / 2, 0); g.add(p); legs.push(p); };
   const four = (x, z1, z2, h, w, c) => { leg(-x, z1, h, w, c); leg(x, z1, h, w, c); leg(-x, z2, h, w, c); leg(x, z2, h, w, c); };
@@ -17,7 +17,7 @@ function animal(kind) {
     for (const s of [-1, 1]) put(g, box(0.08, 0.2, 0.08, 0xe8e0c8), s * 0.2, 1.5, 0.95);
     four(0.25, 0.6, -0.7, 0.68, 0.18, K);
   } else if (kind === 'horse') {
-    const K = 0x7a4a26;
+    const K = coat ?? 0x7a4a26;
     put(g, box(0.7, 0.8, 1.9, K), 0, 1.35, 0); put(g, box(0.36, 1.0, 0.45, K), 0, 1.95, 0.95).rotation.x = 0.5;
     put(g, box(0.3, 0.36, 0.72, K), 0, 2.35, 1.42); put(g, box(0.1, 0.8, 0.3, 0x2a1c12), 0, 2.1, 0.72).rotation.x = 0.5;
     put(g, box(0.14, 0.9, 0.14, 0x2a1c12), 0, 1.25, -1.02).rotation.x = -0.25;
@@ -51,7 +51,7 @@ function animal(kind) {
   g.userData.legs = legs;
   return g;
 }
-const trot = (g, ph, amt = 0.6) => g.userData.legs.forEach((l, i) => { l.rotation.x = Math.sin(ph + (i % 3 ? Math.PI : 0)) * amt; });
+export const trot = (g, ph, amt = 0.6) => g.userData.legs.forEach((l, i) => { l.rotation.x = Math.sin(ph + (i % 3 ? Math.PI : 0)) * amt; });
 
 export function buildTown(scene, W, col, colAt) {
   const town = new THREE.Group(); scene.add(town);
@@ -152,12 +152,11 @@ export function buildTown(scene, W, col, colAt) {
 
   // ---- the street on the cobbler's side: house fronts line up at z = 5.6 ----
   const N = (x, w, d, o) => house(x, 5.6 - d / 2, 0, w, d, o);
-  N(-13.6, 7, 11, { roof: 'thatch', stork: true, shut: 0x2f5a3a });
   N(-21.6, 8, 12, { style: 'brick', two: true, hoist: true, shut: 0x9a2f2a });
   N(-29.6, 7, 11, { style: 'wood', plank: 0x3f4a35, luifel: [0xe8e0c8, 0xb5332b, 0x2f5fa8, 0xd9a441], shut: 0x7a5a1e });
-  N(-37.6, 7.6, 11, { roof: 'thatch', wall: 0xe6d3b0, shut: 0x2f3e6b });
-  N(15.2, 7, 11, { style: 'brick', two: true, sign: 'DE ZWAAN', shut: 0x2f5a3a, door: -1.2 });
-  N(22.9, 7.4, 11, { roof: 'thatch', luifel: [0xc98a3a, 0xd9a85a, 0xe0b56a], shut: 0x9a2f2a });
+  N(-37.6, 7.6, 11, { roof: 'thatch', wall: 0xe6d3b0, shut: 0x2f3e6b, stork: true });
+  // (The dress shop, the Swan inn, the smithy and the stable are built in shops.js.)
+  smokes.push([27.3, 9.7, 0.4]);
   // ---- the far side of the canal: fronts at z = 24.6, facing the water ----
   [[-36, 7, { roof: 'thatch' }], [-28.2, 8, { style: 'brick', two: true, hoist: true }], [-20.4, 7, { style: 'wood', plank: 0x6a3a2a }],
     [-12.6, 8, { style: 'brick', two: true, tile: 0xa84a2a }], [-4.6, 7.4, { two: true, wall: 0xe6d3b0 }], [3.2, 7.6, { style: 'brick', two: true, hoist: true }],
@@ -263,46 +262,6 @@ export function buildTown(scene, W, col, colAt) {
   };
   mill(-56, -2, 1.1); mill(96, -62, -0.5, 0.9); mill(20, 96, 2.6, 0.9);
 
-  // ---- the smithy: open to the street so you can watch the smith at work ----
-  {
-    const g = new THREE.Group(); g.position.set(30.2, 0, 1.6); scene.add(g);
-    put(g, box(6, 3.1, 0.35, BRICK), 0, 1.55, -3.8); for (const sx of [-1, 1]) put(g, box(0.35, 3.1, 8, BRICK), sx * 2.83, 1.55, 0);
-    for (const sx of [-1, 0.2, 1]) put(g, box(0.28, 3.1, 0.28, BEAM), sx * 2.8, 1.55, 3.86);
-    put(g, box(6, 0.26, 0.3, BEAM), 0, 3.0, 3.86);
-    for (const z of [-3.85, 3.85]) put(g, prism(6, 4.3, 0.3, z < 0 ? BRICK : tmat('planks', 0x4a3a2a)), 0, 3.1, z);
-    roofSlabs(g, 6.2, 8.7, 4.4, 3.1, tmat('tile', 0xa84a2a), 0.2, 0.35, BEAM);
-    g.add(plane(5.4, 7.4, mat(0x6b5a48), 0, 0.03, 0));
-    put(g, box(1.7, 0.9, 1.1, BRICK), -1.6, 0.45, -2.9); put(g, box(1.3, 0.08, 0.8, new THREE.MeshBasicMaterial({ color: 0xff7a2a })), -1.6, 0.93, -2.9);
-    put(g, box(1.8, 1.4, 1.2, BRICK), -1.6, 2.5, -2.95); put(g, box(0.9, 5.2, 0.9, BRICK), -1.6, 5.2, -3.0);
-    put(g, box(0.9, 0.5, 0.5, DARK), 0.2, 0.6, -3.2).rotation.y = 0.3;                              // bellows
-    put(g, cyl(0.38, 0.6, 0x7a5230, 9), 0.6, 0.3, 2.6); put(g, box(0.3, 0.2, 0.7, IRON), 0.6, 0.72, 2.6); put(g, box(0.2, 0.14, 0.3, IRON), 0.6, 0.72, 3.05);
-    put(g, cyl(0.42, 0.6, WOOD, 10, 0.46), 2.1, 0.3, 1.2); put(g, cyl(0.38, 0.04, 0x3a5a6a, 10), 2.1, 0.58, 1.2);
-    for (let i = 0; i < 4; i++) put(g, box(0.26, 0.3, 0.05, IRON), 2.62, 1.5, -1 + i * 0.5);
-    put(g, box(0.06, 0.06, 2.2, DARK), 2.6, 1.7, -0.25);
-    bake(g); smokes.push([28.6, 8.2, -1.4]);
-    col(27.1, -2.3, 33.3, -2.0); col(27.1, -2.4, 27.5, 5.6); col(32.9, -2.4, 33.3, 5.6); colAt(30.8, 4.2, 0.7, 0.9);
-    W.houses.push({ g, box: [27, -2.6, 33.4, 5.8, 6.5] });
-    const smith = makePerson({ tunic: 0x6e5a48, legs: 0x3a3028, hair: 0x2a1a10, apron: 0x3a2a1c, skin: 0xe5b48a });
-    smith.position.set(29.8, 0, 4.2); smith.rotation.y = Math.PI / 2;
-    const hm = new THREE.Group(); put(hm, box(0.05, 0.05, 0.5, DARK), 0, 0, 0.2); put(hm, box(0.14, 0.14, 0.2, IRON), 0, 0, 0.45);
-    put(smith.userData.armR, hm, 0, -0.6, 0);
-    const sparkM = new THREE.MeshBasicMaterial({ color: 0xffc23a }), sparks = [];
-    for (let i = 0; i < 7; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), sparkM); m.visible = false; scene.add(m); sparks.push({ m, vx: 0, vy: 0, vz: 0, life: 0 }); }
-    let lastF = 0;
-    act(smith, workday, (dt, t, c) => {
-      const cyc = (t * 1.5) % 5, f = cyc % 1, striking = cyc < 3;
-      smith.userData.armR.rotation.x = striking ? -0.7 - 1.7 * Math.abs(Math.cos(f * Math.PI)) : -0.5;
-      smith.userData.armL.rotation.x = -0.7;
-      if (striking && f >= 0.5 && lastF < 0.5) {
-        const d = Math.hypot(c.px - 30.8, c.pz - 4.2);
-        if (d < 28 && !c.quiet) { const v = 0.05 * (1 - d / 28) ** 2; sfx(1250 + rand(-60, 60), 0.14, 'square', v, -200); noise(0.05, v * 1.4, 3500); }
-        for (const s of sparks) { s.m.position.set(30.8, 0.85, 4.2); s.vx = rand(-1.6, 1.6); s.vy = rand(1, 3); s.vz = rand(-1.6, 1.6); s.life = rand(0.25, 0.5); s.m.visible = true; }
-      }
-      lastF = f;
-      for (const s of sparks) if (s.life > 0) { s.life -= dt; s.vy -= 9 * dt; s.m.position.x += s.vx * dt; s.m.position.y += s.vy * dt; s.m.position.z += s.vz * dt; if (s.life <= 0) s.m.visible = false; }
-    });
-  }
-
   // ---- the market square: the town well, the stalls and the peddler ----
   {
     const g = new THREE.Group(); g.position.set(MARKET.x, 0, MARKET.z); town.add(g);
@@ -338,10 +297,10 @@ export function buildTown(scene, W, col, colAt) {
     st.setOpen = v => { st.open = v; keeper.visible = wares.visible = v; cover.visible = !v; };
     W.stalls.push(st);
   }
-  stall('tanner', 'TANNER', 40, -0.2, 0, 0x8a4a2f, 0xe9d7a6, [0x9a6a3a, 0x8a5a2b, 0xa87543, 0x7a4a22], LOOKS[5]);
-  stall('thread', 'THREAD & WAX', 47, -0.2, 0, 0x2f5fa8, 0xe9d7a6, [0xe8e0c8, 0xd9a441, 0xf4efe2, 0xe9c46a], LOOKS[2]);
-  stall('smith', 'BLACKSMITH', 54, -0.2, 0, 0x3a3632, 0xb9b09a, [0x55585e, 0xf2c94c, 0x6a6e76, 0xe0b53a], LOOKS[7]);
-  stall('dyer', 'DYER', 58.5, 4.5, -Math.PI / 2, 0x7a2a6a, 0xe9d7a6, [0xb5332b, 0x3f7d3a, 0x2f5fa8, 0x2e2a28], LOOKS[3]);
+  stall('grocer', 'FRUIT & GREENS', 40, -0.2, 0, 0x3f7d3a, 0xe9d7a6, [0xd0342c, 0x6fbf4a, 0xe0b53a, 0x8fbf6a], LOOKS[5]);
+  stall('bee', 'HONEY & WAX', 47, -0.2, 0, 0xe0a92e, 0xfff3d0, [0xe9c46a, 0xd9a441, 0xf4efe2, 0xe0b53a], LOOKS[2]);
+  stall('flowers', 'FLOWERS', 54, -0.2, 0, 0xc04a7a, 0xfff3d0, [0xd0342c, 0xf2c94c, 0xb04ac0, 0xf4efe2], LOOKS[3]);
+  stall('gifts', 'TOYS & GIFTS', 58.5, 4.5, -Math.PI / 2, 0x2f5fa8, 0xe9d7a6, [0xb5332b, 0x3f7d3a, 0x2f5fa8, 0xf2c94c], LOOKS[7]);
   stall('baker', 'BAKER', 58.5, 10.5, -Math.PI / 2, 0xc98a2b, 0xfff3d0, [0xc98a3a, 0xd9a85a, 0xb87a2f, 0xe0b56a], LOOKS[6]);
   stall('farmer', 'FARMER', 58.5, 16.5, -Math.PI / 2, 0x3f7d3a, 0xe9d7a6, [0xe9c46a, 0xfff6e0, 0xd0342c, 0x6fbf4a], LOOKS[0]);
   {   // The peddler's cart comes by on work days and sells a bit of everything.
@@ -376,7 +335,7 @@ export function buildTown(scene, W, col, colAt) {
   for (const [x, s] of [[-40, 1], [55, 0.8]]) { put(town, box(0.3 * s, 14 * s, 0.3 * s, DARK), x, 8, -142); put(town, box(7 * s, 7 * s, 0.1, 0xe8dcc0), x, 10 * s, -142); put(town, box(0.8 * s, 0.8 * s, 0.1, 0xd0342c), x + 0.5, 15.2 * s, -142); }
   // trees: limes along the canal, and a few in the gardens
   for (const x of [-34, -27, -20, -4, 21, 27.5]) { town.add(tree(x, 13.4, 0.85)); colAt(x, 13.4, 0.6, 0.6); }
-  for (const [x, z, s] of [[13.5, -14, 1.2], [-14, -16, 1], [35, -9, 1.2], [63, -6, 1.1], [-31, -11, 1.2], [15, -24, 1.3], [-4, -24, 1.1], [27, -14, 1], [54, -16, 1.1], [38, -16, 1], [-22, -12, 1.1], [22, -9, 1]]) {
+  for (const [x, z, s] of [[-14, -16, 1], [35, -9, 1.2], [63, -6, 1.1], [-31, -11, 1.2], [15, -25, 1.3], [-4, -24, 1.1], [29, -18, 1], [54, -16, 1.1], [38, -16, 1], [-22, -12, 1.1], [8, -24, 1]]) {
     town.add(tree(x, z, s)); colAt(x, z, 0.7, 0.7);
   }
   for (const [x, z] of [[-45, 12.8], [-52, 22.2], [-60, 12.6], [-70, 22.4], [-84, 12.7], [-47, 22.3]]) town.add(willow(x, z));

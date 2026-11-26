@@ -85,7 +85,11 @@ const GAMES = {
   strike: {
     init(c) {
       const log = c.art === 'log';
-      const spots = log ? null : Array.from({ length: c.n }, (_, k) => { const a = k / c.n * TAU + 0.4; return { x: 250 + Math.cos(a) * 128, y: 150 + Math.sin(a) * 50, r: 14 }; });
+      const spots = log ? null : Array.from({ length: c.n }, (_, k) => {
+        if (c.art === 'iron') return { x: 140 + k * 220 / Math.max(1, c.n - 1), y: 150 + (k % 2 ? 13 : -13), r: 15 };
+        if (c.art === 'hoof') { const a = Math.PI * (0.95 + 1.1 * k / Math.max(1, c.n - 1)); return { x: 250 + Math.cos(a) * 96, y: 172 + Math.sin(a) * 84, r: 14 }; }
+        const a = k / c.n * TAU + 0.4; return { x: 250 + Math.cos(a) * 128, y: 150 + Math.sin(a) * 50, r: 14 };
+      });
       return { log, i: 0, spots, tg: log ? newLog() : spots[0], p: 0, dir: 1, res: [], lock: 0.5, flash: 0, bent: 0, ouch: 0, marks: [] };
     },
     auto: c => ({ q: 0.8, scores: Array(c.n).fill(0.8), bent: 0, ouch: 0, msg: '' }),
@@ -94,7 +98,7 @@ const GAMES = {
       s.p += s.dir * c.speed * i.dt; if (s.p > 1) { s.p = 1; s.dir = -1; } if (s.p < 0) { s.p = 0; s.dir = 1; }
       const [wx, wy] = wob(i.t, c.wob * c.clumsy); s.ax = i.x + wx; s.ay = i.y + wy;
       s.lock -= i.dt; s.flash -= i.dt;
-      if (s.i >= c.n) return s.lock <= 0 ? { q: avg(s.res), scores: s.res, bent: s.bent, ouch: s.ouch, msg: s.log ? (avg(s.res) > 0.7 ? 'A fine stack of firewood!' : avg(s.res) > 0.2 ? 'Some of it is firewood…' : 'Not one log split!') : (s.bent ? `${s.bent} bent nail${s.bent > 1 ? 's' : ''}!` : avg(s.res) > 0.8 ? 'Solid as a rock!' : avg(s.res) > 0.45 ? 'The sole is on.' : 'The sole is wobbly!') } : null;
+      if (s.i >= c.n) return s.lock <= 0 ? { q: avg(s.res), scores: s.res, bent: s.bent, ouch: s.ouch, msg: s.log ? (avg(s.res) > 0.7 ? 'A fine stack of firewood!' : avg(s.res) > 0.2 ? 'Some of it is firewood…' : 'Not one log split!') : (s.bent ? (c.art === 'iron' ? `${s.bent} ugly dent${s.bent > 1 ? 's' : ''}!` : `${s.bent} bent nail${s.bent > 1 ? 's' : ''}!`) : END[c.art][avg(s.res) > 0.8 ? 0 : avg(s.res) > 0.45 ? 1 : 2]) } : null;
       if (!i.hit || s.lock > 0) return null;
       const t = s.tg, d = Math.hypot(s.ax - t.x, s.ay - t.y), [lo, hi] = c.band, sweet = s.p >= c.sweet[0] && s.p <= c.sweet[1];
       let sc = 0, msg, good = false;
@@ -105,11 +109,11 @@ const GAMES = {
         noise(0.12, 0.14, good ? 700 : 400); sfx(good ? 150 : 90, 0.12, 'triangle', 0.1, -60);
       } else {
         if (d <= t.r) {
-          if (s.p > hi) { msg = 'Too hard! The nail bent!'; s.bent++; t.state = 'bent'; }
-          else if (s.p < lo) { sc = 0.35; msg = 'Too soft. It is loose.'; t.state = 'loose'; }
+          if (s.p > hi) { msg = c.art === 'iron' ? 'Too hard! You dented it!' : 'Too hard! The nail bent!'; s.bent++; t.state = 'bent'; }
+          else if (s.p < lo) { sc = 0.35; msg = c.art === 'iron' ? 'Too soft. Hit harder!' : 'Too soft. It is loose.'; t.state = 'loose'; }
           else { sc = sweet ? 1 : 0.7; msg = sweet ? 'Perfect!' : 'Good!'; good = true; t.state = 'in'; }
         } else if (d < t.r * 3.2) { msg = 'OUCH! Your thumb!'; s.ouch++; t.state = 'miss'; }
-        else { msg = 'Missed! A dent in the sole.'; t.state = 'miss'; s.marks.push([s.ax, s.ay]); }
+        else { msg = c.art === 'iron' ? 'CLANG! You hit the anvil.' : c.art === 'hoof' ? 'Missed! The horse snorts.' : 'Missed! A dent in the sole.'; t.state = 'miss'; s.marks.push([s.ax, s.ay]); }
         sfx(good ? 240 : 120, 0.09, 'square', 0.09, -80); noise(0.06, 0.1, 3000);
       }
       pop(a, msg, good ? (sc === 1 ? GOLD : GOOD) : BAD, s.ax, s.ay - 30); a.fx(good);
@@ -135,14 +139,25 @@ const GAMES = {
         g.restore();
         gauge(s.p, [[c.band[0], 1, '#63c15a'], [c.sweet[0], c.sweet[1], '#f2e04e']], 'POWER');
       } else {
-        wood();
-        g.fillStyle = '#3b271633'; g.beginPath(); g.ellipse(256, 158, 166, 76, 0, 0, TAU); g.fill();
-        g.fillStyle = '#5e3d22'; g.beginPath(); g.ellipse(250, 150, 166, 76, 0, 0, TAU); g.fill();
-        g.fillStyle = '#8a5a2b'; g.beginPath(); g.ellipse(250, 150, 154, 66, 0, 0, TAU); g.fill();
-        g.fillStyle = '#7a4e26'; g.beginPath(); g.ellipse(160, 150, 46, 50, 0, 0, TAU); g.fill();   // the heel
+        if (c.art === 'iron') {           // a glowing bar on the anvil
+          rect(0, 0, CW, CH, '#3a332e'); g.fillStyle = '#55585e'; rr(70, 84, 380, 150, 18); g.fill(); g.fillStyle = '#6a6e76'; rr(80, 92, 360, 120, 14); g.fill();
+          g.fillStyle = '#ff7a1a55'; rr(96, 112, 310, 76, 30); g.fill(); g.fillStyle = '#ff9a3a'; rr(108, 124, 286, 52, 22); g.fill(); g.fillStyle = '#ffd27a'; rr(124, 136, 254, 28, 14); g.fill();
+        } else if (c.art === 'hoof') {    // a hoof, held up, with the new shoe on it
+          rect(0, 0, CW, CH, '#b89a5a'); g.fillStyle = '#a88a4c'; for (let k = 0; k < 40; k++) g.fillRect((k * 97) % CW, (k * 53) % CH, 20, 2);
+          oval(250, 160, 136, 122, '#3a2a1c'); oval(250, 164, 122, 108, '#6b5a48'); oval(250, 190, 44, 60, '#57483a');
+          g.strokeStyle = '#8a8f96'; g.lineWidth = 30; g.lineCap = 'butt'; g.beginPath(); g.ellipse(250, 172, 96, 84, 0, Math.PI * 0.88, Math.PI * 2.12); g.stroke();
+          g.strokeStyle = '#b8bcc2'; g.lineWidth = 4; g.beginPath(); g.ellipse(250, 172, 108, 96, 0, Math.PI * 0.88, Math.PI * 2.12); g.stroke();
+        } else {
+          wood();
+          g.fillStyle = '#3b271633'; g.beginPath(); g.ellipse(256, 158, 166, 76, 0, 0, TAU); g.fill();
+          g.fillStyle = '#5e3d22'; g.beginPath(); g.ellipse(250, 150, 166, 76, 0, 0, TAU); g.fill();
+          g.fillStyle = '#8a5a2b'; g.beginPath(); g.ellipse(250, 150, 154, 66, 0, 0, TAU); g.fill();
+          g.fillStyle = '#7a4e26'; g.beginPath(); g.ellipse(160, 150, 46, 50, 0, 0, TAU); g.fill();   // the heel
+        }
         for (const [x, y] of s.marks) { disc(x, y, 9, '#3b271655'); }
         s.spots.forEach((t, k) => {
-          if (t.state === 'in') { disc(t.x, t.y, 6, '#cfd3d8'); disc(t.x - 1, t.y - 1, 3, '#f4f4f4'); }
+          if (c.art === 'iron') disc(t.x, t.y, t.state === 'in' ? 12 : 8, t.state === 'in' ? '#fff3c8' : t.state === 'bent' ? '#7a2a1a' : t.state ? '#b0602a' : '#ff8a2a');
+          else if (t.state === 'in') { disc(t.x, t.y, 6, '#cfd3d8'); disc(t.x - 1, t.y - 1, 3, '#f4f4f4'); }
           else if (t.state === 'loose') { disc(t.x, t.y, 7, '#8a8f96'); disc(t.x + 2, t.y + 2, 3, '#55585e'); }
           else if (t.state === 'bent') { line(t.x - 8, t.y + 6, t.x + 2, t.y - 2, '#8a8f96', 4); line(t.x + 2, t.y - 2, t.x + 9, t.y + 3, BAD, 4); }
           else if (t.state === 'miss') disc(t.x, t.y, 3, '#3b2716');
@@ -269,7 +284,7 @@ const GAMES = {
   // ---- dropping food into the pot that swings over the fire ----
   pot: {
     start: [280, 50],
-    init: () => ({ items: ['🥚', '🧅', '🌿'], i: 0, drop: null, hits: [], wait: 0.4, bits: [] }),
+    init: c => ({ items: c.items ?? ['🥚', '🧅', '🌿'], stew: !!c.items, i: 0, drop: null, hits: [], wait: 0.4, bits: [] }),
     auto: () => ({ q: 1, egg: 1, hits: 3, msg: '' }),
     update(s, i, a) {
       s.px = 280 + Math.sin(i.t * a.cfg.speed) * 104; s.wait -= i.dt;
@@ -278,13 +293,13 @@ const GAMES = {
       if (s.drop) {
         const d = s.drop; d.vy += 760 * i.dt; d.y += d.vy * i.dt; d.rot += i.dt * 5;
         if (d.y >= 196) {
-          const inPot = Math.abs(d.x - s.px) < 32, egg = s.i === 0;
+          const inPot = Math.abs(d.x - s.px) < 32, egg = s.i === 0 && !s.stew;
           s.hits.push(inPot ? 1 : 0); s.drop = null; s.i++; s.wait = 0.45; a.fx(inPot);
           if (inPot) { noise(0.25, 0.1, 900); sfx(300, 0.1, 'sine', 0.06, 200); pop(a, 'Plop!', GOOD, d.x, 150); for (let k = 0; k < 6; k++) s.bits.push({ x: d.x, y: 196, vx: rand(-70, 70), vy: rand(-160, -60), life: 0.5, c: '#c9b27a' }); }
           else { noise(0.5, 0.12, 3200); pop(a, egg ? 'SPLAT! The egg fell in the fire!' : 'Sizzle! Into the fire!', BAD, d.x, 170); for (let k = 0; k < 8; k++) s.bits.push({ x: d.x, y: 250, vx: rand(-90, 90), vy: rand(-220, -80), life: 0.5, c: '#ffc23a' }); }
         }
       } else if (s.i >= 3) {
-        if (s.wait <= 0) { const n = avg(s.hits) * 3; return { q: n / 3, egg: s.hits[0], hits: n, msg: n === 3 ? 'A lovely hot meal!' : s.hits[0] ? 'A plain meal, but it will do.' : n ? 'No egg! Just thin broth.' : 'It all fell in the fire!' }; }
+        if (s.wait <= 0) { const n = avg(s.hits) * 3; return { q: n / 3, egg: s.hits[0], hits: n, msg: n === 3 ? (s.stew ? 'A rich, tasty stew!' : 'A lovely hot meal!') : s.hits[0] || (s.stew && n) ? 'A plain meal, but it will do.' : n ? 'No egg! Just thin broth.' : 'It all fell in the fire!' }; }
       } else if (i.hit && s.wait <= 0) { const [wx] = wob(i.t, 7 * a.cfg.clumsy); s.drop = { x: i.x + wx, y: 62, vy: 0, rot: 0 }; sfx(520, 0.05, 'triangle', 0.04); }
       return null;
     },
@@ -314,11 +329,11 @@ const GAMES = {
       if (s.s > 70) { s.sum += (s.dev < 9 ? 1 : s.dev < 21 ? 0.6 : s.dev < 38 ? 0.2 : 0) * i.dt; s.n += i.dt; }
       s.trail.push([s.s, s.kx]); if (s.trail.length > 400) s.trail.shift();
       if ((s.snip -= i.dt) <= 0) { s.snip = 0.22; noise(0.08, 0.05, s.dev < 21 ? 2600 : 900); if (s.dev < 21) a.fx(true); }
-      if (s.s >= c.len) { const q = s.sum / Math.max(0.01, s.n); return { q, ruined: q < 0.35, msg: q > 0.85 ? 'A perfect cut!' : q > 0.6 ? 'A good clean cut.' : q >= 0.35 ? 'A wobbly cut…' : 'Oh no! The leather is ruined!' }; }
+      if (s.s >= c.len) { const q = s.sum / Math.max(0.01, s.n); return { q, ruined: q < 0.35, msg: q > 0.85 ? (c.what === 'edge' ? 'Sharp as a razor!' : 'A perfect cut!') : q > 0.6 ? (c.what === 'edge' ? 'A good keen edge.' : 'A good clean cut.') : q >= 0.35 ? (c.what === 'edge' ? 'A wobbly edge…' : 'A wobbly cut…') : c.what === 'edge' ? 'Oh no! The edge is all jagged!' : c.what === 'bread' ? 'Oh no! Just a heap of crumbs!' : `Oh no! The ${c.what ?? 'leather'} is ruined!` }; }
       return null;
     },
     draw(s, i, a) {
-      rect(0, 0, CW, CH, '#9a6a3a'); g.fillStyle = '#8f6034'; for (let k = 0; k < 30; k++) { const y = ((k * 71 + s.s) % (CH + 20)) - 10; g.fillRect((k * 113) % CW, y, 14, 3); }
+      rect(0, 0, CW, CH, a.cfg.bg ?? '#9a6a3a'); g.fillStyle = '#00000014'; for (let k = 0; k < 30; k++) { const y = ((k * 71 + s.s) % (CH + 20)) - 10; g.fillRect((k * 113) % CW, y, 14, 3); }
       const Y = 214, sy = v => Y - (v - s.s);
       g.strokeStyle = '#fff8e6'; g.lineWidth = 4; g.setLineDash([9, 8]); g.lineDashOffset = -s.s; g.beginPath();
       for (let v = s.s - 90; v <= Math.min(s.s + 230, a.cfg.len); v += 6) { const x = this.line(s, v); v === s.s - 90 ? g.moveTo(x, sy(v)) : g.lineTo(x, sy(v)); }
@@ -359,9 +374,10 @@ const GAMES = {
       if (s.nx > 520) { const q = avg(s.holes.map(h => h.sc ?? 0)), tangles = s.holes.filter(h => !h.sc).length; return { q, tangles, ouch: s.ouch, msg: q > 0.85 ? 'Neat, tight stitches!' : q > 0.5 ? 'That will hold.' : 'What a tangle!' }; }
       return null;
     },
-    draw(s, i) {
+    draw(s, i, a) {
       wood('#b08a5a', '#a07a4a');
       g.fillStyle = '#8b5a2b'; rr(40, 36, 470, 232, 60); g.fill(); g.fillStyle = '#9a6a3a'; rr(52, 48, 446, 208, 50); g.fill();
+      if (a.cfg.cloth) { g.fillStyle = '#3b2716'; rr(40, 36, 470, 232, 30); g.fill(); g.fillStyle = a.cfg.cloth; rr(48, 44, 454, 216, 24); g.fill(); g.fillStyle = '#ffffff22'; rr(48, 44, 454, 216, 24); g.fill(); }
       g.strokeStyle = '#6b4622'; g.lineWidth = 2; g.setLineDash([3, 6]); g.beginPath(); for (let x = 60; x <= 500; x += 8) x === 60 ? g.moveTo(x, s.sy(x)) : g.lineTo(x, s.sy(x)); g.stroke(); g.setLineDash([]);
       let prev = null;
       for (const h of s.holes) {
@@ -383,7 +399,7 @@ const GAMES = {
   dip: {
     init: () => ({ y: 0, soak: 0, wet: false, done: 0 }),
     auto: () => ({ q: 0.8, ruined: false, msg: '' }),
-    color: (c, soak) => `rgb(${mix(mix(hex('#d9b77c'), hex(c.color), soak / 0.9), [10, 8, 6], (soak - 0.9) / 0.55).join(',')})`,
+    color: (c, soak) => `rgb(${mix(mix(hex(c.base ?? '#d9b77c'), hex(c.color), soak / 0.9), [10, 8, 6], (soak - 0.9) / 0.55).join(',')})`,
     update(s, i, a) {
       const was = s.y; s.y = clamp(s.y + (i.hold ? 2.4 : -2.4) * i.dt, 0, 1);
       if (s.y > 0.62) { s.soak += 0.34 * a.cfg.speed * i.dt; s.wet = true; if (was <= 0.62) { noise(0.3, 0.1, 900); a.fx(true); } }
@@ -401,11 +417,11 @@ const GAMES = {
       line(330, 0, 330, ly, '#55585e', 5); line(322, ly, 338, ly, '#55585e', 5);
       g.fillStyle = lc; rr(286, ly, 88, 68, 10); g.fill(); g.strokeStyle = '#0003'; g.lineWidth = 2; g.stroke();
       // the tub and the dye, drawn over the leather so it hides the colour while it soaks
-      g.fillStyle = c.color; g.globalAlpha = 0.9; g.fillRect(232, 172, 196, 78); g.globalAlpha = 1;
+      g.fillStyle = c.liquid ?? c.color; g.globalAlpha = 0.9; g.fillRect(232, 172, 196, 78); g.globalAlpha = 1;
       g.fillStyle = '#fff3'; for (let k = 0; k < 4; k++) g.fillRect(244 + k * 46 + Math.sin(i.t * 2 + k) * 6, 176, 24, 2);
       g.fillStyle = '#7a5230'; g.beginPath(); g.moveTo(214, 160); g.lineTo(232, 160); g.lineTo(240, 262); g.lineTo(420, 262); g.lineTo(428, 160); g.lineTo(446, 160); g.lineTo(434, 276); g.lineTo(226, 276); g.closePath(); g.fill();
       rect(220, 196, 220, 7, '#55585e'); rect(224, 246, 212, 7, '#55585e');
-      if (s.wet && s.y > 0.3) for (let k = 0; k < 3; k++) disc(300 + k * 30, 168 - ((i.t * 40 + k * 17) % 26), 3, c.color);
+      if (s.wet && s.y > 0.3) for (let k = 0; k < 3; k++) disc(300 + k * 30, 168 - ((i.t * 40 + k * 17) % 26), 3, c.liquid ?? c.color);
       text(s.y > 0.62 ? 'Soaking…' : s.wet ? 'Lifting it out…' : 'Hold to dip', 330, 290, 15, '#fff8e6');
     },
   },
@@ -419,24 +435,84 @@ const GAMES = {
       if (wasPressed('KeyD', 'ArrowRight') && s.last !== 1) { s.sp += 0.17; s.last = 1; }
       s.sp = clamp(s.sp + i.mdx * 0.0016 - s.sp * 1.5 * i.dt, 0, 1.25); s.ph += s.sp * 16 * i.dt; s.time -= i.dt;
       if (s.sp > 0.3 && Math.sin(s.ph) > 0.95 && !s.sw) { s.sw = true; noise(0.1, 0.04, 2800); a.fx(true); } else if (Math.sin(s.ph) < 0) s.sw = false;
-      if (s.sp > 0.8) { s.hot += i.dt; if (s.hot > 0.75) { s.hot = 0; s.smear++; s.shine = Math.max(0, s.shine - 0.18); pop(a, 'Too wild! The wax smeared!', BAD, 250, 80); sfx(180, 0.2, 'sawtooth', 0.05, -60); } }
+      if (s.sp > 0.8) { s.hot += i.dt; if (s.hot > 0.75) { s.hot = 0; s.smear++; s.shine = Math.max(0, s.shine - 0.18); pop(a, a.cfg.wild ?? 'Too wild! The wax smeared!', BAD, 250, 80); sfx(180, 0.2, 'sawtooth', 0.05, -60); } }
       else { s.hot = Math.max(0, s.hot - i.dt); if (s.sp >= 0.42) s.shine += i.dt / 3.3; }
-      if (s.shine >= 1) return { q: 1, smear: s.smear, msg: 'It shines like a mirror!' };
-      if (s.time <= 0) return { q: s.shine, smear: s.smear, msg: s.shine > 0.6 ? 'A nice soft shine.' : 'Still rather dull…' };
+      if (s.shine >= 1) return { q: 1, smear: s.smear, msg: a.cfg.win ?? 'It shines like a mirror!' };
+      if (s.time <= 0) return { q: s.shine, smear: s.smear, msg: s.shine > 0.6 ? (a.cfg.ok ?? 'A nice soft shine.') : (a.cfg.bad ?? 'Still rather dull…') };
       return null;
     },
     draw(s, i, a) {
       wood('#b08a5a', '#a07a4a'); const c = a.cfg.color;
+      const art = a.cfg.art, sh = clamp(s.shine, 0, 1);
+      if (art === 'fire') {             // the forge: the coals glow brighter as you pump
+        rect(0, 0, CW, CH, '#2a2320'); rect(60, 200, 380, 60, '#6a4a3a'); g.fillStyle = '#a8523a'; for (let k = 0; k < 8; k++) g.fillRect(64 + k * 47, 204, 43, 24);
+        const glow = g.createRadialGradient(250, 200, 10, 250, 200, 60 + sh * 150); glow.addColorStop(0, `rgba(255,${Math.round(140 + sh * 110)},${Math.round(40 + sh * 160)},0.95)`); glow.addColorStop(1, 'rgba(255,90,20,0)');
+        g.fillStyle = glow; g.fillRect(0, 0, CW, CH);
+        for (let k = 0; k < 9; k++) disc(130 + k * 30, 196 + (k % 2) * 8, 15, k % 3 ? '#3a2a22' : '#5a2a1a');
+        for (let k = 0; k < 7; k++) { const x = 150 + k * 34, h = (20 + sh * 70) * (0.7 + 0.3 * Math.sin(i.t * 9 + k * 1.7)); g.fillStyle = k % 2 ? '#ff7a1a' : '#ffc23a'; g.beginPath(); g.moveTo(x - 16, 196); g.lineTo(x, 196 - h); g.lineTo(x + 16, 196); g.closePath(); g.fill(); }
+        g.fillStyle = `rgb(${Math.round(90 + sh * 165)},${Math.round(90 + sh * 110)},${Math.round(94 - sh * 20)})`; rr(190, 172, 150, 16, 6); g.fill();
+      } else if (art === 'horse') {     // a muddy flank that comes up clean
+        rect(0, 0, CW, CH, '#b89a5a'); g.fillStyle = c; rr(40, 50, 440, 200, 90); g.fill(); g.fillStyle = '#ffffff' + Math.round(sh * 60 + 10).toString(16).padStart(2, '0'); g.beginPath(); g.ellipse(250, 110, 150, 22, 0, 0, TAU); g.fill();
+        for (let k = 0; k < 14; k++) if (k >= sh * 14) oval(80 + (k * 97) % 360, 80 + (k * 53) % 140, 16, 10, '#5a4632cc', k);
+      } else if (art === 'cloth') {     // a crumpled cloth that comes up smooth
+        g.fillStyle = '#0002'; rr(66, 66, 380, 180, 10); g.fill(); g.fillStyle = c; rr(60, 60, 380, 180, 10); g.fill();
+        g.strokeStyle = '#0000003a'; g.lineWidth = 3; for (let k = 0; k < 12; k++) if (k >= sh * 12) { const x = 80 + (k * 83) % 330, y = 80 + (k * 47) % 130; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 26, y + 12); g.lineTo(x + 40, y - 6); g.stroke(); }
+      } else {
       g.fillStyle = '#0002'; g.beginPath(); g.ellipse(250, 236, 190, 16, 0, 0, TAU); g.fill();
-      g.fillStyle = '#2a1c12'; rr(70, 214, 360, 20, 8); g.fill();
-      g.fillStyle = c; g.beginPath(); g.moveTo(90, 214); g.lineTo(90, 110); g.quadraticCurveTo(96, 86, 150, 90); g.lineTo(196, 92); g.quadraticCurveTo(216, 150, 300, 160); g.quadraticCurveTo(420, 170, 428, 214); g.closePath(); g.fill();
-      g.fillStyle = '#ffffff' + Math.round(clamp(s.shine, 0, 1) * 110 + 16).toString(16).padStart(2, '0'); g.beginPath(); g.ellipse(310, 180, 70, 9, 0.12, 0, TAU); g.fill(); g.beginPath(); g.ellipse(124, 140, 9, 36, 0, 0, TAU); g.fill();
-      for (let k = 0; k < Math.floor(s.shine * 9); k++) { const x = 110 + (k * 83) % 300, y = 110 + (k * 47) % 90 + (x > 200 ? 50 : 0); emoji('✨', x, Math.min(y, 204), 16); }
-      const cx = 255 + Math.sin(s.ph) * 110; g.fillStyle = '#f4efe2'; rr(cx - 34, 150, 68, 40, 12); g.fill(); g.fillStyle = '#d9a441'; rr(cx - 20, 160, 40, 20, 8); g.fill(); hand(cx, 136, 0.9);
+        g.fillStyle = '#2a1c12'; rr(70, 214, 360, 20, 8); g.fill();
+        g.fillStyle = c; g.beginPath(); g.moveTo(90, 214); g.lineTo(90, 110); g.quadraticCurveTo(96, 86, 150, 90); g.lineTo(196, 92); g.quadraticCurveTo(216, 150, 300, 160); g.quadraticCurveTo(420, 170, 428, 214); g.closePath(); g.fill();
+        g.fillStyle = '#ffffff' + Math.round(clamp(s.shine, 0, 1) * 110 + 16).toString(16).padStart(2, '0'); g.beginPath(); g.ellipse(310, 180, 70, 9, 0.12, 0, TAU); g.fill(); g.beginPath(); g.ellipse(124, 140, 9, 36, 0, 0, TAU); g.fill();
+        if (!art) for (let k = 0; k < Math.floor(s.shine * 9); k++) { const x = 110 + (k * 83) % 300, y = 110 + (k * 47) % 90 + (x > 200 ? 50 : 0); emoji('✨', x, Math.min(y, 204), 16); }
+      }
+      if (art === 'fire') {             // the bellows squeeze in and out
+        const k = 0.5 + 0.5 * Math.sin(s.ph); line(372, 178, 330, 190, '#55585e', 7);
+        g.fillStyle = '#8a5a33'; g.beginPath(); g.moveTo(370, 178); g.lineTo(470, 132 + k * 24); g.lineTo(482, 178); g.lineTo(470, 224 - k * 24); g.closePath(); g.fill();
+        g.strokeStyle = '#3b2716'; g.lineWidth = 3; g.stroke(); hand(476, 150 + k * 24, 0.8);
+      } else { const cx = 255 + Math.sin(s.ph) * 110; g.fillStyle = '#f4efe2'; rr(cx - 34, 150, 68, 40, 12); g.fill(); g.fillStyle = '#d9a441'; rr(cx - 20, 160, 40, 20, 8); g.fill(); hand(cx, 136, 0.9); }
       gauge(s.sp / 1.2, [[0.8 / 1.2, 1, '#d0342c'], [0.42 / 1.2, 0.8 / 1.2, '#63c15a']], 'SPEED');
-      rect(20, 12, 200, 14, '#3b2716'); rect(22, 14, 196 * clamp(s.shine, 0, 1), 10, '#f2e04e'); text('SHINE', 250, 20, 13, '#3b2716');
+      rect(20, 12, 200, 14, '#3b2716'); rect(22, 14, 196 * clamp(s.shine, 0, 1), 10, '#f2e04e'); text(a.cfg.label ?? 'SHINE', 250, 20, 13, '#3b2716');
       text(Math.ceil(Math.max(0, s.time)) + 's', 460, 20, 16, s.time < 3 ? BAD : '#3b2716');
     },
   },
+
+  // ---- pouring cider: open the tap, and close it before the mug runs over ----
+  pour: {
+    init: () => ({ i: 0, fill: 0, flow: 0, res: [], spilled: 0, wait: 0.4, started: false, tick: 0 }),
+    auto: () => ({ q: 0.8, spilled: 0, msg: '' }),
+    update(s, i, a) {
+      const c = a.cfg; s.wait -= i.dt;
+      if (s.i >= c.n) return s.wait <= 0 ? { q: avg(s.res), spilled: s.spilled, msg: s.spilled ? 'Cider all over the floor!' : avg(s.res) > 0.8 ? 'Full to the brim!' : avg(s.res) > 0.4 ? 'That will do.' : 'Rather a small drink…' } : null;
+      if (s.wait > 0) return null;
+      if (s.next) { s.next = false; s.fill = 0; s.flow = 0; s.started = false; }
+      if (i.hold) { s.flow = Math.min(1, s.flow + i.dt * 1.8); s.started = true; } else s.flow = Math.max(0, s.flow - i.dt * 6 / c.clumsy);
+      s.fill += s.flow * 0.5 * c.speed * i.dt;
+      if (s.flow > 0 && (s.tick -= i.dt) <= 0) { s.tick = 0.12; noise(0.12, 0.04, 700 + s.fill * 900); }
+      const done = (sc, msg, good) => { s.res.push(sc); pop(a, msg, good ? (sc === 1 ? GOLD : GOOD) : BAD, 300, 70); a.fx(good); s.i++; s.next = true; s.wait = 0.8; };
+      if (s.fill > 1.03) { s.spilled++; noise(0.4, 0.12, 900); done(0.15, 'SPLASH! It ran over!', false); }
+      else if (s.started && !i.hold && s.flow <= 0) {
+        const f = s.fill;
+        if (f < 0.4) { s.started = false; pop(a, 'Hardly a sip! Keep pouring.', '#7a5230', 300, 70); }
+        else { const sc = f >= 0.8 && f <= 0.94 ? 1 : f >= 0.66 ? 0.65 : 0.3; if (sc >= 0.65) sfx(sc === 1 ? 880 : 620, 0.08, 'triangle', 0.06); done(sc, sc === 1 ? 'Perfect!' : sc > 0.5 ? 'Good!' : 'Only half full…', sc >= 0.65); }
+      }
+      return null;
+    },
+    draw(s, i, a) {
+      rect(0, 0, CW, CH, '#5a4636'); g.fillStyle = '#4a3828'; for (let y = 0; y < CH; y += 44) g.fillRect(0, y, CW, 3);
+      rect(0, 236, CW, 64, '#8a5a33'); rect(0, 236, CW, 6, '#5e3d22');
+      g.fillStyle = '#7a5230'; rr(40, 30, 190, 150, 30); g.fill(); g.fillStyle = '#8a6238'; rr(52, 42, 166, 126, 24); g.fill(); for (const x of [70, 190]) rect(x, 30, 10, 150, '#55585e');   // the cask
+      rect(226, 118, 62, 12, '#d9a441'); rect(276, 118, 12, 26, '#d9a441'); rect(262, 100, 8, 22, '#b8862e'); rect(252, 96, 28, 8, '#b8862e');
+      const mx = 232, my = 150, mw = 100, mh = 86, f = clamp(s.fill, 0, 1.03);
+      if (s.flow > 0) { g.fillStyle = '#e0a92e'; g.fillRect(279 - s.flow * 3, 144, s.flow * 6 + 2, my + mh - 144 - f * mh + 6); }
+      g.fillStyle = '#e0a92e'; g.fillRect(mx + 4, my + mh - f * (mh - 6), mw - 8, f * (mh - 6));
+      if (f > 0.02) { g.fillStyle = '#fff6e0'; g.fillRect(mx + 4, my + mh - f * (mh - 6) - 6, mw - 8, 7); }
+      g.strokeStyle = '#3b2716'; g.lineWidth = 6; g.strokeRect(mx, my, mw, mh); g.beginPath(); g.arc(mx + mw + 4, my + mh / 2, 22, -1.2, 1.2); g.stroke();
+      g.fillStyle = '#63c15a88'; g.fillRect(mx - 14, my + mh - 0.94 * (mh - 6), mw + 28, 0.14 * (mh - 6));
+      line(mx - 14, my + mh - 0.8 * (mh - 6), mx + mw + 14, my + mh - 0.8 * (mh - 6), GOOD, 2);
+      if (s.fill > 1.03 || (s.next && s.res[s.res.length - 1] < 0.2)) for (let k = 0; k < 6; k++) disc(mx + (k * 37) % mw, my + mh + 4 + (k % 3) * 6, 5, '#e0a92e');
+      text(`Mug ${Math.min(s.i + 1, a.cfg.n)} of ${a.cfg.n}`, 470, 24, 16, '#3b2716');
+      text(i.hold ? 'Pouring…' : 'Hold to pour', 440, 200, 15, '#3b2716');
+    },
+  },
 };
+const END = { sole: ['Solid as a rock!', 'The sole is on.', 'The sole is wobbly!'], iron: ['A fine piece of work!', 'It will do.', 'A lumpy mess!'], hoof: ['The shoe is on tight!', 'The shoe is on.', 'The shoe is loose!'] };
 function newLog() { return { x: rand(170, 330), y: rand(105, 195), r: 20, R: 54 }; }

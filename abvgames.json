@@ -1,12 +1,29 @@
 {
   "name": "Cobbler 1500",
-  "tagline": "Run a shoemaker's shop in the year 1500: chores, customers, tools and market days.",
+  "tagline": "Live in a village in the year 1500: be the cobbler, dressmaker, blacksmith, stable keeper or innkeeper.",
   "emoji": "👞",
   "color": "#e0a92e",
   "kind": "web",
-  "launch": ["bin/cobbler"],
+  "launch": [
+    "bin/cobbler"
+  ],
   "icon": "app/cobbler.svg",
   "screenshot": "screenshot.png",
   "wmClass": "chrome-__home_satoshi_Work_cobbler_index.html-Default",
-  "keywords": ["cobbler", "shoes", "shoemaker", "sim", "shop", "medieval", "market", "life"]
+  "keywords": [
+    "cobbler",
+    "shoes",
+    "village",
+    "life",
+    "sim",
+    "job",
+    "blacksmith",
+    "dress",
+    "stable",
+    "horse",
+    "inn",
+    "pub",
+    "medieval",
+    "market"
+  ]
 }

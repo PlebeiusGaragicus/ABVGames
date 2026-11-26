@@ -1,22 +1,10 @@
 // Builds the cobbler's house and yard, the ground and the sky. The rest of the village is in town.js.
 import { THREE, box, cyl, put, mat, rand, pick, lerp, smooth, clamp } from './common.js';
-import { canvasTex, speckle, textTex, plane, prism, gable, roofSlabs, tree, bake, tmat, MARKET, BRIDGE, CANAL, C } from './kit.js';
+import { canvasTex, speckle, textTex, plane, prism, gable, roofSlabs, tree, bake, tmat, wallKit, MARKET, BRIDGE, CANAL, C } from './kit.js';
+import { P, HOUSE, DYES } from './jobs.js';
+import { buildShops } from './shops.js';
 import { buildTown } from './town.js';
-export { MARKET };
-
-// A Dutch house is narrow and deep, with its pointed gable facing the street.
-// Front room (z > -1): the workshop and shop. Back room: the kitchen where you live.
-export const HOUSE = { x1: -5, x2: 5, z1: -8, z2: 6 };
-// Where each thing you can use stands, as [x, z].
-export const P = {
-  bed: [-3.2, -6.7], hearth: [-0.8, -6.4], table: [2.2, -3.8], barrel: [4.3, -7.2], start: [-2.6, -5.4],
-  well: [-4, -13], chop: [5, -13], coop: [1.5, -16.2],
-  rack: [-3.6, 0], cut: [-4.0, 2.4], dye: [-1.2, 0.8], stitch: [-3, 5.1], sole: [-0.6, 5.1], polish: [-1.6, 2.6],
-  shelf: [3.6, 0], counter: [3.75, 3.2], door: [2.2, 6],
-  dust: [[-2.6, 1.4], [0.4, 3.9], [2.2, 1.6], [1.0, 5.0]],
-  queue: [[3.75, 4.4], [2.5, 4.9], [1.3, 4.5]],
-};
-export const DYES = { brown: 0x8b5a2b, black: 0x2e2a28, red: 0xb5332b, green: 0x3f7d3a, blue: 0x2f5fa8 };
+export { MARKET, P, HOUSE, DYES };
 
 const { PLASTER, BEAM, WOOD, DARK, STONE, IRON } = C;
 
@@ -36,8 +24,10 @@ export function makeShoe(kind, color, scale = 1.5) {
 }
 
 export function buildWorld(scene) {
-  const W = { colliders: [], doors: [], stalls: [] };
-  const col = (x1, z1, x2, z2) => W.colliders.push([Math.min(x1, x2), Math.min(z1, z2), Math.max(x1, x2), Math.max(z1, z2)]);
+  // interiors: buildings you can walk into. Their upper parts lift away while you are inside.
+  const W = { colliders: [], doors: [], stalls: [], interiors: [] };
+  // A collider is a box you cannot walk through. `level` 0 or 1 makes it count on one floor only.
+  const col = (x1, z1, x2, z2, level) => W.colliders.push([Math.min(x1, x2), Math.min(z1, z2), Math.max(x1, x2), Math.max(z1, z2), level]);
   const colAt = (x, z, w, d) => col(x - w / 2, z - d / 2, x + w / 2, z + d / 2);
 
   // ---------- ground ----------
@@ -82,47 +72,7 @@ export function buildWorld(scene) {
   lowS.add(plane(10, 7, new THREE.MeshLambertMaterial({ map: planks }), 0, 0.04, 2.5));
   lowS.add(plane(10, 7, new THREE.MeshLambertMaterial({ map: tiles }), 0, 0.04, -4.5));
   const T = 0.3, PL = tmat('plaster', PLASTER), BR = tmat('brick');
-  // A timber-framed wall: a brick foot, plaster panels, and oak posts beside every door and window.
-  function wall(axis, fixed, a1, a2, ops, out = 0) {
-    const seg = (a, b, y0, y1, grp, color = PL, th = T) => {
-      if (b - a < 0.02) return;
-      const m = box(axis === 'x' ? b - a : th, y1 - y0, axis === 'x' ? th : b - a, color);
-      m.position.set(axis === 'x' ? (a + b) / 2 : fixed, (y0 + y1) / 2, axis === 'x' ? fixed : (a + b) / 2);
-      grp.add(m);
-    };
-    const split = f => {
-      const res = []; let s = a1;
-      for (const o of ops.filter(f).sort((p, q) => p.c - q.c)) { res.push([s, o.c - o.w / 2]); s = o.c + o.w / 2; }
-      res.push([s, a2]); return res;
-    };
-    for (const [a, b] of split(o => o.door)) {
-      seg(a, b, 0, 0.3, lowS, BR, T + 0.08); seg(a, b, 0.3, 1.1, lowS); seg(a, b, 1.1, 1.22, up, BEAM, T + 0.06);
-      if (b - a > 0.02) axis === 'x' ? col(a, fixed - T / 2, b, fixed + T / 2) : col(fixed - T / 2, a, fixed + T / 2, b);
-    }
-    for (const [a, b] of split(() => true)) seg(a, b, 1.1, 2.2, up);
-    seg(a1, a2, 2.2, 2.8, up); seg(a1, a2, 2.8, 3.0, up, BEAM, T + 0.08);
-    for (const o of ops) {
-      const bar = (w, h, y, off, grp = up, th = 0.14) => {
-        const m = box(axis === 'x' ? w : th, h, axis === 'x' ? th : w, BEAM);
-        m.position.set(axis === 'x' ? o.c + off : fixed, y, axis === 'x' ? fixed : o.c + off); grp.add(m);
-      };
-      for (const s of [-1, 1]) {      // oak posts on both sides
-        bar(0.18, 1.7, 1.95, s * (o.w / 2 + 0.09), up, T + 0.08);
-        bar(0.18, o.door ? 1.1 : 0.8, o.door ? 0.55 : 0.7, s * (o.w / 2 + 0.09), lowS, T + 0.08);
-      }
-      bar(o.w + 0.3, 0.14, 2.2, 0, up, T + 0.06);
-      if (!o.door) {
-        bar(o.w + 0.2, 0.1, 1.14, 0, up, T + 0.1); bar(o.w, 0.08, 1.7, 0);
-        const n = Math.max(1, Math.round(o.w / 1.1));
-        for (let i = 1; i <= n - (n > 1 ? 0 : 0); i++) if (i < n || n === 1) bar(0.08, 1.06, 1.67, n === 1 ? 0 : -o.w / 2 + i * o.w / n);
-        if (out) for (const s of [-1, 1]) {   // wooden shutters, folded open
-          const m = box(axis === 'x' ? o.w / 2 : 0.05, 1.0, axis === 'x' ? 0.05 : o.w / 2, 0x2f5a3a);
-          const a = o.c + s * (o.w * 0.75 + 0.2), f = fixed + out * (T / 2 + 0.04);
-          m.position.set(axis === 'x' ? a : f, 1.66, axis === 'x' ? f : a); up.add(m);
-        }
-      }
-    }
-  }
+  const wall = wallKit(lowS, up, col, PL);
   const D = (c, w) => ({ c, w, door: true }), Wn = (c, w = 1.4) => ({ c, w });
   wall('x', 6, -5, 5, [D(2.2, 1.5), Wn(-2.2, 3.2)]);               // street front, with the big shop window
   wall('x', -8, -5, 5, [D(3, 1.4), Wn(1.35, 1.0)], -1);            // back wall
@@ -376,9 +326,9 @@ export function buildWorld(scene) {
 
   // ---------- the rest of the village ----------
   const town = buildTown(scene, W, col, colAt);
+  const shops = buildShops(scene, W, col, colAt);
   bake(lowS); bake(up); bake(yard); bake(ground);
-  // The roof and upper walls of the cobbler's house hide like any other house when they block the view.
-  W.houses.push({ g: up, box: [HOUSE.x1 - 0.4, HOUSE.z1 - 0.4, HOUSE.x2 + 0.4, HOUSE.z2 + 0.4, 8.5], y0: 1.2 });
+  W.interiors.push({ box: [HOUSE.x1, HOUSE.z1, HOUSE.x2, HOUSE.z2], groups: [up], top: 8.5 });
   const segBox = (a, b, x1, y1, z1, x2, y2, z2) => {
     let t0 = 0, t1 = 0.96;
     for (const [p, q, lo, hi] of [[a.x, b.x, x1, x2], [a.y, b.y, y1, y2], [a.z, b.z, z1, z2]]) {
@@ -389,11 +339,15 @@ export function buildWorld(scene) {
     }
     return true;
   };
-  // Hide any house that stands between the camera and the cobbler. Pass no camera to show them all.
-  W.occlude = (camPos, target) => {
-    for (const h of W.houses) {
-      const hit = camPos && segBox(camPos, target, h.box[0], h.y0 ?? 0.3, h.box[1], h.box[2], h.box[4], h.box[3]);
-      if (h.g === up) { if (hit) up.visible = false; } else h.g.visible = !hit;
+  // Hide every roof that is in the way: the one over your head, and any house between the camera and you.
+  // `me` is { x, z, level }. Pass nothing to show the whole village.
+  W.view = (camPos, target, me) => {
+    for (const h of W.houses) h.g.visible = !(camPos && segBox(camPos, target, h.box[0], h.y0 ?? 0.3, h.box[1], h.box[2], h.box[4], h.box[3]));
+    for (const b of W.interiors) {
+      const [x1, z1, x2, z2] = b.box, m = 0.4;
+      const inside = !!me && me.x > x1 - m && me.x < x2 + m && me.z > z1 - m && me.z < z2 + m, lvl = me?.level | 0;
+      const hit = !inside && camPos && segBox(camPos, target, x1 - m, 1.2, z1 - m, x2 + m, b.top, z2 + m);
+      b.groups.forEach((g, k) => { g.visible = inside ? k < lvl : !hit; });
     }
   };
 
@@ -481,6 +435,8 @@ export function buildWorld(scene) {
       c.position.y = Math.abs(Math.sin(t * 12 + u.tx)) * (isPig ? 0.02 : 0.05);
     }
     town.update(dt, t, hour, isWeekend, me, fireOn);
+    shops.update(dt, t, hour);
   };
+  W.shops = shops;
   return W;
 }
