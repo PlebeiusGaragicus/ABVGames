@@ -111,9 +111,11 @@ them both, type the owner's secret word on the lobby screen. The word is set in
 
 Once the owner's word has been typed, the **Skins** tab shows a **DEV ONLY**
 box at the bottom. Everything that is just for the owner lives there: the two
-golden skins, and a **Rocket Launcher** on/off switch. Rockets fly slower
-than pistol shots, but they go BOOM and zap every crow near the blast. Nobody
-else sees the box.
+golden skins, a **Rocket Launcher** on/off switch and an **Aimbot** on/off
+switch. Rockets fly slower than pistol shots, but they go BOOM and zap every
+crow near the blast. With the aimbot on, whenever you have a shot the camera
+turns to the nearest crow by itself and puts a red ring on it, so every shot
+hits. Nobody else sees the box.
 
 Your bucks, upgrades, skins and course number are saved.
 

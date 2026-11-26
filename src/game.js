@@ -388,8 +388,9 @@ export function createGame(opts) {
     // Down the sights, the shot leaves from right in front of your eye.
     if (P.ads > 0.6) { start.copy(camera.position).addScaledVector(cam.dir, 2.2); start.y -= 0.14; }
     // A little aim help: if a crow is close to the crosshair, shoot where it's going.
-    let best = null, bestAng = 0.14;
-    for (const c of crows) {
+    // The owner's aimbot always picks the crow it is locked on to.
+    let best = botTarget(), bestAng = 0.14;
+    if (!best) for (const c of crows) {
       tmp.copy(c.pos).sub(camera.position);
       const d = tmp.length();
       if (d > 75) continue;
@@ -411,6 +412,34 @@ export function createGame(opts) {
     if (rocket) { sfx(160, 0.5, 'sawtooth', 0.08, 500); sfx(90, 0.25, 'square', 0.07, -40); }
     else sfx(900, 0.16, 'square', 0.07, -650);
     if (P.ammo === 0) opts.toast?.('Out of ammo!');
+  }
+
+  // The owner's aimbot: the nearest crow, as long as you have a shot to zap it with.
+  const lock = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.09, 6, 28), new THREE.MeshBasicMaterial({ color: 0xff3b3b, depthTest: false, transparent: true }));
+  lock.renderOrder = 9; lock.visible = false;
+  scene.add(lock);
+  function botTarget() {
+    if (!opts.aimbot || P.ammo <= 0 || phase !== 'play') return null;
+    let best = null, bd = 70;
+    for (const c of crows) {
+      const d = c.pos.distanceTo(P.pos);
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+  }
+  // Turn the camera to the locked crow, and show a red ring around it.
+  function aimbotLook(dt) {
+    const c = botTarget();
+    lock.visible = !!c;
+    if (!c) return;
+    lock.position.copy(c.pos);
+    lock.quaternion.copy(camera.quaternion);
+    lock.scale.setScalar(1 + 0.12 * Math.sin(T * 10));
+    // Look a little ahead of the crow, where the shot will meet it.
+    tmp.copy(c.pos).addScaledVector(c.vel, c.pos.distanceTo(camera.position) / SHOT_V).sub(camera.position);
+    const k = Math.min(1, 12 * dt);
+    cam.yaw += wrapAngle(Math.atan2(tmp.x, tmp.z) - cam.yaw) * k;
+    cam.pitch += (clamp(-Math.asin(clamp(tmp.y / tmp.length(), -1, 1)), -0.95, 1.3) - cam.pitch) * k;
   }
 
   function killCrow(c) {
@@ -539,6 +568,7 @@ export function createGame(opts) {
     const slow = 1 - 0.5 * P.ads;   // steadier while you aim down the sights
     cam.yaw -= (mouse.dx * 0.0026 + (lookX() * 2.3 + edgeLook() * 2.0) * dt) * slow;
     cam.pitch = clamp(cam.pitch + (mouse.dy * 0.0022 + lookY() * 1.4 * dt) * slow, -0.95, 1.3);
+    aimbotLook(dt);
     const ix = axisX(), iy = axisY();
     const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
     let mx = fx * iy - fz * ix, mz = fz * iy + fx * ix;
@@ -799,6 +829,7 @@ export function createGame(opts) {
   function update(dt) {
     T += dt; phaseT += dt;
     updateClouds(dt);
+    if (phase !== 'play') lock.visible = false;
     if (phase === 'play') updatePlay(dt);
     else if (phase === 'intro') movePlayer(dt, 0, 0, false, false);
     else if (phase === 'dying') {

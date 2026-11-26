@@ -55,6 +55,8 @@ const worn = kind => skinById(SKINS[kind], save.eq[kind]);
 // The dev option: the owner of the game can swap the pistol for a rocket launcher.
 const isOwner = () => save.skins.pigeon.includes('owner');
 const weapon = () => isOwner() && save.weapon === 'rocket' ? 'rocket' : 'pistol';
+// Another dev option: the aimbot turns the camera to the nearest crow by itself.
+const aimbot = () => isOwner() && !!save.aimbot;
 const dress = () => lobby.setSkins(worn('pigeon'), worn('pistol'), weapon());
 
 // ---------- game state ----------
@@ -78,7 +80,7 @@ function newGame() {
   runBucks = 0;
   game = createGame({
     level: custom ? 2 : save.level, custom: custom?.level, fly: save.fly, ammo: save.ammo,
-    pigeonSkin: worn('pigeon'), pistolSkin: worn('pistol'), weapon: weapon(),
+    pigeonSkin: worn('pigeon'), pistolSkin: worn('pistol'), weapon: weapon(), aimbot: aimbot(),
     toast,
     onKill(pos) {
       save.bucks++; runBucks++; store();
@@ -192,7 +194,17 @@ function drawSkins() {
   $('rocketSw').classList.toggle('on', on);
   $('rocketSw').setAttribute('aria-checked', on);
   $('rocketSw').querySelector('b').textContent = on ? 'ON' : 'OFF';
+  const bot = aimbot();
+  $('aimbotSw').classList.toggle('on', bot);
+  $('aimbotSw').setAttribute('aria-checked', bot);
+  $('aimbotSw').querySelector('b').textContent = bot ? 'ON' : 'OFF';
 }
+$('aimbotSw').addEventListener('click', () => {
+  if (!isOwner()) return;
+  save.aimbot = !aimbot(); store();
+  save.aimbot ? jingle([660, 990, 1320], 0.07, 'square', 0.06) : sfx(700, 0.08, 'triangle', 0.06, 200);
+  drawSkins();
+});
 $('rocketSw').addEventListener('click', () => {
   if (!isOwner()) return;
   save.weapon = weapon() === 'rocket' ? 'pistol' : 'rocket'; store();
