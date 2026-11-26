@@ -49,7 +49,7 @@ first, and a desktop notification tells you when it is done.
     "launch": ["bin/carland"],
     "icon": "app/carland.svg",
     "screenshot": "screenshot.png",
-    "wmClass": "chrome-__home_satoshi_Work_carland_index.html-Default",
+    "wmClass": "chrome-__home_satoshi_Games_carland_index.html-Default",
     "keywords": ["car", "soccer"]
   }
   ```

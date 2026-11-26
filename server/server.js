@@ -323,7 +323,7 @@ const MANIFEST_HELP = `Every game has an abvgames.json file in its folder. ABVGa
   "launch": ["bin/carland"],              // command that starts the game, relative to the game folder
   "icon": "app/carland.svg",              // square SVG icon
   "screenshot": "screenshot.png",         // a real screenshot of the game being played
-  "wmClass": "chrome-__home_satoshi_Work_carland_index.html-Default",  // the window class of the game window
+  "wmClass": "chrome-__home_satoshi_Games_carland_index.html-Default",  // the window class of the game window
   "keywords": ["car", "soccer"]
 }
 (Real JSON has no comments.)`;
