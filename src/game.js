@@ -2,6 +2,8 @@
 import { THREE, keys, wasPressed, endFrame, axisX, axisY, clamp, rand, pick, wrapAngle,
   sfx, noise, jingle, box, cyl, put, makePerson, animPerson, LOOKS } from './common.js';
 import { buildWorld, makeShoe, P, HOUSE, MARKET, DYES } from './world.js';
+import { groundY } from './kit.js';
+import { initMini, startMini as mgStart, updateMini, stopMini, autoResult } from './minigames.js';
 
 const $ = id => document.getElementById(id);
 const HOUR_SEC = 24;                 // one game hour lasts this many real seconds
@@ -18,11 +20,16 @@ const KIND = {
   fancy: { name: 'buckle shoes', steps: ['cut', 'dye', 'stitch', 'sole', 'polish'], price: 36, leather: 1 },
 };
 const STEP = {
-  cut: { verb: 'Cut the leather', title: '🔪 Cut out the shoe shapes', hits: 3, speed: 0.85, zone: 0.25 },
-  dye: { verb: 'Dye the leather', title: '🎨 Dip it in the dye', hits: 2, speed: 0.7, zone: 0.27 },
-  stitch: { verb: 'Stitch the shoes', title: '🧵 Stitch it together', hits: 5, speed: 1.0, zone: 0.23 },
-  sole: { verb: 'Hammer on the soles', title: '🔨 Hammer on the soles', hits: 4, speed: 1.2, zone: 0.21 },
-  polish: { verb: 'Wax and polish', title: '✨ Wax and polish', hits: 3, speed: 0.8, zone: 0.27 },
+  cut: { verb: 'Cut the leather', title: '🔪 Cut along the chalk line', game: 'steer',
+    help: 'Steer the knife with <kbd>A</kbd> <kbd>D</kbd> or the mouse. Stay on the white chalk line!' },
+  dye: { verb: 'Dye the leather', title: '🎨 Dip it in the dye', game: 'dip',
+    help: 'Hold <kbd>Space</kbd> to dip the leather. Let go when you think it matches the colour on the card. Too long and it goes black!' },
+  stitch: { verb: 'Stitch the shoes', title: '🧵 Stitch it together', game: 'seam',
+    help: 'Keep the needle on the seam with <kbd>W</kbd> <kbd>S</kbd> or the mouse. Press <kbd>Space</kbd> as it passes each hole!' },
+  sole: { verb: 'Hammer on the soles', title: '🔨 Nail on the sole', game: 'strike',
+    help: 'Aim the hammer at the glowing nail with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the mouse. Press <kbd>Space</kbd> when the power is in the green. Too hard bends the nail!' },
+  polish: { verb: 'Wax and polish', title: '✨ Wax and polish', game: 'rub',
+    help: 'Rub by tapping <kbd>A</kbd> and <kbd>D</kbd> in turn, or wiggle the mouse. Keep your speed in the green!' },
 };
 const PLACE = { cut: 'cutting table', dye: 'dye tub', stitch: 'stitching bench', sole: 'hammer stump', polish: 'polishing table' };
 const ITEM = {
@@ -35,8 +42,8 @@ const STALL = {
   baker: { who: 'the baker', items: ['bread'] }, farmer: { who: 'the farmer', items: ['cheese', 'egg'] },
   peddler: { who: 'the peddler', items: ['leather', 'thread', 'nails', 'wax'], mult: 2 },
 };
-const FOOD = { meal: { n: 'a hot meal', v: 70 }, cheese: { n: 'cheese', v: 45 }, bread: { n: 'bread', v: 32 } };
-const NAMES = ['Farmer Giles', 'Baker Agnes', 'Goodwife Joan', 'Lady Beatrice', 'Old Mother Maud', 'Miller Tom', 'Milkmaid Alys', 'Sir Roland'];
+const FOOD = { meal: { n: 'a hot meal', v: 70 }, cheese: { n: 'cheese', v: 45 }, bread: { n: 'bread', v: 32 }, broth: { n: 'thin broth', v: 26 } };
+const NAMES = ['Farmer Klaas', 'Baker Griet', 'Goodwife Aleid', 'Lady Machteld', 'Old Mother Trijn', 'Miller Dirck', 'Milkmaid Neeltje', 'Sir Floris'];
 function matsFor(o, step) {
   if (step === 'stitch') return { thread: o.kind === 'boots' ? 2 : 1 };
   if (step === 'sole') return { nails: 1 };
@@ -54,7 +61,7 @@ const camera = new THREE.PerspectiveCamera(48, 1, 0.3, 900);
 const W = buildWorld(scene);
 const player = makePerson({ tunic: 0x4f7a4a, legs: 0x5a4632, hair: 0x6b3f1c, apron: 0x8a5a33, hat: 'cap', hatColor: 0x7a3b2e });
 scene.add(player);
-const pl = { x: -4.2, z: -4.2, rot: 0, phase: 0, moving: 0, swing: 0 };
+const pl = { x: P.start[0], z: P.start[1], rot: 0, phase: 0, moving: 0, swing: 0 };
 const cam = { yaw: 0, pitch: 0.92, dist: 15 };
 const guide = new THREE.Mesh(new THREE.OctahedronGeometry(0.32), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
 guide.scale.y = 1.6; scene.add(guide);
@@ -76,8 +83,8 @@ let custs = [], hudT = 0, time = 0, wasHome = true;
 const newState = () => ({
   day: 1, hour: 6, coins: 10, rep: 35, hunger: 70, energy: 100,
   stock: { leather: 4, thread: 6, nails: 6, wax: 2, dye: 1, buckle: 0 },
-  food: { bread: 3, cheese: 0, meal: 0, egg: 0 }, water: 0, fuel: 0, basket: {},
-  orders: [], nextId: 1, shopOpen: false, chores: {}, eggsReady: 2, dust: [1, 1, 1, 1],
+  food: { bread: 3, cheese: 0, meal: 0, egg: 0, broth: 0 }, water: 0, fuel: 0, basket: {},
+  orders: [], nextId: 1, shopOpen: false, chores: {}, eggsReady: 3, dust: [1, 1, 1, 1],
   carry: null, nextCust: 0.3, market: false, won: false, served: 0,
   total: { earned: 0, made: 0 }, today: { earned: 0, done: 0, lost: 0 },
 });
@@ -106,10 +113,10 @@ function sync() {
   W.setShelf(S.orders.filter(o => o.where === 'shelf').map(o => ({ kind: o.kind, color: shoeColor(o), cut: o.step > 0 || o.kind === 'repair' })));
   W.eggs.forEach((e, i) => { e.visible = i < S.eggsReady; });
   W.water.visible = S.water > 0; W.water.position.y = 0.3 + S.water / 8 * 0.62;
-  W.bread.visible = S.food.bread + S.food.cheese + S.food.meal > 0;
+  W.bread.visible = S.food.bread + S.food.cheese + S.food.meal + S.food.broth > 0;
   const h = player.userData.hold; h.clear();
   const c = S.carry;
-  if (c?.t === 'bucket') { put(h, cyl(0.2, 0.32, 0x8a5a33, 10, 0.25), 0, 0, 0); put(h, cyl(0.22, 0.03, 0x4aa3d9, 10), 0, 0.15, 0); }
+  if (c?.t === 'bucket') { put(h, cyl(0.2, 0.32, 0x8a5a33, 10, 0.25), 0, 0, 0); if (c.w > 0) put(h, cyl(0.22, 0.03, 0x4aa3d9, 10), 0, -0.1 + c.w * 0.06, 0); }
   if (c?.t === 'wood') for (let i = 0; i < 3; i++) put(h, cyl(0.09, 0.7, 0x8a5a33, 6), 0, (i === 2 ? 0.14 : 0), (i - 0.5) * (i === 2 ? 0 : 0.18)).rotation.z = Math.PI / 2;
   if (c?.t === 'shoe') {
     const o = order(c.id);
@@ -141,23 +148,20 @@ function pressDlg(i) {
 }
 
 // ---------- working: the timing game and the wait bar ----------
-function startMini(cfg, onDone) {
-  if (AUTO) return onDone(0.8);
-  mini = { ...cfg, n: 0, pos: 0, dir: 1, sum: 0, zc: rand(0.3, 0.7), onDone, lock: 0.25 };
-  $('mini').style.display = 'block'; $('miniTitle').textContent = cfg.title; $('miniMsg').textContent = `0 / ${cfg.hits}`;
+initMini($('mg'));
+// Shaky hands: being worn out or starving makes every job harder.
+const clumsy = () => 1 + (S.energy < 30 ? 0.6 : 0) + (S.hunger < 15 ? 0.4 : 0);
+function startMini(type, title, help, cfg, onDone) {
+  cfg = { clumsy: clumsy(), ...cfg };
+  if (AUTO) return onDone(autoResult(type, cfg));
+  mini = { onDone, chip: cfg.chip ?? 0xc9a56a };
+  mgStart(type, cfg, good => { pl.swing = 1; burst(pl.x + Math.sin(pl.rot) * 0.7, 1.1, pl.z + Math.cos(pl.rot) * 0.7, mini?.chip ?? 0xc9a56a, good ? 6 : 2); });
+  $('mini').style.display = 'block'; $('miniTitle').textContent = title; $('miniHelp').innerHTML = help;
 }
-function miniHit() {
-  const m = mini, d = Math.abs(m.pos - m.zc), score = d < m.zone * 0.18 ? 1 : d < m.zone / 2 ? 0.65 : 0;
-  m.sum += score; m.n++; m.lock = 0.3; pl.swing = 1; S.energy -= 0.5;
-  const msg = score === 1 ? 'Perfect!' : score ? 'Good!' : 'Oops!';
-  $('miniMsg').textContent = `${msg}  ${m.n} / ${m.hits}`; $('miniMsg').style.color = score === 1 ? '#b8860b' : score ? '#2f7d3a' : '#a0322a';
-  if (m.snd === 'hammer') { sfx(score ? 220 : 120, 0.09, 'square', 0.09, -80); noise(0.06, 0.1, 3000); }
-  else if (m.snd === 'chop') { noise(0.12, 0.14, 700); sfx(140, 0.1, 'triangle', 0.1, -60); }
-  else if (m.snd === 'splash') noise(0.3, 0.1, 900);
-  else { noise(0.1, 0.07, score ? 2600 : 900); sfx(score === 1 ? 880 : 520, 0.06, 'triangle', score ? 0.05 : 0); }
-  burst(pl.x + Math.sin(pl.rot) * 0.7, 1.1, pl.z + Math.cos(pl.rot) * 0.7, m.chip ?? 0xc9a56a, score ? 6 : 2);
-  m.zc = rand(0.2, 0.8);
-  if (m.n >= m.hits) { const q = m.sum / m.hits; mini = null; setTimeout(() => { $('mini').style.display = 'none'; }, 350); m.onDone(q); }
+function endMini(r) {
+  const m = mini; mini = null; $('mini').style.display = 'none';
+  S.energy -= 1.5 + 2.5 * (r.ouch ?? 0);
+  m.onDone(r);
 }
 function startBusy(sec, text, done, snd) {
   if (AUTO) return done();
@@ -172,23 +176,42 @@ const need = t => ({ t });
 const lacks = m => Object.keys(m).filter(k => (S.stock[k] ?? 0) < m[k]).map(k => ITEM[k].n.toLowerCase());
 
 thing('well', P.well, 2, () => S.carry ? (S.carry.t === 'bucket' ? null : full) : {
-  t: 'Draw a bucket of water', act: () => startBusy(1.8, 'Pulling up the bucket…', () => { S.carry = { t: 'bucket' }; noise(0.3, 0.1, 900); sync(); }, 'creak') });
+  t: 'Draw a bucket of water', act: () => startMini('crank', '🪣 Wind up the bucket',
+    'Hold <kbd>Space</kbd> to turn the crank. Let go when the bucket swings too much, or it bangs the wall and spills!', {}, r => {
+      if (r.water < 1) { toast('The bucket came up empty! Try again, more gently.'); return; }
+      S.carry = { t: 'bucket', w: r.water }; toast(r.water === 4 ? 'A full bucket of water!' : `You spilled some. Only ${r.water} of 4 left in the bucket.`, r.water === 4); sync(); }) });
 thing('barrel', P.barrel, 1.7, () => S.carry?.t === 'bucket' ? {
-  t: 'Pour the water into the barrel', act: () => { S.carry = null; S.water = Math.min(8, S.water + 4); S.chores.water = 1; noise(0.5, 0.12, 700); toast('Fresh water for the day!', 1); sync(); } }
+  t: 'Pour the water into the barrel', act: () => { S.water = Math.min(8, S.water + (S.carry.w ?? 4)); S.carry = null; S.chores.water = 1; noise(0.5, 0.12, 700); toast('Fresh water for the day!', 1); sync(); } }
   : need(`Water barrel: ${S.water} of 8. Fill it at the well in the yard.`));
 thing('chop', P.chop, 1.7, () => S.carry ? (S.carry.t === 'wood' ? null : full) : {
-  t: 'Chop firewood', act: () => startMini({ title: '🪓 Chop the firewood', hits: 3, speed: 0.95, zone: 0.25, snd: 'chop', chip: 0xc9a56a },
-    () => { S.carry = { t: 'wood' }; toast('Firewood! Carry it to the fireplace.'); sync(); }) });
+  t: 'Chop firewood', act: () => startMini('strike', '🪓 Split the logs',
+    'Aim at the middle of the log with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the mouse. Press <kbd>Space</kbd> when the power is right at the top!',
+    { art: 'log', n: 3, band: [0.7, 1], sweet: [0.88, 1], speed: 1.05, wob: 15 }, r => {
+      const fuel = Math.round(r.scores.reduce((a, b) => a + b, 0) * 3);
+      if (!fuel) { toast('Not one log split! No firewood. Try again.'); return; }
+      S.carry = { t: 'wood', fuel }; toast(fuel >= 7 ? 'A fine armful of firewood! Carry it to the fireplace.' : 'Only a few sticks. The fire will not burn for long.', fuel >= 7); sync(); }) });
 thing('hearth', P.hearth, 1.8, () => {
-  if (S.carry?.t === 'wood') return { t: 'Put the wood on the fire', act: () => { S.carry = null; S.fuel = 9; S.chores.fire = 1; sfx(180, 0.5, 'sawtooth', 0.04, 300); toast('The fire is crackling.', 1); sync(); } };
+  if (S.carry?.t === 'wood') return { t: 'Put the wood on the fire', act: () => { S.fuel = Math.min(12, Math.max(0, S.fuel) + (S.carry.fuel ?? 9)); S.carry = null; S.chores.fire = 1; sfx(180, 0.5, 'sawtooth', 0.04, 300); toast('The fire is crackling.', 1); sync(); } };
   if (S.carry) return null;
   if (S.fuel <= 0) return need('The fire is out. Chop firewood in the yard.');
   if (S.food.egg < 1) return need('Nothing to cook. You need an egg.');
   if (S.water < 1) return need('You need water to cook.');
-  return { t: 'Cook a hot meal (1 egg, 1 water)', act: () => startBusy(3, 'Cooking…', () => { S.food.egg--; S.water--; S.food.meal++; jingle([392, 494, 587]); toast('A hot meal is ready. Eat it at the table!', 1); sync(); }, 'bubble') };
+  return { t: 'Cook a hot meal (1 egg, 1 water)', act: () => startMini('pot', '🍲 Fill the cooking pot',
+    'Move your hand with <kbd>A</kbd> <kbd>D</kbd> or the mouse. Press <kbd>Space</kbd> to drop each thing into the swinging pot. Miss, and it falls in the fire!',
+    { speed: 1.25 }, r => {
+      S.food.egg--; S.water--;
+      if (r.egg && r.hits >= 2) { S.food.meal++; jingle([392, 494, 587]); toast('A hot meal is ready. Eat it at the table!', 1); }
+      else if (r.egg || r.hits) { S.food.broth++; toast(r.egg ? 'Half of it fell in the fire. You made thin broth.' : 'The egg fell in the fire! You made thin broth.'); }
+      else toast('Everything fell in the fire! What a waste of a good egg.');
+      sync(); }) };
 });
-thing('coop', [1.5, -14.3], 1.7, () => S.eggsReady > 0 ? {
-  t: 'Collect the eggs', act: () => { S.food.egg += S.eggsReady; S.eggsReady = 0; S.chores.eggs = 1; jingle([660, 880]); toast('Two fresh eggs!', 1); sync(); } }
+thing('coop', P.coop, 1.7, () => S.carry ? null : S.eggsReady > 0 ? {
+  t: 'Collect the eggs', act: () => startMini('nest', '🥚 Take the eggs from the nest',
+    'Move your hand with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the mouse. Press <kbd>Space</kbd> when the ring is <b>green</b> to pick an egg up gently, then carry it to the basket. Keep out of the nest when the hen looks!',
+    { n: S.eggsReady }, r => {
+      S.food.egg += r.eggs; S.eggsReady = 0; S.chores.eggs = 1;
+      if (r.eggs) jingle([660, 880]);
+      toast(r.eggs === 0 ? 'Every egg broke! No eggs today.' : r.cracked ? `${r.eggs} egg${r.eggs > 1 ? 's' : ''} in the basket. ${r.cracked} broke!` : `${r.eggs} fresh eggs, not one broken!`, !r.cracked); sync(); }) }
   : need('No eggs right now. The hens lay more every morning.'));
 thing('table', P.table, 1.9, () => {
   if (S.carry) return null;
@@ -228,9 +251,27 @@ for (const st of Object.keys(STEP)) thing(st, P[st], 1.7, () => {
   if (st === 'dye' && S.water < 1) return need('You need water in the barrel to dye leather.');
   return { t: s.verb, act: () => {
     for (const k in m) S.stock[k] -= m[k];
+    const css = '#' + DYES[o.color].toString(16).padStart(6, '0');
     if (st === 'dye') { S.water--; W.dyeLiquid.material = W.dyeLiquid.material.clone(); W.dyeLiquid.material.color.set(DYES[o.color]); }
-    const hard = 1 + Math.min(0.35, S.rep / 300);
-    startMini({ ...s, speed: s.speed * hard, snd: st === 'sole' ? 'hammer' : st === 'dye' ? 'splash' : 'snip', chip: st === 'dye' ? DYES[o.color] : st === 'sole' ? 0xd0d0d0 : 0xc9a56a }, q => {
+    const hard = 1 + Math.min(0.35, S.rep / 300), big = o.kind === 'boots', small = o.kind === 'repair';
+    const cfg = {
+      cut: { len: 560 + KIND[o.kind].leather * 130, speed: 96 * hard },
+      dye: { color: css, speed: hard },
+      stitch: { n: small ? 4 : big ? 8 : 6, speed: (small ? 66 : 78) * hard },
+      sole: { art: 'sole', n: small ? 3 : 5, band: [0.45, 0.8], sweet: [0.57, 0.7], speed: 1.15 * hard, wob: 9, chip: 0xd0d0d0 },
+      polish: { color: '#' + shoeColor(o).toString(16).padStart(6, '0'), time: 8 },
+    }[st];
+    if (st === 'dye') cfg.chip = DYES[o.color];
+    const waste = (k, n, text) => { n = Math.min(n, S.stock[k]); if (n > 0) { S.stock[k] -= n; toast(`${text} (-${n} ${ITEM[k].n.toLowerCase()})`); } return n; };
+    startMini(s.game, s.title, s.help, cfg, r => {
+      let q = r.q;
+      // Clumsy work wastes your supplies.
+      if (st === 'cut' && r.ruined) { if (waste('leather', 1, 'You ruined the leather and had to cut a fresh piece!')) q = 0.4; else toast('The cut is a mess, and there is no more leather. These will be ugly shoes!'); }
+      if (st === 'dye' && r.ruined) { if (waste('dye', 1, 'Far too dark! You had to mix fresh dye and start again.')) q = 0.4; }
+      if (st === 'stitch' && r.tangles >= cfg.n / 2) waste('thread', 1, 'The thread got in a tangle!');
+      if (st === 'sole' && r.bent) waste('nails', r.bent, `You bent ${r.bent} nail${r.bent > 1 ? 's' : ''}!`);
+      if (st === 'polish' && r.smear) waste('wax', 1, 'You smeared the wax all over!');
+      if (r.ouch) toast('Ouch! That hurt. You feel more tired.');
       o.q += q; o.step++;
       if (o.step >= KIND[o.kind].steps.length) { o.state = 'done'; S.total.made++; jingle([523, 659, 784, 1047]); toast(`${desc(o)} finished! Put them on the shelf.`, 1); }
       else sfx(660, 0.12, 'triangle', 0.06);
@@ -297,12 +338,12 @@ function spawnCust(type, data) {
   const slot = queue().length; if (slot >= 3) return null;
   const g = makePerson(LOOKS[data.look]); scene.add(g);
   const b = document.createElement('div'); b.textContent = type === 'new' ? '❗' : '👞'; $('bubbles').append(b);
-  const c = { g, b, type, ...data, x: Math.random() < 0.5 ? -30 : 28, z: rand(8.6, 10.4), path: [[0, 8.4], [0, 5.4], P.queue[slot]], state: 'in', slot, patience: 3.2, phase: 0 };
+  const c = { g, b, type, ...data, x: Math.random() < 0.5 ? -30 : 28, z: rand(8.6, 10.4), path: [[P.door[0], 8.4], [P.door[0], 5.2], P.queue[slot]], state: 'in', slot, patience: 3.2, phase: 0 };
   custs.push(c); return c;
 }
 function leave(c, happy) {
   c.state = 'out'; c.b.textContent = happy === undefined ? '' : happy ? '😊' : '😠'; if (happy === undefined) c.b.style.display = 'none';
-  c.path = [[0, 5.4], [0, 8.4], [Math.random() < 0.5 ? -32 : 30, rand(8.6, 10.4)]];
+  c.path = [[P.door[0], 5.2], [P.door[0], 8.4], [Math.random() < 0.5 ? -32 : 30, rand(8.6, 10.4)]];
   for (const o of queue()) { o.slot--; if (o.path.length) o.path[o.path.length - 1] = P.queue[o.slot]; else { o.path = [P.queue[o.slot]]; if (o.state === 'wait') o.state = 'in'; } }
 }
 function removeCust(c) { scene.remove(c.g); c.b.remove(); custs = custs.filter(x => x !== c); }
@@ -387,7 +428,7 @@ function updateCusts(dt, dtH) {
 // ---------- day and night ----------
 function endDay(forced) {
   if (sleeping) return; sleeping = true;
-  mini = busy = null; $('mini').style.display = $('busy').style.display = 'none';
+  mini = busy = null; stopMini(); $('mini').style.display = $('busy').style.display = 'none';
   $('fade').style.opacity = 1; sfx(330, 0.6, 'sine', 0.06, -150);
   setTimeout(() => {
     const lines = [];
@@ -406,11 +447,11 @@ function endDay(forced) {
 }
 function newDay(forced) {
   S.day++; S.hour = 6; S.energy = forced ? 70 : 100; S.hunger = Math.max(12, S.hunger - 22);
-  S.chores = {}; S.eggsReady = 2; S.dust = [1, 1, 1, 1]; S.fuel = 0; S.shopOpen = false; S.market = false; S.nextCust = rand(0.3, 0.9);
+  S.chores = {}; S.eggsReady = 3; S.dust = [1, 1, 1, 1]; S.fuel = 0; S.shopOpen = false; S.market = false; S.nextCust = rand(0.3, 0.9);
   S.today = { earned: 0, done: 0, lost: 0 };
   for (const o of S.orders) { o.visited = false; if (o.where === 'hand') o.where = 'shelf'; }
   S.carry = null; [...custs].forEach(removeCust);
-  pl.x = -4.4; pl.z = -4.4; pl.rot = 1.2; wasHome = true;
+  pl.x = P.start[0]; pl.z = P.start[1]; pl.rot = 1.2; wasHome = true;
   sleeping = false; $('fade').style.opacity = 0; sync(); save();
   jingle([523, 659, 784, 659, 1047], 0.13, 'sawtooth', 0.04);
   toast(`Good morning! It is ${WD[wd(S.day)]}.`, 1);
@@ -449,7 +490,7 @@ function goal() {
   if (!S.shopOpen && !ch.open && S.hour < 18) {
     if (!ch.water) return ['Fetch water from the well', P.well];
     if (!ch.fire) return ['Chop firewood in the yard', P.chop];
-    if (!ch.eggs && S.eggsReady) return ['Collect the eggs from the hens', [1.5, -14.3]];
+    if (!ch.eggs && S.eggsReady) return ['Collect the eggs from the hens', P.coop];
     if (!ch.eat) return S.food.egg && S.fuel > 0 && S.water && !S.food.meal ? ['Cook breakfast at the fire', P.hearth] : ['Eat breakfast at the table', P.table];
     if (!we) {
       const d = S.dust.findIndex(Boolean);
@@ -457,7 +498,7 @@ function goal() {
       if (S.hour < 18.5) return ['Open the shop', P.door];
     }
   }
-  if (Object.keys(S.basket).length) return ['Carry your supplies home', [0, 5]];
+  if (Object.keys(S.basket).length) return ['Carry your supplies home', [P.door[0], 5]];
   if (we && !S.market) return ['Walk to the market and buy supplies', [MARKET.x - 3, MARKET.z]];
   if (S.shopOpen && S.hour >= 18) return ['Close the shop for the night', P.door];
   const wip = S.orders.find(x => x.state === 'wip' && x.where === 'shelf' && !lacks(matsFor(x, nextStep(x))).length);
@@ -493,7 +534,7 @@ function drawHud() {
   const it = (n, v) => `<span class="${v ? '' : 'zero'}">${n} ${v}</span>`;
   const s = S.stock, f = S.food, bk = Object.keys(S.basket);
   $('stock').innerHTML = `${it('Leather', s.leather)} · ${it('Thread', s.thread)} · ${it('Nails', s.nails)} · ${it('Wax', s.wax)} · ${it('Dye', s.dye)} · ${it('Buckles', s.buckle)}<br>
-    ${it('Bread', f.bread)} · ${it('Eggs', f.egg)} · ${it('Cheese', f.cheese)} · ${it('Hot meals', f.meal)} · ${it('Water', S.water)}`
+    ${it('Bread', f.bread)} · ${it('Eggs', f.egg)} · ${it('Cheese', f.cheese)} · ${it('Hot meals', f.meal)}${f.broth ? ' · Broth ' + f.broth : ''} · ${it('Water', S.water)}`
     + (bk.length ? `<br>🧺 In your basket: ${bk.map(k => `${ITEM[k].n} ${S.basket[k]}`).join(', ')}` : '');
   const g = goal(); $('goal').textContent = g ? '➜ ' + g[0] : '';
   drawHud.goal = g;
@@ -503,14 +544,14 @@ function drawHud() {
 function start(fresh) {
   [...custs].forEach(removeCust);
   S = fresh ? newState() : (loadSave() ?? newState());
-  mode = 'play'; dlg = mini = busy = null; paused = sleeping = false;
+  mode = 'play'; dlg = mini = busy = null; stopMini(); paused = sleeping = false; S.food.broth ??= 0;
   $('dlgWrap').classList.remove('on'); $('mini').style.display = $('busy').style.display = 'none';
   $('menu').classList.add('hidden'); $('hud').classList.add('on'); $('fade').style.opacity = 0;
-  pl.x = -4.4; pl.z = -4.4; pl.rot = 1.2; cam.yaw = 0; cam.dist = 15; wasHome = true;
+  pl.x = P.start[0]; pl.z = P.start[1]; pl.rot = 1.2; cam.yaw = 0; cam.dist = 15; wasHome = true;
   for (const o of S.orders) if (o.where === 'hand') o.where = 'shelf';
   S.carry = null; sync();
-  if (fresh) { save(); openDlg(`<div class="big">👞</div><h2>Good morning, cobbler!</h2>It is Thursday, in the year 1500. Your shop is at the front of your house and you live in the back.<br><br>
-    Do your <b>morning chores</b>, then <b>open the shop</b>. Make shoes for your customers with your tools. On <b>Saturday and Sunday</b>, walk to the market for more supplies.<br><br>Follow the <b style="color:#b8860b">yellow marker</b>!`,
+  if (fresh) { save(); openDlg(`<div class="big">👞</div><h2>Good morning, cobbler!</h2>It is Thursday, in the year 1500, in the little Dutch village of <b>Lindendijk</b>. Your shop is at the front of your house, under the big pointed gable, and you live in the kitchen at the back.<br><br>
+    Do your <b>morning chores</b>, then <b>open the shop</b>. Make shoes for your customers with your tools. On <b>Saturday and Sunday</b>, walk to the market for more supplies.<br><br>Every job is done with your own hands, so take care: clumsy work spills water, cracks eggs and bends nails!<br>Follow the <b style="color:#b8860b">yellow marker</b>.`,
     [{ label: 'Let\'s go! <kbd>E</kbd>', keys: ['KeyE', 'Enter', 'Space', 'Escape'] }]); }
 }
 function toMenu() {
@@ -529,7 +570,7 @@ function pauseDlg() {
 
 // mouse: drag to turn the view, wheel to zoom
 let drag = null;
-$('c').addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; });
+$('c').addEventListener('pointerdown', e => { if (!mini) drag = { x: e.clientX, y: e.clientY }; });
 addEventListener('pointerup', () => { drag = null; });
 addEventListener('pointermove', e => {
   if (!drag) return;
@@ -546,7 +587,7 @@ function collide(p, r = 0.35) {
     else { const l = p.x - x1, rr = x2 - p.x, t = p.z - z1, b = z2 - p.z, m = Math.min(l, rr, t, b);
       if (m === l) p.x = x1 - r; else if (m === rr) p.x = x2 + r; else if (m === t) p.z = z1 - r; else p.z = z2 + r; }
   }
-  p.x = clamp(p.x, -40, 63.5); p.z = clamp(p.z, -19, 21);
+  p.x = clamp(p.x, -40, 63.5); p.z = clamp(p.z, -21, 24);
 }
 
 // ---------- one step of the game ----------
@@ -557,15 +598,15 @@ function play(dt) {
   S.energy -= dtH * (S.hunger <= 0 ? 12 : 4.6);
   if (S.fuel > 0) S.fuel -= dtH;
   if (S.hour >= 23.98 || S.energy <= 0) return endDay(true);
+  // the church bell rings the hours
+  const hr = Math.floor(S.hour);
+  if (hr !== play.hr) { if (play.hr !== undefined && hr >= 7 && hr <= 21) for (let i = 0; i < (hr === 12 ? 3 : 1); i++) setTimeout(() => { sfx(392, 2.2, 'sine', 0.035); sfx(786, 1.4, 'sine', 0.012); }, i * 1100); play.hr = hr; }
   updateCusts(dt, dtH);
 
   let prompt = null;
   pl.moving = 0;
   if (mini) {
-    mini.pos += mini.dir * mini.speed * dt; if (mini.pos > 1) { mini.pos = 1; mini.dir = -1; } if (mini.pos < 0) { mini.pos = 0; mini.dir = 1; }
-    mini.lock -= dt;
-    $('miniZone').style.left = (mini.zc - mini.zone / 2) * 100 + '%'; $('miniZone').style.width = mini.zone * 100 + '%'; $('miniCur').style.left = mini.pos * 100 + '%';
-    if (mini.lock <= 0 && wasPressed('Space', 'KeyE')) miniHit();
+    const r = updateMini(dt); if (r) endMini(r);
   } else if (busy) {
     busy.t += dt; busy.tick -= dt; $('busyFill').style.width = Math.min(100, busy.t / busy.sec * 100) + '%';
     if (busy.tick <= 0) { busy.tick = 0.32; pl.swing = 1; busy.snd === 'sweep' ? noise(0.2, 0.07, 2400) : busy.snd === 'bubble' ? sfx(rand(200, 400), 0.1, 'sine', 0.05, 200) : busy.snd === 'munch' ? noise(0.08, 0.08, 500) : sfx(rand(300, 340), 0.12, 'sawtooth', 0.02, 60); }
@@ -598,18 +639,18 @@ function play(dt) {
 }
 
 let last = performance.now();
-function frame(now) {
-  requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
+function frame(now) { requestAnimationFrame(frame); tick(now); }
+function tick(now) {
+  const dt = clamp((now - last) / 1000, 0, 0.05); last = now; time += dt;
 
   if (dlg) { dlg.btns.forEach((b, i) => { if (dlg && b.keys && wasPressed(...b.keys)) pressDlg(i); }); }
   else if (mode === 'play' && !sleeping) play(dt);
-  if (keys.has('ArrowLeft')) cam.yaw -= dt * 1.8;
-  if (keys.has('ArrowRight')) cam.yaw += dt * 1.8;
+  if (!mini && keys.has('ArrowLeft')) cam.yaw -= dt * 1.8;
+  if (!mini && keys.has('ArrowRight')) cam.yaw += dt * 1.8;
 
   const hour = mode === 'menu' ? 9.5 + Math.sin(time * 0.05) * 2 : S.hour;
   const people = [pl, ...custs];
-  W.update(dt, time, hour, S ? weekend(S.day) : false, mode === 'menu' ? [] : people, S ? S.fuel > 0 : true, mode !== 'menu');
+  W.update(dt, time, hour, S ? weekend(S.day) : false, mode === 'menu' ? [] : people, S ? S.fuel > 0 : true, mode !== 'menu', mode === 'menu' ? null : pl);
   for (let i = bits.length - 1; i >= 0; i--) {
     const b = bits[i]; b.life -= dt; b.vy -= 9 * dt; b.m.position.x += b.vx * dt; b.m.position.y += b.vy * dt; b.m.position.z += b.vz * dt;
     if (b.life <= 0) { scene.remove(b.m); b.m.geometry.dispose(); bits.splice(i, 1); }
@@ -617,27 +658,29 @@ function frame(now) {
 
   // the cobbler
   pl.swing = Math.max(0, pl.swing - dt * 4);
-  player.position.set(pl.x, 0, pl.z); player.rotation.y = pl.rot;
+  const gy = groundY(pl.x, pl.z);
+  player.position.set(pl.x, gy, pl.z); player.rotation.y = pl.rot;
   animPerson(player, pl.phase, pl.moving ? 1 : 0, mini || busy ? 'work' : S?.carry ? 'carry' : null, Math.sin(pl.swing * Math.PI));
   player.visible = mode !== 'menu';
 
   // the camera, and the roof that lifts off when you are indoors
-  const focus = new THREE.Vector3(pl.x, 1.2, pl.z);
+  const focus = new THREE.Vector3(pl.x, 1.2 + gy, pl.z);
   if (mode === 'menu') {
-    const a = Math.sin(time * 0.08) * 0.75; camera.position.set(1 + Math.sin(a) * 21, 8.5, 2 + Math.cos(a) * 21); camera.lookAt(1, 2.6, 2);
-    W.upper.visible = true; focus.set(3, 0, 3);
+    const a = Math.sin(time * 0.08) * 0.8; camera.position.set(Math.sin(a) * 19, 7.5, 3 + Math.cos(a) * 19); camera.lookAt(0, 4.4, 3);
+    W.upper.visible = true; W.occlude(null); focus.set(3, 0, 3);
   } else {
     const cp = Math.cos(cam.pitch), d = cam.dist;
-    camera.position.set(pl.x + Math.sin(cam.yaw) * cp * d, 1.2 + Math.sin(cam.pitch) * d, pl.z + Math.cos(cam.yaw) * cp * d);
+    camera.position.set(pl.x + Math.sin(cam.yaw) * cp * d, 1.2 + gy + Math.sin(cam.pitch) * d, pl.z + Math.cos(cam.yaw) * cp * d);
     camera.lookAt(focus);
-    W.upper.visible = !inHouse(pl.x, pl.z, 0.4) && !(inHouse(pl.x, pl.z, 4.5) && pl.z < HOUSE.z1 + 1);
+    W.upper.visible = !inHouse(pl.x, pl.z, 0.4);
+    W.occlude(camera.position, focus);
   }
   W.setTime(hour, focus);
 
   // marker and speech bubbles
   const g = mode === 'play' && !dlg ? drawHud.goal : null;
   guide.visible = !!g?.[1];
-  if (guide.visible) { guide.position.set(g[1][0], 2.7 + Math.sin(time * 4) * 0.25, g[1][1]); guide.rotation.y = time * 2; }
+  if (guide.visible) { guide.position.set(g[1][0], 2.7 + groundY(g[1][0], g[1][1]) + Math.sin(time * 4) * 0.25, g[1][1]); guide.rotation.y = time * 2; }
   const v = new THREE.Vector3();
   for (const c of custs) {
     v.set(c.x, 2.5, c.z).project(camera);
@@ -666,11 +709,17 @@ if ('go' in hash) {
       { id: 91, kind: 'boots', color: 'brown', name: NAMES[7], look: 7, price: 25, dueDay: S.day, pickupHour: 23, step: 4, q: 3.5, late: 0, visited: false, state: 'done', where: 'shelf' },
       { id: 92, kind: 'repair', color: 'brown', name: NAMES[0], look: 0, price: 6, dueDay: S.day, pickupHour: 23, step: 0, q: 0, late: 0, visited: false, state: 'wip', where: 'shelf' });
     S.carry = { t: 'shoe', id: 90 }; S.nextCust = 99;
-    const c = spawnCust('new', { ...makeOffer(), kind: 'boots', look: 5, name: NAMES[5] }); c.x = 0; c.z = 7; c.path = [[0, 5.4], P.queue[0]];
-    if (hash.mini) startMini({ ...STEP.sole, snd: 'hammer' }, () => {});
+    const c = spawnCust('new', { ...makeOffer(), kind: 'boots', look: 5, name: NAMES[5] }); c.x = P.door[0]; c.z = 7; c.path = [[P.door[0], 5.2], P.queue[0]];
   }
   sync();
+  if (hash.mini) {
+    const M = { strike: { art: 'sole', n: 5, band: [0.45, 0.8], sweet: [0.57, 0.7], speed: 1.15, wob: 9 }, chop: { art: 'log', n: 3, band: [0.7, 1], sweet: [0.88, 1], speed: 1.05, wob: 15 },
+      crank: {}, nest: { n: 3 }, pot: { speed: 1.25 }, steer: { len: 700, speed: 96 }, seam: { n: 6, speed: 78 }, dip: { color: '#b5332b', speed: 1 }, rub: { color: '#8b5a2b', time: 8 } };
+    startMini(hash.mini === 'chop' ? 'strike' : hash.mini, 'Test: ' + hash.mini, 'Test', M[hash.mini], r => toast(JSON.stringify(r)));
+  }
 }
+if ('fps' in hash) { let n = 0; setInterval(() => { $('err').textContent = `${n} fps, ${renderer.info.render.calls} calls, ${renderer.info.render.triangles} tris`; n = 0; }, 1000); (function tick() { n++; requestAnimationFrame(tick); })(); }
+if (hash.warp) for (let i = 0; i < +hash.warp; i++) tick(last + 33);   // run ahead, for test screenshots
 if ('selftest' in hash) selftest();
 requestAnimationFrame(frame);
 

@@ -56,13 +56,9 @@
   #toast { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; }
   #toast div { background: #3b2716ee; color: #fff3d0; border-radius: 12px; padding: 7px 18px; font-size: 18px; font-weight: 700; animation: pop .25s; }
   @keyframes pop { from { transform: scale(.7); opacity: 0; } }
-  #mini { position: absolute; bottom: 170px; left: 50%; transform: translateX(-50%); width: 520px; padding: 12px 20px 14px; text-align: center; display: none; }
-  #mini h3 { font-size: 22px; } #mini p { margin: 4px 0 8px; font-size: 15px; }
-  #miniBar { position: relative; height: 34px; border-radius: 10px; background: #8a6a45; border: 3px solid var(--edge); overflow: hidden; }
-  #miniZone { position: absolute; top: 0; bottom: 0; background: #63c15a; }
-  #miniZone::after { content: ""; position: absolute; left: 32%; right: 32%; top: 0; bottom: 0; background: #f2e04e; }
-  #miniCur { position: absolute; top: -3px; bottom: -3px; width: 8px; margin-left: -4px; background: #fff; border: 2px solid #3b2716; border-radius: 4px; }
-  #miniMsg { height: 26px; font-size: 20px; font-weight: 900; margin-top: 6px; }
+  #mini { position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); width: 560px; padding: 10px 16px 14px; text-align: center; display: none; pointer-events: auto; }
+  #mini h3 { font-size: 22px; } #mini p { margin: 4px 0 8px; font-size: 14px; line-height: 1.45; }
+  #mg { display: block; width: 560px; height: 300px; border-radius: 10px; border: 3px solid var(--edge); box-sizing: content-box; margin: 0 -3px; cursor: none; background: #8a6a45; }
   #busy { position: absolute; bottom: 180px; left: 50%; transform: translateX(-50%); width: 320px; padding: 8px 16px 10px; text-align: center; font-weight: 800; display: none; }
   #busy .bar { height: 14px; margin: 6px 0 0; } #busy .bar i { background: #e0a92e; }
   #bubbles div { position: absolute; transform: translate(-50%, -100%); background: #fff; border: 3px solid var(--ink); border-radius: 14px; padding: 2px 10px;
@@ -91,21 +87,21 @@
   <div id="help" class="panel"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; <kbd>←</kbd><kbd>→</kbd> or drag: turn the view &nbsp; wheel: zoom &nbsp; <kbd>Esc</kbd> menu</div>
   <div id="toast"></div>
   <div id="prompt" class="panel"></div>
-  <div id="mini" class="panel"><h3 id="miniTitle"></h3><p>Press <kbd>Space</kbd> when the white marker is in the green. Yellow is perfect!</p>
-    <div id="miniBar"><div id="miniZone"></div><div id="miniCur"></div></div><div id="miniMsg"></div></div>
+  <div id="mini" class="panel"><h3 id="miniTitle"></h3><p id="miniHelp"></p><canvas id="mg"></canvas></div>
   <div id="busy" class="panel"><span id="busyText"></span><div class="bar"><i id="busyFill"></i></div></div>
   <div id="bubbles"></div>
 </div>
 
 <div id="menu">
   <h1>COBBLER <span>1500</span></h1>
-  <div class="sub">It is the year 1500. You are the town shoemaker. Do your chores, open your shop, and make the best shoes in town!</div>
+  <div class="sub">It is the year 1500, in a little Dutch village by the canal. You are the shoemaker. Do your chores, open your shop, and make the best shoes in town!</div>
   <div class="row">
     <button class="btn" id="btnCont">Keep playing</button>
     <button class="btn" id="btnNew">New game</button>
   </div>
   <div class="panel how">
     <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp;·&nbsp; <kbd>Shift</kbd> run &nbsp;·&nbsp; <kbd>E</kbd> use things and talk &nbsp;·&nbsp; <kbd>Space</kbd> work with your tools<br>
+    Every job is a little game of skill. Be careful: clumsy hands spill water, crack eggs and bend nails!<br>
     <kbd>←</kbd><kbd>→</kbd> or drag the mouse to turn the view &nbsp;·&nbsp; mouse wheel zooms &nbsp;·&nbsp; <kbd>Esc</kbd> menu<br>
     Follow the bouncing yellow marker if you are not sure what to do next.<br>
     Become a <b>Master Cobbler</b> by filling all 5 stars. Don't let your stars run out!
