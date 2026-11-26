@@ -140,6 +140,18 @@
   .lv button:hover, .mini:hover { filter: brightness(1.2); }
   .lv button.play { background: #23b14d; }
   .lv button.danger, .mini.danger { background: #c9413a; }
+  /* a level the Level Robot is still building */
+  .lv.pending { background: repeating-linear-gradient(-45deg, #ffd23f2e 0 14px, #fff2 14px 28px); background-size: 200% 100%; animation: slide 9s linear infinite; }
+  .lv.failed { background: #c9413a55; }
+  @keyframes slide { to { background-position: -396px 0; } }
+  .tag { display: inline-block; font-size: 11px; font-weight: 800; border-radius: 6px; padding: 0 6px; margin-right: 5px; background: #ffd23f; color: #5a3a00; text-shadow: none; }
+  .tag.bad { background: #ff9a8f; color: #5a0d00; }
+  .tag.blue { background: #8fdcff; color: #06305a; }
+  .spin { display: inline-block; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 4px solid #fff4; border-top-color: #ffd23f; animation: spin .9s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #dlgCode.words { font: 600 17px/1.3 inherit; font-family: inherit; word-break: normal; height: 120px; padding: 10px 12px; }
+  .buy.robot { background: linear-gradient(160deg, #b66bff, #6a3fe0); }
+  #edFly.off, .buy.danger { background: #c9413a; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
   .row .buy { width: auto; padding: 6px 18px; }
   .buy.alt { background: #2a62d9; }
@@ -261,7 +273,8 @@
       <section data-tab="levels">
         <div id="levelList"></div>
         <div class="row">
-          <button id="newLevel" class="buy">+ Make a new level</button>
+          <button id="newLevel" class="buy" title="Build mode: place every cloud yourself">+ Build a level</button>
+          <button id="askLevel" class="buy robot" title="Prompt mode: describe a level and the Level Robot builds it">Describe a level (AI)</button>
           <button id="loadLevel" class="buy alt">Load a level code</button>
         </div>
       </section>
@@ -278,6 +291,7 @@
   <div id="edTop">
     <button id="edBack" class="mini">Back</button>
     <input id="edName" maxlength="30" spellcheck="false" title="The name of your level">
+    <button id="edFly" class="mini" title="Switch flying off for an extra challenge">Flying: ON</button>
     <button id="edCrow" class="mini" title="Drop a new crow into the sky">+ Crow</button>
     <button id="edUndo" class="mini">Undo</button>
     <button id="edShare" class="mini">Share</button>

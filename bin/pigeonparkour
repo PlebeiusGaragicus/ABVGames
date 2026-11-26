@@ -23,7 +23,15 @@ if command -v hyprctl >/dev/null 2>&1 &&
   set_dwt false
   restore() { set_dwt true; }
 fi
-trap 'restore' EXIT
+
+# The Level Robot builds levels from a description (see bin/level-robot.js).
+# It runs next to the game and stops when the game closes.
+ROBOT=
+if command -v node >/dev/null 2>&1; then
+  node "$ROOT/bin/level-robot.js" &
+  ROBOT=$!
+fi
+trap 'restore; [ -z "$ROBOT" ] || kill "$ROBOT" 2>/dev/null || true' EXIT
 trap 'exit 130' INT TERM HUP
 
 chromium --user-data-dir="$PROFILE" \

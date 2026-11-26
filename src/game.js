@@ -82,7 +82,8 @@ export function createGame(opts) {
   const rocket = opts.weapon === 'rocket';
   const gunName = rocket ? 'Rocket Launcher' : 'Pigeon Pistol';
   const SHOT_V = rocket ? ROCKET_V : BULLET_V;
-  let flyMax = FLY_TIME[opts.fly], ammoCap = AMMO_CAP[opts.ammo];
+  const noFly = !!opts.custom?.noFly;   // a made level can switch flying off
+  let flyMax = noFly ? 0 : FLY_TIME[opts.fly], ammoCap = AMMO_CAP[opts.ammo];
   const rng = mulberry(level * 7919 + 13);
   const R = (a, b) => a + rng() * (b - a);
 
@@ -837,8 +838,12 @@ export function createGame(opts) {
 
   return {
     scene, camera, update, threat, level,
-    begin() { phase = 'play'; phaseT = 0; grace = 3; cam.yaw = startYaw; cam.pitch = 0.3; },
-    setUpgrades(fly, ammo) { flyMax = FLY_TIME[fly]; ammoCap = AMMO_CAP[ammo]; P.flyE = flyMax; },
+    begin() {
+      phase = 'play'; phaseT = 0; grace = 3; cam.yaw = startYaw; cam.pitch = 0.3;
+      if (noFly) opts.toast?.('No flying in this level. Jumps only!');
+    },
+    noFly,
+    setUpgrades(fly, ammo) { flyMax = noFly ? 0 : FLY_TIME[fly]; ammoCap = AMMO_CAP[ammo]; P.flyE = flyMax; },
     project(v) { tmp.copy(v).project(camera); return { x: (tmp.x + 1) / 2, y: (1 - tmp.y) / 2, front: tmp.z < 1 }; },
     get phase() { return phase; },
     get hearts() { return P.hearts; },

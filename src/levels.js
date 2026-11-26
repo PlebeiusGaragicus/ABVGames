@@ -9,6 +9,12 @@
 //         cloud that makes you zoom, f = flag, g = the nest
 //   i     what sits on it: '' = nothing, p = pigeon pistol, b = bread crumb
 // Each crow is { x, y, z }: the spot in the sky it flies around.
+// A level can also say noFly: true, which switches the pigeon's wings off
+// while you play it, for an extra challenge.
+//
+// A level you described to the Level Robot sits in the list while the robot
+// builds it. Until it is ready it has pending: true (or failed: true if the
+// robot could not do it) and prompt, the words you typed.
 
 export const LIMITS = { clouds: 80, crows: 12, rMin: 2, rMax: 6, yMin: -6, yMax: 24, crowYMax: 34, far: 400 };
 export const KIND_NAMES = { n: 'normal', mx: 'moving', mz: 'moving', my: 'moving', v: 'vanish', t: 'bounce', s: 'speed', f: 'checkpoint', g: 'goal' };
@@ -22,7 +28,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 // A fresh level: the start, one stepping cloud, and the nest.
 export function newLevel(name = 'My level') {
   return {
-    id: uid(), name, won: false,
+    id: uid(), name, won: false, noFly: false,
     clouds: [
       { x: 0, y: 0, z: 0, r: 5, k: 'n', i: '' },
       { x: 0, y: 0, z: 12, r: 3.2, k: 'n', i: '' },
@@ -59,7 +65,59 @@ export function cleanLevel(raw) {
     for (let j = 0; j < old; j++) addCrow(cloud.x + Math.cos(j * 2.1 + n) * 1.6, cloud.y + 4 + j * 0.5, cloud.z + Math.sin(j * 2.1 + n) * 1.6);
     return cloud;
   });
-  return { id: typeof raw.id === 'string' ? raw.id : uid(), name: String(raw.name ?? 'A level').slice(0, 30) || 'A level', won: !!raw.won, clouds, crows };
+  const level = { id: typeof raw.id === 'string' ? raw.id : uid(), name: String(raw.name ?? 'A level').slice(0, 30) || 'A level', won: !!raw.won, noFly: !!raw.noFly, clouds, crows };
+  if (raw.robot) level.robot = true;                                  // the Level Robot built it
+  if (typeof raw.prompt === 'string') level.prompt = raw.prompt.slice(0, 600);
+  if (level.prompt && raw.pending) level.pending = true;
+  if (level.prompt && raw.failed) level.failed = true;
+  return level;
+}
+
+// A level that the Level Robot is still building: just a start cloud for now.
+export function pendingLevel(prompt, noFly) {
+  const words = prompt.trim().replace(/\s+/g, ' ');
+  return {
+    id: uid(), name: words.length > 30 ? words.slice(0, 29) + '…' : words, won: false, noFly: !!noFly,
+    clouds: [{ x: 0, y: 0, z: 0, r: 5, k: 'n', i: '' }], crows: [],
+    prompt: words.slice(0, 600), pending: true,
+  };
+}
+
+// Turn what the Level Robot answered into a level that can really be won.
+// The robot is good at ideas but sometimes leaves a gap too wide, so any gap
+// on the way to the nest gets a stepping cloud dropped into the middle of it.
+export function robotLevel(raw, noFly) {
+  const level = cleanLevel({ ...raw, id: undefined, won: false, noFly: !!noFly || !!raw?.noFly, pending: false, failed: false });
+  if (!level) return null;
+  const cs = level.clouds;
+  if (cs.length < 2) return null;
+  let nest = cs.findIndex(c => c.k === 'g');
+  if (nest < 0) {                       // no nest: the cloud furthest from the start becomes it
+    nest = cs.reduce((best, c, i) => Math.hypot(c.x - cs[0].x, c.z - cs[0].z) > Math.hypot(cs[best].x - cs[0].x, cs[best].z - cs[0].z) ? i : best, 1);
+    cs[nest].k = 'g'; cs[nest].i = '';
+  }
+  cs[nest].r = Math.max(cs[nest].r, 4.5);
+  const wings = !!raw.wings && !level.noFly;   // a level made for flying may have gaps you can't jump
+  const ok = h => h === 'jump' || (wings && h === 'fly');
+  while (cs.length < LIMITS.clouds) {
+    const how = reach(cs);
+    if (ok(how[nest])) break;
+    // the smallest gap between a cloud you can get to and one you can't
+    let best = null;
+    for (let a = 0; a < cs.length; a++) {
+      if (!ok(how[a]) || cs[a].k === 'v') continue;
+      for (let b = 1; b < cs.length; b++) {
+        if (ok(how[b])) continue;
+        const d = Math.hypot(cs[b].x - cs[a].x, cs[b].z - cs[a].z) - cs[a].r - cs[b].r + Math.max(0, cs[b].y - cs[a].y) * 2;
+        if (!best || d < best.d) best = { a: cs[a], b: cs[b], d };
+      }
+    }
+    if (!best) break;
+    const { a, b } = best;
+    cs.push({ x: round1((a.x + b.x) / 2), y: round1((a.y + b.y) / 2), z: round1((a.z + b.z) / 2), r: 2.6, k: 'n', i: '' });
+  }
+  level.robot = true;
+  return level;
 }
 
 // ---------- level codes, for sharing ----------
@@ -67,7 +125,7 @@ export function cleanLevel(raw) {
 // copied, sent to a friend, and pasted into their game.
 const TAG = 'PIGEON1.';
 export function encodeLevel(level) {
-  const data = [level.name, level.clouds.map(c => [c.x, c.y, c.z, c.r, c.k, c.i]), level.crows.map(k => [k.x, k.y, k.z])];
+  const data = [level.name, level.clouds.map(c => [c.x, c.y, c.z, c.r, c.k, c.i]), level.crows.map(k => [k.x, k.y, k.z]), { noFly: level.noFly ? 1 : 0 }];
   return TAG + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
 }
 export function decodeLevel(text) {
@@ -75,9 +133,9 @@ export function decodeLevel(text) {
     const t = String(text).replace(/\s+/g, '');
     const at = t.indexOf(TAG);
     if (at < 0) return null;
-    const [name, rows, birds] = JSON.parse(decodeURIComponent(escape(atob(t.slice(at + TAG.length)))));
+    const [name, rows, birds, extra] = JSON.parse(decodeURIComponent(escape(atob(t.slice(at + TAG.length)))));
     return cleanLevel({
-      name, clouds: rows.map(([x, y, z, r, k, i, c]) => ({ x, y, z, r, k, i, c })),
+      name, noFly: !!extra?.noFly, clouds: rows.map(([x, y, z, r, k, i, c]) => ({ x, y, z, r, k, i, c })),
       crows: Array.isArray(birds) ? birds.map(([x, y, z]) => ({ x, y, z })) : [],
     });
   } catch { return null; }
@@ -116,9 +174,10 @@ export function hop(a, b) {
 
 // For every cloud: 'jump' if you can reach it from the start with plain
 // jumps, 'fly' if you need wings somewhere on the way, null if you can't.
-export function reach(clouds) {
+// With noFly (a level with flying switched off) wings are no help at all.
+export function reach(clouds, noFly = false) {
   const out = clouds.map(() => null);
-  for (const mode of ['fly', 'jump']) {
+  for (const mode of noFly ? ['jump'] : ['fly', 'jump']) {
     const seen = new Set([0]), todo = [0];
     while (todo.length) {
       const a = todo.pop();

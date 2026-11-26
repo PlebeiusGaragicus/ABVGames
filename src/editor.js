@@ -175,7 +175,7 @@ export function createEditor({ canvas, onChange, onSelect }) {
     }
     links.count = n;
     links.instanceMatrix.needsUpdate = true;
-    const how = reach(cs);
+    const how = reach(cs, level.noFly);
     how.forEach((h, i) => {
       const ring = nodes[i]?.ring;
       if (!ring) return;
@@ -204,7 +204,7 @@ export function createEditor({ canvas, onChange, onSelect }) {
   }
 
   // ---------- changing the level ----------
-  const snapshot = () => JSON.stringify({ clouds: level.clouds, crows: level.crows });
+  const snapshot = () => JSON.stringify({ clouds: level.clouds, crows: level.crows, noFly: !!level.noFly });
   function remember(before = snapshot()) {
     undo.push(before);
     if (undo.length > 60) undo.shift();
@@ -244,10 +244,16 @@ export function createEditor({ canvas, onChange, onSelect }) {
     undo() {
       if (!undo.length) return;
       const old = JSON.parse(undo.pop());
-      level.clouds = old.clouds; level.crows = old.crows;
+      level.clouds = old.clouds; level.crows = old.crows; level.noFly = !!old.noFly;
       sel = Math.min(sel, level.clouds.length - 1);
       if (selCrow >= level.crows.length) selCrow = -1;
       changed();
+    },
+    // Switch flying off (or back on) for this level.
+    toggleFly() {
+      remember();
+      level.noFly = !level.noFly;
+      changed(-1);
     },
     raise(d) {
       const k = api.selectedCrow;

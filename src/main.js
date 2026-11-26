@@ -1,6 +1,6 @@
 import { THREE, wasPressed, endFrame, mouse, disposeScene, sfx, jingle, clamp, typing } from './common.js';
 import { createEditor } from './editor.js';
-import { LIMITS, newLevel, encodeLevel, decodeLevel, loadLevels, saveLevels } from './levels.js';
+import { LIMITS, newLevel, pendingLevel, robotLevel, encodeLevel, decodeLevel, loadLevels, saveLevels } from './levels.js';
 import { createGame, MAX_UPGRADE, FLY_TIME, AMMO_CAP, upgradeCost } from './game.js';
 import { createLobby } from './lobby.js';
 import { PIGEON_SKINS, PISTOL_SKINS, CRATE_COST, OWNER_CODE, skinById } from './skins.js';
@@ -384,8 +384,12 @@ function drawEditor() {
     none: '<span class="bad">No nest yet! Click a cloud, then press Nest.</span>',
     jump: '<span class="ok">You can reach the nest by jumping.</span>',
     fly: '<span class="warn">You need Wings to reach the nest.</span>',
-    stuck: '<span class="bad">Nobody can reach the nest! Move the clouds closer.</span>',
+    stuck: editor.level.noFly ? '<span class="bad">Flying is off, and no jump reaches the nest! Move the clouds closer.</span>'
+      : '<span class="bad">Nobody can reach the nest! Move the clouds closer.</span>',
   }[st.nest];
+  const noFly = !!editor.level.noFly;
+  $('edFly').textContent = noFly ? 'Flying: OFF' : 'Flying: ON';
+  $('edFly').classList.toggle('off', noFly);
   $('edStatus').innerHTML = `Clouds ${st.clouds}/${LIMITS.clouds} &nbsp;·&nbsp; Crows ${st.crows}/${LIMITS.crows} &nbsp;·&nbsp; ${nest}`
     + (editor.note ? `<br><span class="bad">${esc(editor.note)}</span>` : '');
   $('edPanel').classList.toggle('hidden', !c && !crow);
@@ -426,6 +430,7 @@ $('edName').addEventListener('input', () => { if (editor.level) { editor.level.n
 $('edName').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') $('edName').blur(); });
 $('edBack').addEventListener('click', () => { saveLevels(levels); toMenu(); showTab('levels'); });
 $('edUndo').addEventListener('click', () => editor.undo());
+$('edFly').addEventListener('click', () => { sfx(editor.level.noFly ? 700 : 300, 0.08, 'triangle', 0.05); editor.toggleFly(); $('edFly').blur(); });
 $('edCrow').addEventListener('click', () => { sfx(520, 0.1, 'sawtooth', 0.04, -200); editor.addCrow(); $('edCrow').blur(); });
 $('edShare').addEventListener('click', () => shareLevel(editor.level));
 $('edTest').addEventListener('click', () => {
@@ -437,21 +442,117 @@ function drawLevels() {
   const list = $('levelList');
   list.innerHTML = levels.length ? '' : '<p>No levels yet. Make one, or load a code from a friend!</p>';
   for (const lv of levels) {
-    const row = document.createElement('div'), crows = lv.crows.length;
-    row.className = 'lv';
-    row.innerHTML = `<div><b>${esc(lv.name)}</b><small>${lv.clouds.length} clouds · ${crows} crow${crows === 1 ? '' : 's'}${lv.won ? ' · beaten!' : ''}</small></div>`;
+    const row = document.createElement('div'), crows = lv.crows.length, waiting = lv.pending || lv.failed;
+    row.className = 'lv' + (lv.pending ? ' pending' : lv.failed ? ' failed' : '');
+    const about = lv.pending ? '<span class="tag">PENDING</span>The Level Robot is building it…'
+      : lv.failed ? `<span class="tag bad">OOPS</span>${esc(lv.why || 'The Level Robot could not build it.')}`
+      : `${lv.robot ? '<span class="tag blue">AI</span>' : ''}${lv.clouds.length} clouds · ${crows} crow${crows === 1 ? '' : 's'}${lv.noFly ? ' · no flying' : ''}${lv.won ? ' · beaten!' : ''}`;
+    row.innerHTML = `${lv.pending ? '<i class="spin"></i>' : ''}<div><b>${esc(lv.name)}</b><small>${about}</small></div>`;
+    if (waiting) row.title = lv.prompt;
     const btn = (text, cls, fn) => { const b = document.createElement('button'); b.textContent = text; b.className = cls; b.addEventListener('click', fn); row.append(b); return b; };
-    btn('Play', 'play', () => { if (!playLevel(lv, 'lobby')) say('No nest yet', 'This level has no nest, so nobody can win it. Press Edit and add one!'); });
-    btn('Edit', '', () => openEditor(lv));
-    btn('Share', '', () => shareLevel(lv));
+    if (lv.failed) btn('Try again', 'play', () => { lv.failed = false; lv.pending = true; delete lv.why; saveLevels(levels); drawLevels(); robotTick(); });
+    if (!waiting) {
+      btn('Play', 'play', () => { if (!playLevel(lv, 'lobby')) say('No nest yet', 'This level has no nest, so nobody can win it. Press Edit and add one!'); });
+      btn('Edit', '', () => openEditor(lv));
+      btn('Share', '', () => shareLevel(lv));
+    }
     const del = btn('Delete', 'danger', () => {
       if (del.textContent !== 'Sure?') { del.textContent = 'Sure?'; setTimeout(() => { del.textContent = 'Delete'; }, 2500); return; }
+      if (lv.pending) robotCall('cancel', lv.id).catch(() => {});
+      lv.pending = false;
       levels.splice(levels.indexOf(lv), 1); saveLevels(levels); drawLevels(); resize();
     });
     list.append(row);
   }
-  $('newLevel').disabled = $('loadLevel').disabled = levels.length >= MAX_LEVELS;
+  $('newLevel').disabled = $('askLevel').disabled = $('loadLevel').disabled = levels.length >= MAX_LEVELS;
 }
+
+// ---------- prompt mode: describe a level and the Level Robot builds it ----------
+// The robot is a little helper program that the game's launcher starts (see
+// bin/level-robot.js). It tells the game where to find it in .robot.js.
+function findRobot() {
+  return new Promise(done => {
+    const tag = document.createElement('script');
+    tag.src = `.robot.js?${Date.now()}`;
+    tag.onload = () => { tag.remove(); done(window.__pigeonRobot ?? null); };
+    tag.onerror = () => { tag.remove(); window.__pigeonRobot = null; done(null); };
+    document.head.append(tag);
+  });
+}
+async function robotCall(what, id, body) {
+  const bot = window.__pigeonRobot ?? await findRobot();
+  if (!bot) throw new Error('no robot');
+  try {
+    const r = await fetch(`http://127.0.0.1:${bot.port}/${what}?t=${bot.token}&id=${encodeURIComponent(id)}`,
+      body ? { method: 'POST', body: JSON.stringify(body) } : {});
+    if (!r.ok) throw new Error('robot said no');
+    return await r.json();
+  } catch (e) { window.__pigeonRobot = null; throw e; }   // look for it afresh next time
+}
+const WHY = {
+  'no-claude': 'The Level Robot could not find its AI brain on this computer.',
+  'too-slow': 'The Level Robot took too long. Try again!',
+  'no-level': 'The Level Robot got muddled. Try again, or say it a different way.',
+  'no-robot': 'The Level Robot is asleep. Close the game and open it again from ABVGames.',
+};
+// Check on every level that is still being built. Runs every 2 seconds while there is one.
+let robotBusy = false, robotMisses = 0;
+async function robotTick() {
+  if (robotBusy) return;
+  robotBusy = true;
+  let changed = false;
+  for (const lv of levels.filter(l => l.pending)) {
+    try {
+      let job = await robotCall('job', lv.id);
+      if (!lv.pending) continue;                 // deleted while we asked
+      if (job.state === 'unknown') {             // the robot has not heard of it yet (or the game was restarted)
+        await robotCall('make', lv.id, { prompt: lv.prompt, noFly: lv.noFly });
+        job = { state: 'working' };
+      }
+      robotMisses = 0;
+      if (job.state === 'working') continue;
+      const built = job.state === 'done' ? robotLevel(job.level, lv.noFly) : null;
+      lv.pending = false;
+      if (built) {
+        Object.assign(lv, built, { id: lv.id, prompt: lv.prompt });
+        if (mode === 'menu') { jingle([523, 659, 784, 1047], 0.09, 'triangle'); lobby.celebrate(); }
+      } else {
+        lv.failed = true; lv.why = WHY[job.error] ?? WHY['no-level'];
+        if (mode === 'menu') sfx(180, 0.25, 'square', 0.05);
+      }
+      robotCall('cancel', lv.id).catch(() => {});   // the robot can forget it now
+      changed = true;
+    } catch {
+      if (++robotMisses < 3) break;              // give the robot a moment to wake up
+      for (const l of levels) if (l.pending) { l.pending = false; l.failed = true; l.why = WHY['no-robot']; }
+      robotMisses = 0; changed = true;
+      break;
+    }
+  }
+  robotBusy = false;
+  if (changed) { saveLevels(levels); drawLevels(); if (mode === 'menu') resize(); }
+}
+setInterval(() => { if (levels.some(l => l.pending)) robotTick(); }, 2000);
+robotTick();
+
+$('askLevel').addEventListener('click', async () => {
+  if (!await findRobot()) return say('The Level Robot is asleep', 'Close the game and open it again from ABVGames, and the robot will wake up. You can still build levels yourself!');
+  let noFly = false;
+  dialog('Describe your level', 'Say what you want in your own words: the shape, how hard it is, the special clouds, the crows. The Level Robot builds it in about a minute.', {
+    code: '', readOnly: false, words: 'A spiral tower up to the nest, with trampolines and 3 crows at the top',
+    buttons: [
+      ['Build it!', () => {
+        const words = $('dlgCode').value.trim();
+        if (words.length < 3) { $('dlgText').textContent = 'Type a few words about your level first!'; $('dlgCode').focus(); return; }
+        levels.push(pendingLevel(words, noFly)); saveLevels(levels);
+        closeDialog(); drawLevels(); resize();
+        sfx(500, 0.25, 'triangle', 0.06, 700);
+        robotTick();
+      }, 'robot'],
+      ['Flying: ON', b => { noFly = !noFly; b.textContent = noFly ? 'Flying: OFF' : 'Flying: ON'; b.classList.toggle('danger', noFly); sfx(noFly ? 300 : 700, 0.08, 'triangle', 0.05); }, 'alt'],
+    ],
+  });
+});
 $('newLevel').addEventListener('click', () => {
   const lv = newLevel(`My level ${levels.length + 1}`);
   levels.push(lv); saveLevels(levels);
@@ -459,12 +560,14 @@ $('newLevel').addEventListener('click', () => {
 });
 
 // ---------- little pop-up boxes: sharing and loading level codes ----------
-function dialog(title, text, { code = null, readOnly = true, buttons = [] } = {}) {
+function dialog(title, text, { code = null, readOnly = true, buttons = [], words = '' } = {}) {
   $('dlgTitle').textContent = title;
   $('dlgText').textContent = text;
   const box = $('dlgCode');
   box.classList.toggle('hidden', code === null);
   box.value = code ?? ''; box.readOnly = readOnly;
+  box.classList.toggle('words', !!words);   // plain words, not a level code
+  box.placeholder = words; box.maxLength = words ? 600 : 200000;
   const row = $('dlgButtons');
   row.innerHTML = '';
   for (const [label, fn, cls = ''] of [...buttons, ['Close', closeDialog, 'alt']]) {

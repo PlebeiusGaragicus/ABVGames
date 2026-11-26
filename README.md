@@ -55,7 +55,22 @@ A new skin is put on straight away. Swap between the ones you own in the
 
 ## Level Maker
 
-Press **Level Maker** in the lobby to build your own levels.
+Press **Level Maker** in the lobby to make your own levels. There are two ways:
+
+- **+ Build a level** is build mode. You place every cloud yourself.
+- **Describe a level (AI)** is prompt mode. Type what you want in your own
+  words, like "a spiral tower with trampolines and 3 crows at the top", and
+  the Level Robot builds it. The level sits in your list marked **PENDING**
+  while the robot works, which takes about a minute. You can keep playing
+  while you wait. When it is ready you can play it, and also open it with
+  **Edit** to change anything by hand.
+
+**Flying: ON / OFF** switches the pigeon's wings off for a level, for an
+extra challenge. The button is at the top of the Level Maker, and also on the
+describe screen. A level with flying off says "no flying" in the list, and
+the Level Maker then only counts jumps when it checks you can reach the nest.
+
+In build mode:
 
 - **Click empty sky** to drop a cloud. **Drag** a cloud to move it.
 - Click a cloud to change it with the buttons: higher or lower, bigger or
@@ -112,6 +127,13 @@ bin/pigeonparkour  # or just run it
 On a laptop trackpad, the system normally switches the trackpad off while keys
 are held, which would stop you looking around while you walk. The launcher
 turns that off while the game is open and puts it back when you close it.
+
+The Level Robot is `bin/level-robot.js`, a small Node helper the launcher
+starts next to the game and stops when the game closes. It asks Claude Code
+(`claude -p`, with no tools) for the level and hands it to the game, which
+checks it and fills in any gap that is too wide to jump. It only listens on
+this computer and needs a secret token. It needs `node` and `claude`; without
+them everything else still works.
 
 It is a three.js web game with no build step. The numbers for jumping, crows
 and upgrades are at the top of `src/game.js`.
