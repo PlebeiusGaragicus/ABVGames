@@ -92,12 +92,13 @@ flies. To get
 them both, type the owner's secret word on the lobby screen. The word is set in
 `src/skins.js` (`OWNER_CODE`), and you can change it there.
 
-### The dev weapon
+### The DEV ONLY box
 
-Once the owner's word has been typed, the **Skins** tab also shows a
-**DEV ONLY** switch: Pistol or **Rocket Launcher**. Rockets fly slower than
-pistol shots, but they go BOOM and zap every crow near the blast. Nobody
-else sees the switch.
+Once the owner's word has been typed, the **Skins** tab shows a **DEV ONLY**
+box at the bottom. Everything that is just for the owner lives there: the two
+golden skins, and a **Rocket Launcher** on/off switch. Rockets fly slower
+than pistol shots, but they go BOOM and zap every crow near the blast. Nobody
+else sees the box.
 
 Your bucks, upgrades, skins and course number are saved.
 

@@ -162,7 +162,9 @@ function drawCrates() {
 }
 
 function drawSkins() {
-  for (const row of document.querySelectorAll('.tiles')) {
+  // The owner's skins and switches all live together in the DEV ONLY box.
+  $('devTiles').innerHTML = '';
+  for (const row of document.querySelectorAll('.tiles[data-kind]')) {
     const kind = row.dataset.kind;
     row.innerHTML = '';
     for (const s of SKINS[kind]) {
@@ -179,24 +181,25 @@ function drawSkins() {
         sfx(700, 0.08, 'triangle', 0.06, 200);
         drawSkins();
       });
-      row.append(b);
+      (s.secret ? $('devTiles') : row).append(b);
     }
   }
   $('eqPigeon').textContent = worn('pigeon').name;
   $('eqPistol').textContent = worn('pistol').name;
-  // Only the owner ever sees the dev switch.
+  // Only the owner ever sees the dev box.
+  const on = weapon() === 'rocket';
   $('devRow').classList.toggle('hidden', !isOwner());
-  for (const b of document.querySelectorAll('#devRow [data-weapon]')) b.classList.toggle('on', b.dataset.weapon === weapon());
+  $('rocketSw').classList.toggle('on', on);
+  $('rocketSw').setAttribute('aria-checked', on);
+  $('rocketSw').querySelector('b').textContent = on ? 'ON' : 'OFF';
 }
-for (const b of document.querySelectorAll('#devRow [data-weapon]')) {
-  b.addEventListener('click', () => {
-    if (!isOwner()) return;
-    save.weapon = b.dataset.weapon; store();
-    dress();
-    b.dataset.weapon === 'rocket' ? sfx(160, 0.4, 'sawtooth', 0.07, 500) : sfx(700, 0.08, 'triangle', 0.06, 200);
-    drawSkins(); resize();
-  });
-}
+$('rocketSw').addEventListener('click', () => {
+  if (!isOwner()) return;
+  save.weapon = weapon() === 'rocket' ? 'pistol' : 'rocket'; store();
+  dress();
+  save.weapon === 'rocket' ? sfx(160, 0.4, 'sawtooth', 0.07, 500) : sfx(700, 0.08, 'triangle', 0.06, 200);
+  drawSkins(); resize();
+});
 
 function drawLobby() {
   $('lobbyGo').innerHTML = `PLAY<small>Course ${save.level}</small>`;
