@@ -672,18 +672,6 @@ if ('go' in hash) {
   sync();
 }
 if ('selftest' in hash) selftest();
-if ('tour' in hash) {   // walks through a few scenes so each can be photographed
-  const scenes = [[10, 3.5, 2.3, 1], [10, -2, 4.6, 1, 1], [6.6, -2, -10, 1], [17.9, 8, 9.5, 1], [11, 50, 6, 3], [21, -3, -3, 1], [21, 10, 9.5, 1], [13, 4, 12, 1]];
-  let i = 0;
-  setInterval(() => {
-    const sc = scenes[i++]; if (!sc) return;
-    if (i === 1) { location.hash = 'go&demo'; start(true); pressDlg(0); S.rep = 62; S.coins = 47; S.water = 6; S.fuel = 20; }
-    mini = null; $('mini').style.display = 'none';
-    S.hour = sc[0]; pl.x = sc[1]; pl.z = sc[2]; S.day = sc[3]; wasHome = inHouse(); S.energy = 90; S.hunger = 80; S.shopOpen = sc[3] === 1 && sc[0] < 19;
-    if (sc[4]) { pl.rot = 0; startMini({ ...STEP.sole, snd: 'hammer' }, () => {}); }
-    sync();
-  }, 4000);
-}
 requestAnimationFrame(frame);
 
 function selftest() {

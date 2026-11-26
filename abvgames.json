@@ -1,0 +1,12 @@
+{
+  "name": "Cobbler 1500",
+  "tagline": "Run a shoemaker's shop in the year 1500: chores, customers, tools and market days.",
+  "emoji": "👞",
+  "color": "#e0a92e",
+  "kind": "web",
+  "launch": ["bin/cobbler"],
+  "icon": "app/cobbler.svg",
+  "screenshot": "screenshot.png",
+  "wmClass": "chrome-__home_satoshi_Work_cobbler_index.html-Default",
+  "keywords": ["cobbler", "shoes", "shoemaker", "sim", "shop", "medieval", "market", "life"]
+}
