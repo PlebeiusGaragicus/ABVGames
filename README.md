@@ -26,21 +26,22 @@ be somebody else in the same village. The bots earn a few coins each work day.
 
 | Key | What it does |
 | --- | --- |
-| **W** | Walk the way you are facing |
-| **A** and **D** | Turn left and right (the arrow keys work too) |
-| **S** | Step backwards |
+| **W A S D** | Walk up, left, down and right on the screen (the arrow keys work too) |
 | **Shift** | Run (it wears your health down faster) |
 | **E** | Use things, talk to people |
 | **Space** | Work with your tools in the little games |
 | **Space** and **Shift** | In the arena: swing your sword, raise your shield |
-| Drag the mouse | Look around |
-| Mouse wheel | Zoom |
 | **M** | Music on or off |
 | **Esc** | Pause, or go back to the menu |
 
-The camera **follows behind you**, so you look down the street the way you
-are walking. Indoors it lifts up to look over the walls. Drag the mouse to
-look around; it swings back behind you when you walk on.
+The camera looks after itself, so you never have to steer it, and the mouse
+does not move it.
+
+- **Out in the village** it trails behind you. It only turns while you walk
+  across the screen, slowly and with a soft start and stop, so the village
+  glides by and never spins. Walk straight ahead and it does not turn at all.
+- **Indoors** it is pinned. It looks down from the street side and stays put
+  while you walk about freely.
 
 The **yellow diamond** always shows where to go next. When it is out of
 sight, a **yellow arrow** points the way: up means straight ahead, and down
@@ -143,6 +144,9 @@ nothing to build.
   little games.
 - Open `index.html#selftest` to play a day in every job automatically and
   print what happened.
-- The follow camera is in `src/game.js` (look for `camView`). To test it,
+- The camera is in `src/game.js` (look for `camView`). To test it,
   `index.html#go&x=0&z=9&rot=1.57&keys=KeyW,KeyD` puts you on the street,
   facing east, with those keys held down.
+- If you test in a brand-new browser profile, start Chromium with
+  `--disable-extensions`. Otherwise the Claude browser extension on this
+  laptop opens its sign-in page in a second window.

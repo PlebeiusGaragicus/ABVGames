@@ -31,15 +31,32 @@ const camera = new THREE.PerspectiveCamera(48, 1, 0.3, 900);
 const W = buildWorld(scene);
 const ARN = buildArena(scene, (...b) => W.colliders.push(b));
 let player = makePerson(JOBS.cobbler.look); scene.add(player);
-const pl = { x: 0, z: 0, level: 0, rot: 0, phase: 0, moving: 0, swing: 0, spin: 0, shuffle: 0 };
-// The camera follows behind you. Out in the village it rides low, so you look down the street the way you
-// are walking. Indoors it lifts up to look over the walls, and in the arena it stands still beside the ring.
-// `look` is how far you have dragged it round to look about; it swings back behind you when you walk on.
-const cam = { yaw: 0, pitch: 0.92, dist: 14, lift: 1.2, look: 0, held: 0,
-  out: { pitch: 0.28, dist: 8.5, lift: 1.9 }, in: { pitch: 0.92, dist: 14, lift: 1.2 }, ring: { pitch: 0.98, dist: 14.5, lift: 1.2 } };
-const camView = () => fight ? cam.ring : indoors() ? cam.in : cam.out;
-const camHome = () => (fight ? 0 : pl.rot + Math.PI) + cam.look;        // where the camera wants to be: right behind you
-function snapCam() { const v = camView(); cam.look = 0; cam.held = 0; pl.spin = 0; cam.yaw = camHome(); cam.pitch = v.pitch; cam.dist = v.dist; cam.lift = v.lift; }
+const pl = { x: 0, z: 0, level: 0, rot: 0, phase: 0, moving: 0, swing: 0 };
+// The camera. You never steer it yourself: W A S D walk you up, left, down and right on the screen, and the camera
+// looks after itself, the way it does in the big open-world games.
+//  - Out in the village it trails behind you. It only turns while you walk, slowly and with a soft start and
+//    stop, and it follows a step behind instead of being bolted to you. Nothing on screen ever whips round.
+//  - Indoors it is pinned: it looks down from the street side and never turns, so you can walk about freely.
+//  - In the arena it stands still beside the ring.
+const cam = { yaw: 0, pitch: 0.92, dist: 15, lift: 1.2, spin: 0, look: 0, x: 0, y: 0, z: 0, px: 0, pz: 0, view: null,
+  out: { pitch: 0.33, dist: 9.5, lift: 1.8 }, in: { pitch: 0.92, dist: 15, lift: 1.2 }, ring: { pitch: 0.98, dist: 14.5, lift: 1.2 } };
+// Which view you are in. You have to step right out of a doorway before the camera lets go, so it never
+// flips to and fro while you stand on the doorstep.
+function camView(fresh) {
+  if (fight) return cam.ring;
+  const m = !fresh && cam.view === cam.in ? 0.9 : 0;
+  return W.interiors.some(b => inBox(b.box, pl.x, pl.z, m)) ? cam.in : cam.out;
+}
+// Put the camera straight where it belongs, with no gliding. For waking up, being carried to bed, and the arena.
+function snapCam() {
+  const v = cam.view = camView(true);
+  cam.look = 0; cam.spin = 0; steerLock = null;
+  cam.yaw = v === cam.out ? pl.rot + Math.PI : 0; cam.pitch = v.pitch; cam.dist = v.dist; cam.lift = v.lift;
+  cam.x = cam.px = pl.x; cam.z = cam.pz = pl.z; cam.y = pl.level ? UP_Y : groundY(pl.x, pl.z);
+}
+// When the camera changes its mind (you walk in at a door), the keys you are holding keep meaning what they
+// meant, until you let go. So you never swerve in a doorway.
+let steerLock = null, steerYaw = 0, steerKey = '';
 const guide = new THREE.Mesh(new THREE.OctahedronGeometry(0.32), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
 guide.scale.y = 1.6; scene.add(guide);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
@@ -1179,19 +1196,6 @@ function pauseDlg() {
     { label: 'Keep playing', keys: ['Escape', 'Enter', 'KeyE'] }, { label: 'Menu: pick another villager', plain: 1, fn: toMenu }]);
 }
 
-// mouse: drag to look around, wheel to zoom. Each view (village, indoors, arena) remembers its own tilt and zoom.
-let drag = null;
-$('c').addEventListener('pointerdown', e => { if (!mini) drag = { x: e.clientX, y: e.clientY }; });
-addEventListener('pointerup', () => { drag = null; });
-addEventListener('pointermove', e => {
-  if (!drag || mode !== 'play') return;
-  const v = camView();
-  cam.look = wrapAngle(cam.look - (e.clientX - drag.x) * 0.006); cam.held = 1.2;
-  v.pitch = clamp(v.pitch + (e.clientY - drag.y) * 0.004, 0.1, 1.35);
-  drag = { x: e.clientX, y: e.clientY };
-});
-addEventListener('wheel', e => { if (mode !== 'play') return; const v = camView(); v.dist = clamp(v.dist + Math.sign(e.deltaY) * 1.2, 4, 30); }, { passive: true });
-
 // How far it is from (x, z), going the way (dx, dz), to the outside wall of a building. Infinity if the line misses it,
 // or if you are standing inside it.
 function wallAhead(x, z, dx, dz, [x1, z1, x2, z2], m = 0) {
@@ -1234,7 +1238,7 @@ function play(dt) {
   updateCusts(dt, dtH);
 
   let prompt = null;
-  pl.moving = 0; pl.shuffle = 0;
+  pl.moving = 0;
   if (mini) {
     const r = updateMini(dt); if (r) endMini(r);
   } else if (busy) {
@@ -1242,19 +1246,21 @@ function play(dt) {
     if (busy.tick <= 0) { busy.tick = 0.32; pl.swing = 1; busy.snd === 'sweep' ? noise(0.2, 0.07, 2400) : busy.snd === 'bubble' ? sfx(rand(200, 400), 0.1, 'sine', 0.05, 200) : busy.snd === 'munch' ? noise(0.08, 0.08, 500) : sfx(rand(300, 340), 0.12, 'sawtooth', 0.02, 60); }
     if (busy.t >= busy.sec) { const b = busy; busy = null; $('busy').style.display = 'none'; b.done(); }
   } else {
-    // A and D turn you round, W walks the way you are facing, and S steps backwards. The camera stays behind you.
-    const steer = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0), ay = axisY();
-    pl.spin += (steer * (ay ? 2.2 : 2.7) - pl.spin) * Math.min(1, dt * 10);
-    pl.rot = wrapAngle(pl.rot - pl.spin * dt);
-    pl.shuffle = !ay && steer ? 1 : 0;
-    if (ay) {
-      const run = ay > 0 && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
-      const sp = (ay < 0 ? -2.6 : run ? 6.6 : 4.3) * (S.hunger <= 0 ? 0.6 : 1);
+    // W A S D (or the arrow keys) walk you up, left, down and right on the screen. You turn to face the way you walk.
+    const ax = axisX() || (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0), ay = axisY(), key = ax + ',' + ay;
+    if (steerLock && steerLock.key !== key) steerLock = null;
+    steerYaw = steerLock ? steerLock.yaw : cam.yaw; steerKey = key;
+    if (ax || ay) {
+      let mx = Math.cos(steerYaw) * ax - Math.sin(steerYaw) * ay, mz = -Math.sin(steerYaw) * ax - Math.cos(steerYaw) * ay;
+      const l = Math.hypot(mx, mz); mx /= l; mz /= l;
+      const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
+      const sp = (run ? 6.6 : 4.3) * (S.hunger <= 0 ? 0.6 : 1);
       if (run && S.shoes < S.day) S.health -= dtH * 3;
-      pl.x += Math.sin(pl.rot) * sp * dt; pl.z += Math.cos(pl.rot) * sp * dt; collide(pl); autoStairs();
-      pl.moving = run ? 1.4 : 1; pl.phase += dt * (ay < 0 ? -7 : run ? 13 : 9.5);
+      pl.x += mx * sp * dt; pl.z += mz * sp * dt; collide(pl); autoStairs();
+      pl.rot += wrapAngle(Math.atan2(mx, mz) - pl.rot) * Math.min(1, dt * 12);
+      pl.moving = run ? 1.4 : 1; pl.phase += dt * (run ? 13 : 9.5);
       if (Math.sin(pl.phase) > 0.96 && !pl.stepped) { noise(0.04, 0.025, indoors() ? 300 : 1200); pl.stepped = 1; } else if (Math.sin(pl.phase) < 0) pl.stepped = 0;
-    } else if (steer) pl.phase += dt * 7;
+    }
     prompt = nearThing();
     if (prompt?.act && wasPressed('KeyE', 'Space')) {
       pl.rot = Math.atan2(prompt.thing.x - pl.x, prompt.thing.z - pl.z); prompt.act(); prompt = null;
@@ -1329,7 +1335,7 @@ function tick(now) {
     player.rotation.set(d * Math.PI / 2, d > 0 ? Math.PI : 0, 0); player.position.set(bx, gy + 0.93, bz - d * 0.9); animPerson(player, 0, 0);
   } else {
     player.position.set(pl.x, gy, pl.z); player.rotation.set(0, pl.rot, 0);
-    animPerson(player, pl.phase, pl.moving ? 1 : pl.shuffle ? 0.3 : 0, mini || busy ? 'work' : S?.carry && !leading ? 'carry' : null, Math.sin(pl.swing * Math.PI));
+    animPerson(player, pl.phase, pl.moving ? 1 : 0, mini || busy ? 'work' : S?.carry && !leading ? 'carry' : null, Math.sin(pl.swing * Math.PI));
     if (fight) fightPose(dt);
   }
   player.visible = !menu;
@@ -1341,21 +1347,38 @@ function tick(now) {
     W.view(null); focus.set(3, 0, 3);
     for (const t of TREES) { t.leaf.opacity = 1; t.leaf.transparent = false; }
   } else {
-    const v = camView(), ease = Math.min(1, dt * 4.5);
-    cam.held = Math.max(0, cam.held - dt);
-    if (!drag && cam.held <= 0 && pl.moving && !fight) cam.look -= cam.look * Math.min(1, dt * 3.5);     // walk on, and the camera swings back behind you
-    cam.yaw += wrapAngle(camHome() - cam.yaw) * Math.min(1, dt * 7);
+    const v = camView(), ease = Math.min(1, dt * 3.2);
+    if (v !== cam.view) {
+      if (v !== cam.out && steerKey !== '0,0' && !steerLock) steerLock = { yaw: steerYaw, key: steerKey };
+      cam.view = v;
+    }
+    if (v === cam.out) {
+      // Trail behind. Only moving sideways across the screen turns the camera: walking away from it or towards it
+      // leaves it be, and so does pushing against a wall. The turn has a top speed and eases in and out, so the
+      // village glides by instead of spinning.
+      const side = dt > 0 ? ((pl.x - cam.px) * Math.cos(cam.yaw) - (pl.z - cam.pz) * Math.sin(cam.yaw)) / dt : 0;
+      cam.spin += (clamp(-side * 0.21, -1.15, 1.15) - cam.spin) * Math.min(1, dt * 3.5);
+      cam.yaw = wrapAngle(cam.yaw + cam.spin * dt);
+    } else {
+      cam.spin = 0;
+      cam.yaw += wrapAngle((v === cam.ring ? cam.look : 0) - cam.yaw) * (v === cam.ring ? Math.min(1, dt * 7) : ease);
+    }
+    cam.px = pl.x; cam.pz = pl.z;
+    // follow a step behind, so little bumps, stairs and sudden stops never jolt the picture
+    if (Math.hypot(pl.x - cam.x, pl.z - cam.z) > 7) { cam.x = pl.x; cam.z = pl.z; cam.y = gy; }
+    const tug = Math.min(1, dt * 9);
+    cam.x += (pl.x - cam.x) * tug; cam.z += (pl.z - cam.z) * tug; cam.y += (gy - cam.y) * Math.min(1, dt * 5);
     let pitch = v.pitch;
     if (v === cam.out) {             // a shop wall behind you? Lift the camera to look over it
       const sx = Math.sin(cam.yaw), sz = Math.cos(cam.yaw), reach = Math.cos(pitch) * v.dist;
       for (const b of W.interiors) {
-        const s = wallAhead(pl.x, pl.z, sx, sz, b.box, 0.4);
+        const s = wallAhead(cam.x, cam.z, sx, sz, b.box, 0.4);
         if (s < reach && Math.tan(pitch) * s < 1.9) pitch = Math.min(1.4, Math.atan2(1.9, s));
       }
     }
     cam.pitch += (pitch - cam.pitch) * ease; cam.lift += (v.lift - cam.lift) * ease;
     cam.dist += ((S.sick ? Math.min(v.dist, 9.5) : v.dist) - cam.dist) * ease;
-    focus.y = cam.lift + gy;
+    focus.set(cam.x, cam.lift + cam.y, cam.z);
     const cp = Math.cos(cam.pitch), d = cam.dist;
     if (S.sick) { focus.x += Math.sin(cam.yaw) * 2.6; focus.z += Math.cos(cam.yaw) * 2.6; }     // keep the bed clear of the words at the bottom
     camera.position.set(focus.x + Math.sin(cam.yaw) * cp * d, focus.y + Math.sin(cam.pitch) * d, focus.z + Math.cos(cam.yaw) * cp * d);
@@ -1365,7 +1388,7 @@ function tick(now) {
     const cx = camera.position.x - focus.x, cy = camera.position.y - focus.y, cz = camera.position.z - focus.z, cl = cx * cx + cy * cy + cz * cz;
     for (const t of TREES) {
       const tx = t.x - focus.x, ty = 3.2 * t.s - focus.y, tz = t.z - focus.z, k = clamp((tx * cx + ty * cy + tz * cz) / cl, 0, 1);
-      const near = Math.hypot(tx - cx * k, ty - cy * k, tz - cz * k) < 2.2 * t.s || Math.hypot(tx - cx, ty - cy, tz - cz) < 3.2 * t.s;      // in the way, or right in front of the lens
+      const near = Math.hypot(tx - cx * k, ty - cy * k, tz - cz * k) < 2.7 * t.s || Math.hypot(tx - cx, ty - cy, tz - cz) < 3.2 * t.s;      // in the way, or right in front of the lens
       t.leaf.opacity += ((near ? 0.1 : 1) - t.leaf.opacity) * Math.min(1, dt * (near ? 16 : 5)); t.leaf.transparent = t.leaf.opacity < 0.98;
     }
     // at night you carry a candle around other people's houses
@@ -1419,7 +1442,7 @@ if ('go' in hash) {
   if (hash.pitch) camView().pitch = +hash.pitch;
   if (hash.dist) camView().dist = +hash.dist;
   snapCam();
-  if (hash.yaw) { cam.look = +hash.yaw - cam.yaw; cam.yaw = +hash.yaw; }
+  if (hash.yaw) cam.yaw = +hash.yaw;
   if ('arena' in hash) { S.hour = 11; if (hash.arena === 'own') S.stock.sword = 1; enterArena(false); pressDlg(0); if (hash.round) { fight.round = +hash.round; startBout(); pressDlg(0); } }
   if ('sick' in hash) { AUTO = true; S.health = 0; play(0.05); AUTO = false; }
   if ('demo' in hash) {            // a busy moment, for screenshots
