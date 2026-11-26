@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cobbler 1500</title>
+<style>
+  :root { --paper: #f3e3bf; --ink: #3b2716; --edge: #7a5230; --gold: #e0a92e; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1410; color: var(--ink);
+    font-family: "Baloo 2", "Fredoka", "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif; user-select: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; margin: 0; }
+  .panel { background: var(--paper); border: 3px solid var(--edge); border-radius: 14px; box-shadow: 0 5px 0 #0005; }
+  kbd { display: inline-block; background: #fff8e6; border: 2px solid var(--edge); border-bottom-width: 4px; border-radius: 7px;
+    padding: 0 7px; font: inherit; font-weight: 800; font-size: .9em; }
+  button { font: inherit; cursor: pointer; }
+  .btn { background: linear-gradient(#f2c14e, #d99a25); color: #3b2716; border: 3px solid #7a5230; border-radius: 14px;
+    padding: 9px 22px; font-size: 20px; font-weight: 800; box-shadow: 0 5px 0 #0005; }
+  .btn:hover { transform: translateY(-2px); } .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #0005; }
+  .btn.plain { background: #fff8e6; }
+
+  #menu { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    background: linear-gradient(#1c141099, #1c141033 40%, #1c1410aa); color: #fff3d0; text-align: center; padding: 16px; box-sizing: border-box; }
+  #menu.hidden { display: none; }
+  #menu h1 { font-size: clamp(44px, 8vw, 92px); letter-spacing: 2px; text-shadow: 0 5px 0 #000a, 0 0 40px #000; }
+  #menu h1 span { color: #f2c14e; }
+  #menu .sub { font-size: 21px; text-shadow: 0 2px 0 #000a; max-width: 720px; }
+  #menu .row { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  #menu .how { font-size: 16px; line-height: 1.9; padding: 12px 22px; color: var(--ink); max-width: 760px; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; display: none; }
+  #hud.on { display: block; }
+  #clock { position: absolute; left: 12px; top: 12px; padding: 7px 14px; font-size: 19px; font-weight: 800; min-width: 250px; }
+  #clock small { display: block; font-size: 14px; font-weight: 600; opacity: .85; }
+  #clock .open { color: #2f7d3a; } #clock .closed { color: #a0322a; }
+  #todo { position: absolute; left: 12px; top: 84px; padding: 8px 14px; font-size: 15px; min-width: 250px; line-height: 1.55; }
+  #todo b { display: block; font-family: Georgia, serif; font-size: 16px; }
+  #todo .done { opacity: .5; text-decoration: line-through; }
+  #stats { position: absolute; right: 12px; top: 12px; padding: 8px 14px; font-size: 16px; font-weight: 700; width: 250px; }
+  #stats .coins { font-size: 22px; }
+  .bar { height: 12px; border-radius: 7px; background: #c9b48a; overflow: hidden; margin: 2px 0 6px; border: 2px solid var(--edge); }
+  .bar i { display: block; height: 100%; border-radius: 4px; }
+  #orders { position: absolute; right: 12px; top: 196px; width: 282px; display: flex; flex-direction: column; gap: 7px; }
+  #orders .o { padding: 6px 12px; font-size: 14px; line-height: 1.35; border-width: 2px; }
+  #orders .o b { font-size: 15px; } #orders .o.ready { background: #d9efb9; } #orders .o.late { background: #f6cfc0; }
+  #orders .o.mine { outline: 3px solid var(--gold); }
+  #stock { position: absolute; right: 12px; bottom: 12px; padding: 6px 12px; font-size: 14px; font-weight: 700; max-width: 520px; text-align: right; }
+  #stock .zero { color: #a0322a; }
+  #help { position: absolute; left: 12px; bottom: 12px; padding: 6px 12px; font-size: 14px; }
+  #goal { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 6px 18px; font-size: 18px; font-weight: 800; white-space: nowrap;
+    background: #fff8e6; }
+  #goal:empty { display: none; }
+  #prompt { position: absolute; bottom: 120px; left: 50%; transform: translateX(-50%); padding: 8px 20px; font-size: 20px; font-weight: 800; white-space: nowrap; }
+  #prompt.no { background: #e9d3c0; opacity: .92; font-weight: 600; }
+  #prompt:empty { display: none; }
+  #toast { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; }
+  #toast div { background: #3b2716ee; color: #fff3d0; border-radius: 12px; padding: 7px 18px; font-size: 18px; font-weight: 700; animation: pop .25s; }
+  @keyframes pop { from { transform: scale(.7); opacity: 0; } }
+  #mini { position: absolute; bottom: 170px; left: 50%; transform: translateX(-50%); width: 520px; padding: 12px 20px 14px; text-align: center; display: none; }
+  #mini h3 { font-size: 22px; } #mini p { margin: 4px 0 8px; font-size: 15px; }
+  #miniBar { position: relative; height: 34px; border-radius: 10px; background: #8a6a45; border: 3px solid var(--edge); overflow: hidden; }
+  #miniZone { position: absolute; top: 0; bottom: 0; background: #63c15a; }
+  #miniZone::after { content: ""; position: absolute; left: 32%; right: 32%; top: 0; bottom: 0; background: #f2e04e; }
+  #miniCur { position: absolute; top: -3px; bottom: -3px; width: 8px; margin-left: -4px; background: #fff; border: 2px solid #3b2716; border-radius: 4px; }
+  #miniMsg { height: 26px; font-size: 20px; font-weight: 900; margin-top: 6px; }
+  #busy { position: absolute; bottom: 180px; left: 50%; transform: translateX(-50%); width: 320px; padding: 8px 16px 10px; text-align: center; font-weight: 800; display: none; }
+  #busy .bar { height: 14px; margin: 6px 0 0; } #busy .bar i { background: #e0a92e; }
+  #bubbles div { position: absolute; transform: translate(-50%, -100%); background: #fff; border: 3px solid var(--ink); border-radius: 14px; padding: 2px 10px;
+    font-size: 20px; font-weight: 900; white-space: nowrap; }
+  #dlgWrap { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: #1c141088; }
+  #dlgWrap.on { display: flex; }
+  #dlg { max-width: 620px; min-width: 380px; padding: 22px 30px; font-size: 19px; line-height: 1.5; text-align: center; }
+  #dlg h2 { font-size: 32px; margin-bottom: 8px; } #dlg .big { font-size: 60px; line-height: 1.1; }
+  #dlg .btns { display: flex; gap: 14px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+  #dlg table { margin: 8px auto; border-collapse: collapse; text-align: left; } #dlg td { padding: 3px 12px; }
+  #dlg .shop td { border-bottom: 2px dotted #c9b48a; } #dlg .off { opacity: .45; }
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 25; transition: opacity .6s; }
+  #err { position: fixed; left: 0; bottom: 0; z-index: 99; color: #fff; background: #a00; font: 13px monospace; white-space: pre-wrap; max-width: 100%; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div id="clock" class="panel"></div>
+  <div id="todo" class="panel"></div>
+  <div id="goal" class="panel"></div>
+  <div id="stats" class="panel"></div>
+  <div id="orders"></div>
+  <div id="stock" class="panel"></div>
+  <div id="help" class="panel"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; <kbd>←</kbd><kbd>→</kbd> or drag: turn the view &nbsp; wheel: zoom &nbsp; <kbd>Esc</kbd> menu</div>
+  <div id="toast"></div>
+  <div id="prompt" class="panel"></div>
+  <div id="mini" class="panel"><h3 id="miniTitle"></h3><p>Press <kbd>Space</kbd> when the white marker is in the green. Yellow is perfect!</p>
+    <div id="miniBar"><div id="miniZone"></div><div id="miniCur"></div></div><div id="miniMsg"></div></div>
+  <div id="busy" class="panel"><span id="busyText"></span><div class="bar"><i id="busyFill"></i></div></div>
+  <div id="bubbles"></div>
+</div>
+
+<div id="menu">
+  <h1>COBBLER <span>1500</span></h1>
+  <div class="sub">It is the year 1500. You are the town shoemaker. Do your chores, open your shop, and make the best shoes in town!</div>
+  <div class="row">
+    <button class="btn" id="btnCont">Keep playing</button>
+    <button class="btn" id="btnNew">New game</button>
+  </div>
+  <div class="panel how">
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp;·&nbsp; <kbd>Shift</kbd> run &nbsp;·&nbsp; <kbd>E</kbd> use things and talk &nbsp;·&nbsp; <kbd>Space</kbd> work with your tools<br>
+    <kbd>←</kbd><kbd>→</kbd> or drag the mouse to turn the view &nbsp;·&nbsp; mouse wheel zooms &nbsp;·&nbsp; <kbd>Esc</kbd> menu<br>
+    Follow the bouncing yellow marker if you are not sure what to do next.<br>
+    Become a <b>Master Cobbler</b> by filling all 5 stars. Don't let your stars run out!
+  </div>
+</div>
+
+<div id="dlgWrap"><div id="dlg" class="panel"></div></div>
+<div id="fade"></div>
+<div id="err"></div>
+
+<script>addEventListener('error', e => { document.getElementById('err').textContent += (e.message || e) + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno + '\n'; });
+addEventListener('unhandledrejection', e => { document.getElementById('err').textContent += 'rej: ' + (e.reason && e.reason.stack || e.reason) + '\n'; });</script>
+<script type="module" src="src/game.js"></script>
+</body>
+</html>
