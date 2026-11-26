@@ -15,7 +15,7 @@ your shop closes and that villager starts again.
 | --- | --- | --- |
 | 👞 **Joost** | Cobbler | Cut, stitch and hammer shoes and boots. Fetch water, chop wood and collect eggs first. |
 | 👗 **Marieke** | Dressmaker | Cut, dye, sew and press aprons, dresses and fine gowns. |
-| ⚒️ **Bram** | Blacksmith | Light the forge, pump the bellows, hammer hot iron and cool it in water. |
+| ⚒️ **Bram** | Blacksmith | Walk from your house to the smithy. Light the forge, pump the bellows, hammer hot iron and cool it in water. |
 | 🐴 **Fenna** | Stable keeper | Lead each horse round the yard to feed, water, brush and shoe it. |
 | 🍲 **Wouter** | Innkeeper | Run the Swan inn. Guests sit down, and you cook, pour cider and make up beds upstairs. |
 
@@ -27,7 +27,7 @@ be somebody else in the same village. The bots earn a few coins each work day.
 | Key | What it does |
 | --- | --- |
 | **W A S D** | Walk |
-| **Shift** | Run (it makes you tired faster) |
+| **Shift** | Run (it wears your health down faster) |
 | **E** | Use things, talk to people |
 | **Space** | Work with your tools in the little games |
 | **Left / Right** or drag the mouse | Turn the view |
@@ -54,7 +54,8 @@ The **yellow diamond** always shows where to go next.
 ### Shopping
 
 - **Marieke's dress shop** sells leather, thread, dye and cloth.
-- **Bram's smithy** sells nails, buckles and horseshoes.
+- **Bram's smithy** has a shop at the front. Lijsbet sells nails, buckles,
+  horseshoes, kitchen knives and swords. A sword hangs on your belt.
 - **Fenna's stable** sells milk, eggs and hay.
 - **The Swan inn** sells a bowl of hot stew, and a bed for the night upstairs.
 - **Joost the cobbler** sells walking shoes, so you can run without getting tired.
@@ -69,6 +70,28 @@ friends give you a lower price.
 
 On **Saturday and Sunday** nobody opens their shop. It is market day.
 
+### The blacksmith's smithy and family
+
+Bram does not live at work. His **smithy** has a shop at the front and a big
+workshop behind it, with the great forge, two anvils, a grindstone and a
+workbench. Three people work for him: **Hendrik** the journeyman, **Pim** the
+apprentice at the bellows, and **Lijsbet** in the shop.
+
+He lives in the **little house next door** with his wife **Anneke** and their
+children **Jan** and **Lotte**. Light the kitchen fire and cook a hot meal for
+everybody downstairs. The whole family sleeps in one big bedroom upstairs.
+
+### Health
+
+The red **Health** bar goes down through a long day. Work, running, going
+hungry and staying up late all wear it down. Hot meals and a good night's
+sleep bring it back.
+
+If it runs out, the day does not end. You get **sick from working too hard**
+and are carried home to bed. Your shop closes, and somebody nurses you with
+broth, herb tea and sleep until the bar is back to the mark. Anneke nurses
+Bram. Old Mother Trijn, the village healer, nurses everybody else.
+
 ## Install
 
 Open it from **ABVGames**, or run `bin/cobbler` in this folder.
@@ -80,7 +103,8 @@ nothing to build.
 
 - `src/jobs.js` holds every job as plain facts: where things stand, what is
   made, and which little game each step uses. Add a new job there first.
-- `src/shops.js` builds the dress shop, smithy, stable and inn.
+- `src/shops.js` builds the dress shop, smithy, stable, inn and the
+  blacksmith's house.
   `src/world.js` builds the cobbler's house, and `src/town.js` the rest of
   the village.
 - `src/game.js` runs the day for whoever you play. `src/minigames.js` has the

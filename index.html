@@ -75,6 +75,10 @@
     font-size: 20px; font-weight: 900; white-space: nowrap; }
   #dlgWrap { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: #1c141088; }
   #dlgWrap.on { display: flex; }
+  #dlgWrap.low { align-items: flex-end; background: #1c141030; padding-bottom: 26px; box-sizing: border-box; }
+  #dlg small { display: block; font-size: 15px; opacity: .8; }
+  .bar.wide { height: 18px; width: 340px; margin: 6px auto; position: relative; }
+  .bar.wide::after { content: ""; position: absolute; left: 60%; top: 0; bottom: 0; width: 3px; background: var(--ink); }
   #dlg { max-width: 680px; min-width: 380px; padding: 22px 30px; font-size: 19px; line-height: 1.5; text-align: center; }
   #dlg h2 { font-size: 32px; margin-bottom: 8px; } #dlg .big { font-size: 60px; line-height: 1.1; }
   #dlg .btns { display: flex; gap: 14px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }

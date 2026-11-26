@@ -59,7 +59,7 @@ let V = null, S = null, J = JOBS.cobbler, mode = 'menu', dlg = null, mini = null
 let custs = [], hudT = 0, time = 0, wasHome = true;
 const ZERO_FOOD = { bread: 0, cheese: 0, meal: 0, egg: 0, broth: 0, cabbage: 0, apple: 0, milk: 0, honey: 0 };
 const newChar = job => ({
-  job, day: 1, hour: 6, coins: 10, rep: 35, hunger: 70, energy: 100,
+  job, day: 1, hour: 6, coins: 10, rep: 35, hunger: 70, health: 100, hearth: 0, sick: false, care: 0,
   stock: { ...JOBS[job].stock }, food: { ...ZERO_FOOD, ...JOBS[job].food }, water: 0, fuel: 0, basket: {},
   orders: [], nextId: 1, shopOpen: false, chores: {}, eggsReady: 3, dust: [1, 1, 1, 1],
   carry: null, nextCust: 0.3, market: false, won: false, served: 0, friends: {}, gifted: {}, room: 0, shoes: 0, stamp: 1,
@@ -68,6 +68,7 @@ const newChar = job => ({
 const newVillage = () => ({ v: 2, day: 1, hour: 6, who: null, chars: Object.fromEntries(JOB_KEYS.map(k => [k, newChar(k)])) });
 function fixChar(c, job) {
   const n = newChar(job);
+  if (c.health === undefined && c.energy !== undefined) c.health = c.energy;     // saves from when health was called energy
   for (const k in n) c[k] ??= n[k];
   c.job = job; c.food = { ...ZERO_FOOD, ...c.food }; c.stock = { ...Object.fromEntries(Object.keys(n.stock).map(k => [k, 0])), ...c.stock };
   return c;
@@ -103,7 +104,7 @@ const have = k => k === 'water' ? S.water : ITEM[k].food ? (S.food[k] ?? 0) : (S
 const give = (k, n) => { if (k === 'water') S.water += n; else { const b = ITEM[k].food ? S.food : S.stock; b[k] = (b[k] ?? 0) + n; } };
 const lacks = m => Object.keys(m).filter(k => have(k) < m[k]).map(k => ITEM[k].n.toLowerCase());
 const inBox = (b, x = pl.x, z = pl.z, m = 0) => x > b[0] - m && x < b[2] + m && z > b[1] - m && z < b[3] + m;
-const inHome = () => inBox(J.home ?? J.box);
+const inHome = () => inBox(J.home ?? J.box) || inBox(J.box);
 const indoors = () => W.interiors.some(b => inBox(b.box));
 const clock = h => { const hh = Math.floor(h) % 24, mm = Math.floor((h % 1) * 6) * 10; return `${(hh + 11) % 12 + 1}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'am' : 'pm'}`; };
 const dueText = o => J.seated ? 'right now!' : o.dueDay < S.day || o.late ? 'LATE!' : o.dueDay === S.day ? 'today' : o.dueDay === S.day + 1 ? 'tomorrow' : 'on ' + WD[wd(o.dueDay)];
@@ -154,6 +155,11 @@ function sync() {
     if (!h) { const [x, z] = W.shops.horseSpots[w.slot]; h = { g: animal('horse', w.coat), x, z, rot: 0, ph: 0 }; scene.add(h.g); horses.set(id, h); }
     h.follow = w.follow; h.slot = w.slot;
   }
+  const belt = player.userData.belt ??= player.add(new THREE.Group()).children.at(-1); belt.clear();
+  if (have('sword') > 0) {           // a sword you bought hangs at your side
+    const sw = new THREE.Group(); put(sw, box(0.06, 0.75, 0.03, 0xc8ccd2), 0, -0.4, 0); put(sw, box(0.26, 0.05, 0.06, 0x9a7a2a), 0, 0, 0); put(sw, box(0.06, 0.18, 0.05, 0x6b4a2b), 0, 0.11, 0);
+    put(belt, sw, -0.37, 0.8, 0.02).rotation.x = 0.4;
+  }
   const hd = player.userData.hold; hd.clear();
   const c = S.carry;
   if (c?.t === 'bucket') { put(hd, cyl(0.2, 0.32, 0x8a5a33, 10, 0.25), 0, 0, 0); if (c.w > 0) put(hd, cyl(0.22, 0.03, 0x4aa3d9, 10), 0, -0.1 + c.w * 0.06, 0); }
@@ -169,8 +175,8 @@ function addRep(n) {
 }
 
 // ---------- dialogs ----------
-function openDlg(html, btns) {
-  dlg = { btns };
+function openDlg(html, btns, low) {
+  dlg = { btns }; $('dlgWrap').classList.toggle('low', !!low);
   $('dlg').innerHTML = html + '<div class="btns"></div>';
   btns.forEach((b, i) => {
     const el = document.createElement('button'); el.className = 'btn' + (b.plain ? ' plain' : '');
@@ -186,8 +192,8 @@ function pressDlg(i) {
 
 // ---------- working: the little games and the wait bar ----------
 initMini($('mg'));
-// Shaky hands: being worn out or starving makes every job harder.
-const clumsy = () => 1 + (S.energy < 30 ? 0.6 : 0) + (S.hunger < 15 ? 0.4 : 0);
+// Shaky hands: being poorly or starving makes every job harder.
+const clumsy = () => 1 + (S.health < 30 ? 0.6 : 0) + (S.hunger < 15 ? 0.4 : 0);
 function startMini(type, title, help, cfg, onDone) {
   cfg = { clumsy: clumsy(), ...cfg };
   if (AUTO) return onDone(autoResult(type, cfg));
@@ -197,7 +203,7 @@ function startMini(type, title, help, cfg, onDone) {
 }
 function endMini(r) {
   const m = mini; mini = null; $('mini').style.display = 'none';
-  S.energy -= 1.5 + 2.5 * (r.ouch ?? 0);
+  S.health -= 1.6 + 3 * (r.ouch ?? 0);
   m.onDone(r);
 }
 function startBusy(sec, text, done, snd) {
@@ -208,7 +214,8 @@ function startBusy(sec, text, done, snd) {
 // ---------- things you can use ----------
 // A thing with `job` only works for that villager. `notJob` works for everybody else. `level` 1 is upstairs.
 const things = [], dustG = [];
-const thing = (name, [x, z], r, info, o = {}) => things.push({ name, x, z, r, info, ...o });
+const thing = (name, [x, z], r, info, o = {}) => { const t = { name, x, z, r, info, ...o }; things.push(t); return t; };
+const npcT = {};
 const full = { t: 'Your hands are full.' };
 const need = t => ({ t });
 const drawWater = () => startMini('crank', '🪣 Wind up the bucket',
@@ -272,7 +279,7 @@ for (const k of JOB_KEYS) {
     if (!f) return need('No food! Buy bread from the baker at the market, or eat at the inn.');
     if (S.hunger > 92) return need('You are full.');
     return { t: `Eat ${FOOD[f].n}`, act: () => startBusy(1.8, 'Eating…', () => {
-      S.food[f]--; S.hunger = Math.min(100, S.hunger + FOOD[f].v); S.chores[S.hour >= 16 ? 'supper' : 'eat'] = 1; jingle([523, 659]); sync(); }, 'munch') };
+      S.food[f]--; S.hunger = Math.min(100, S.hunger + FOOD[f].v); S.health = Math.min(100, S.health + (f === 'meal' ? 10 : 4)); S.chores[S.hour >= 16 ? 'supper' : 'eat'] = 1; jingle([523, 659]); sync(); }, 'munch') };
   }, o);
   P.dust.forEach((p, i) => {
     thing(`${k}:dust${i}`, p, 1.4, () => S.dust[i] && !S.carry ? {
@@ -330,24 +337,47 @@ for (const k of JOB_KEYS) {
   thing(k + ':sleep', P.bed, 1.8, () => {
     if (S.carry) return null;
     if (S.shopOpen) return need(`Close the ${J.shop} before you go to bed.`);
-    if (S.hour >= 18 || S.energy < 25 || (weekend(S.day) && S.hour >= 10)) return { t: 'Go to sleep', act: () => endDay(false) };
+    if (S.hour >= 18 || S.health < 25 || (weekend(S.day) && S.hour >= 10)) return { t: 'Go to sleep', act: () => endDay(false) };
     return need('Too early for bed. You can sleep after 6 in the evening.');
   }, { job: k, level: Jk.bedLevel });
   if (Jk.supplies) thing(k + ':chest', P.chest, 1.6, () => S.carry ? null : { t: 'Order supplies', act: () => shopDlg({
     title: k === 'inn' ? 'Cellar chest' : 'Supply chest', intro: 'Leave your coins here, and the trade barge brings what you need.', items: J.supplies, direct: true }) }, o);
   // the bot who does this job when you are somebody else
-  thing(k + ':npc', Jk.npc.talk, 2.4, () => awake() ? { t: `Talk to ${Jk.name} the ${Jk.title}`, act: () => npcDlg(k) } : need(`${Jk.name} has gone to bed.`), { notJob: k });
+  npcT[k] = thing(k + ':npc', Jk.npc.talk, 2.4, () => awake() ? { t: `Talk to ${Jk.name} the ${Jk.title}`, act: () => npcDlg(k) } : need(`${Jk.name} has gone to bed.`), { notJob: k });
 }
-// --- the inn: stairs, a bed for guests, and the seats where the innkeeper serves ---
+// --- stairs: in the inn and in the blacksmith's house ---
+const STAIRS = [{ name: 'stairs', box: JOBS.inn.box, foot: JOBS.inn.P.stairs, top: JOBS.inn.P.stairsTop, up: [13.0, -3.2], down: [13.1, 2.7] },
+  { name: 'home:stairs', box: JOBS.smith.home, foot: JOBS.smith.P.stairs, top: JOBS.smith.P.stairsTop, up: [35.1, -13.3], down: [35.15, -7.3] }];
+// You climb by walking onto the first step. No button needed. You must step off again before the stairs take you back.
+function autoStairs() {
+  const st = STAIRS.find(s => { const [x, z] = pl.level ? s.top : s.foot; return Math.hypot(pl.x - x, pl.z - z) < 0.65; });
+  if (!st) { pl.onStairs = false; return; }
+  if (pl.onStairs) return;
+  [pl.x, pl.z] = pl.level ? st.down : st.up; pl.level = 1 - pl.level; pl.onStairs = true;
+  for (let i = 0; i < 4; i++) setTimeout(() => noise(0.05, 0.05, 300), i * 110);
+}
+// --- the blacksmith cooks for his family on the kitchen fire at home ---
+thing('smith:hearth', JOBS.smith.P.hearth, 1.5, () => {
+  if (S.carry) return null;
+  if (S.hearth <= 0) return { t: 'Light the kitchen fire', act: () => startBusy(1.6, 'Lighting the fire…', () => { S.hearth = 12; sfx(180, 0.5, 'sawtooth', 0.04, 300); toast('The kitchen fire is crackling. Now you can cook!', 1); sync(); }, 'crank') };
+  const k = ['cabbage', 'egg'].find(k => S.food[k] > 0);
+  if (!k) return need('Nothing to cook. Buy cabbage at the market, or eggs from Fenna at the stable.');
+  return { t: `Cook a hot meal for the family (1 ${k})`, act: () => startMini('pot', '🍲 Fill the cooking pot',
+    'Move your hand with <kbd>A</kbd> <kbd>D</kbd> or the mouse. Press <kbd>Space</kbd> to drop each thing into the swinging pot. Miss, and it falls in the fire!',
+    { speed: 1.2, ...(k === 'cabbage' ? { items: ['🥬', '🧅', '🌿'] } : {}) }, r => {
+      S.food[k]--;
+      if (r.hits >= 2 && (k !== 'egg' || r.egg)) { S.food.meal += 2; jingle([392, 494, 587]); toast('A big pot for the whole family! Two hot meals are ready. Eat at the table.', 1); }
+      else if (r.hits) { S.food.broth++; toast('Half of it fell in the fire. You made thin broth.'); }
+      else toast('Everything fell in the fire! What a waste.');
+      sync(); }) };
+}, { job: 'smith' });
+// --- the inn: a bed for guests, and the seats where the innkeeper serves ---
 {
   const P = JOBS.inn.P;
-  const climb = (level, [x, z]) => () => { pl.level = level; pl.x = x; pl.z = z; for (let i = 0; i < 4; i++) setTimeout(() => noise(0.05, 0.05, 300), i * 110); };
-  thing('stairs', P.stairs, 1.4, () => ({ t: 'Go upstairs', act: climb(1, [13.0, -3.2]) }));
-  thing('stairsTop', P.stairsTop, 1.4, () => ({ t: 'Go downstairs', act: climb(0, [13.1, 2.7]) }), { level: 1 });
   thing('inn:guestbed', P.guestBed, 1.8, () => {
     if (S.room !== S.day) return need('A guest bed. Rent a room from Wouter the innkeeper downstairs.');
     if (S.shopOpen) return need(`Close your ${J.shop} before you go to bed.`);
-    if (S.hour >= 18 || S.energy < 25) return { t: 'Go to sleep in your rented bed', act: () => endDay(false, true) };
+    if (S.hour >= 18 || S.health < 25) return { t: 'Go to sleep in your rented bed', act: () => endDay(false, true) };
     return need('Your rented bed. You can sleep after 6 in the evening.');
   }, { notJob: 'inn', level: 1 });
   P.seats.forEach((p, i) => thing('inn:seat' + i, p, 1.7, () => {
@@ -361,6 +391,134 @@ for (const st of W.stalls) thing('stall-' + st.key, st.pos, 2, () => st.open
   ? { t: `Shop at ${STALL[st.key].who}`, act: () => { S.market = true; const d = STALL[st.key]; shopDlg({ title: `${cap(d.who).replace('The ', '')}'s ${st.key === 'peddler' ? 'cart' : 'stall'}`,
       intro: d.mult ? 'I come by on work days with things for your trade. My prices are high!' : '', items: st.key === 'peddler' ? J.peddler : d.items, mult: d.mult }); } }
   : need(st.key === 'peddler' ? 'The peddler only comes by on work days.' : `${cap(STALL[st.key].who)} is only here on Saturday and Sunday.`));
+
+// ---------- the blacksmith's family, and the people who work in his smithy ----------
+const FOLK = {
+  hendrik: { name: 'Hendrik', role: 'the journeyman', mine: 'your journeyman', seed: 1.7, look: { tunic: 0x5a6a4a, legs: 0x3a3028, hair: 0xb9862f, apron: 0x3a2a1c, skin: 0xf3c9a0 },
+    say: ['Mind the sparks! This will be a plough for Farmer Klaas.', 'Seven years I have worked for master Bram. One day I will have a forge of my own.'],
+    sayMe: ['The horseshoes are nearly done, master.', 'A good hot fire today, master Bram!', 'I will make the nails for the shop. You take the orders.'] },
+  pim: { name: 'Pim', role: 'the apprentice', mine: 'your apprentice', s: 0.82, seed: 3.1, look: { tunic: 0x9a5a3a, legs: 0x4a3b2a, hair: 0xd9a441, apron: 0x3a2a1c, hat: 'cap', hatColor: 0x5a4632 },
+    say: ['I pump the bellows all day long. My arms are as strong as an ox!', 'When I am big I will make swords for knights.'],
+    sayMe: ['I can keep the fire hot all day, master!', 'Master, when may I hammer a real sword?', 'Puff, puff, puff… the bellows never sleep!'] },
+  lijsbet: { name: 'Lijsbet', role: 'the shop keeper', mine: 'your shop keeper', seed: 5.2, r: 2.3, look: { tunic: 0x3f7d6b, legs: 0x3b3024, hair: 0x5a2f18, skirt: true, hat: 'coif', apron: 0xf4efe2, skin: 0xf3c9a0 },
+    sayMe: ['I will mind the shop, master Bram. You look after the special orders.', 'The swords on the wall bring everybody in to look!', 'A farmer bought ten bags of nails this morning.'] },
+  wife: { name: 'Anneke', role: 'the blacksmith\'s wife', mine: 'your wife', seed: 0.4, look: { tunic: 0x4a6a8a, legs: 0x3b3024, hair: 0xb9862f, skirt: true, hat: 'coif', apron: 0xf4efe2, skin: 0xf3c9a0 },
+    say: ['Good day! Bram is at the smithy next door. The shop at the front sells nails and swords.', 'Mind the children, they run about like chickens!'],
+    sayMe: ['Supper tastes best when you cook it, Bram!', 'Do not work too hard, my dear. Come home before dark.', 'Jan wants to be a smith like you. Lotte wants to be a knight!'] },
+  jan: { name: 'Jan', role: 'the blacksmith\'s son', mine: 'your son', s: 0.62, seed: 2.2, look: { tunic: 0x8a3a2a, legs: 0x4a3b2a, hair: 0x2a1a10 },
+    say: ['My papa makes swords for knights!', 'Can you run faster than me? Nobody can!'],
+    sayMe: ['Papa! Can I pump the bellows when I am big?', 'Papa, look how fast I can run!', 'Will you make me a little sword, Papa? A wooden one is fine.'] },
+  lotte: { name: 'Lotte', role: 'the blacksmith\'s daughter', mine: 'your daughter', s: 0.52, seed: 4.4, look: { tunic: 0xd9a441, legs: 0x4a3b2a, hair: 0x8a4a1c, skirt: true, skin: 0xf3c9a0 },
+    say: ['I am four! And I have a wooden horse.', 'Papa is the strongest man in the whole village.'],
+    sayMe: ['Papa, Papa! Lift me up!', 'I drew a horse in the ash, Papa.', 'Papa, your face is all black again!'] },
+};
+for (const k in FOLK) {
+  const f = FOLK[k]; f.g = makePerson(f.look); f.g.scale.setScalar(f.s ?? 1); f.g.visible = false; scene.add(f.g);
+  f.t = thing('folk:' + k, [0, 0], f.r ?? 1.7, () => folkTalk(k), { level: -1 });
+}
+const healer = makePerson(LOOKS[4]); healer.visible = false; scene.add(healer);       // Old Mother Trijn nurses everybody who has no family
+const nurse = () => S.job === 'smith' ? 'Anneke' : 'Old Mother Trijn';
+// Where everybody is at this time of day. `me` is true when you are playing the blacksmith.
+function folkSpot(k, h, we, me) {
+  const work = !we && h >= 7 && h < 18;
+  if (k === 'hendrik') return work ? { x: 32.0, z: -7.5, rot: 0, pose: 'hammer', spark: [32.0, -6.7], soft: 0.45 } : null;
+  if (k === 'pim') return work ? { x: 27.6, z: -9.6, rot: Math.PI, pose: 'pump' } : null;
+  if (k === 'lijsbet') return work ? { x: 27.3, z: 2.1, rot: 0 } : null;
+  if (k === 'wife') {
+    if (me && S.sick) { const [x, z] = J.P.bed, [bx, bz] = J.P.bedAt; return { x, z, level: 1, rot: Math.atan2(bx - x, bz - z) }; }
+    return h >= 6.5 && h < 20.5 ? { x: 36.5, z: -11.8, rot: 0.5 } : { x: 38.8, z: -6.7, level: 1, lie: 1, by: 0.74 };
+  }
+  const i = k === 'jan' ? 0 : 1;
+  if (h < 7 || h >= 19.5) return { x: 39.0, z: i ? -9.9 : -12.0, level: 1, lie: -1, by: 0.52 };
+  if (h < 8.5 || (h >= 12 && h < 13.5) || h >= 17.5) return i ? { x: 38.3, z: -10.2, rot: Math.PI, pose: 'sit' } : { x: 37.5, z: -8.6, rot: 0, pose: 'sit' };
+  const a = time * 1.5 + i * Math.PI;                  // the rest of the day they chase each other round and round outside
+  return { x: 37.2 + Math.sin(a) * 1.4, z: -3.3 + Math.cos(a) * 0.9, rot: Math.atan2(Math.cos(a) * 1.4, -Math.sin(a) * 0.9), pose: 'run' };
+}
+function bramSpot(h, we) {
+  if (!we && h >= 7 && h < 18) { const n = JOBS.smith.npc; return { x: n.pos[0], z: n.pos[1], rot: n.rot, pose: 'hammer', spark: n.talk }; }
+  return h >= 6.5 && h < 21 ? { x: 36.6, z: -9.4, rot: Math.PI / 2 } : { x: 37.8, z: -6.7, level: 1, lie: 1, by: 0.74 };
+}
+// Put a person where their day has taken them: standing, hammering, pumping, sitting, running, or asleep in bed.
+function placeFolk(g, s, sc = 1, seed = 0) {
+  const u = g.userData;
+  if (!s) { g.visible = false; return; }
+  const y0 = s.level ? UP_Y : 0;
+  g.visible = !s.level || W.shops.homeMid.visible;
+  u.legL.rotation.x = u.legR.rotation.x = 0;
+  if (s.lie) {
+    g.rotation.set(s.lie * Math.PI / 2, s.lie > 0 ? Math.PI : 0, 0); g.position.set(s.x, y0 + s.by + 0.19 * sc, s.z - s.lie * 0.9 * sc);
+    u.armL.rotation.x = u.armR.rotation.x = 0; return;
+  }
+  g.rotation.set(0, s.rot ?? 0, 0); g.position.set(s.x, y0, s.z);
+  if (s.pose === 'run') { animPerson(g, time * 13 + seed, 1.2); g.position.y = y0 + Math.abs(Math.sin(time * 6.5 + seed)) * 0.06; }
+  else if (s.pose === 'sit') { g.position.y = y0 + 0.5 - 0.7 * sc; u.legL.rotation.x = u.legR.rotation.x = -1.5; u.armL.rotation.x = -0.5; u.armR.rotation.x = -0.9 - Math.max(0, Math.sin(time * 1.1 + seed)) * 0.9; }
+  else if (s.pose === 'pump') u.armL.rotation.x = u.armR.rotation.x = -1.5 - Math.sin(time * 2.4) * 0.5;
+  else if (s.pose === 'hammer') {      // three blows, then a look at the work
+    const cyc = (time * 1.5 + seed) % 5, f = cyc % 1, striking = cyc < 3;
+    u.armR.rotation.x = striking ? -0.7 - 1.7 * Math.abs(Math.cos(f * Math.PI)) : -0.5; u.armL.rotation.x = -0.7;
+    if (striking && f >= 0.5 && (u.hitF ?? 0) < 0.5) {
+      const [sx, sz] = s.spark, d = Math.hypot(pl.x - sx, pl.z - sz);
+      if (mode === 'play' && d < 28) { const v = 0.05 * (1 - d / 28) ** 2 * (s.soft ?? 1) * (mini || dlg ? 0.3 : 1); sfx(1250 + rand(-60, 60), 0.14, 'square', v, -200); noise(0.05, v * 1.4, 3500); }
+      if (mode === 'menu' || d < 40) burst(sx, 1.0, sz, 0xffc23a, 4);
+    }
+    u.hitF = f;
+  } else { u.armR.rotation.x = -0.6 + Math.sin(time * 2.2 + seed) * 0.35; u.armL.rotation.x = -0.4 + Math.sin(time * 1.3 + seed) * 0.15; g.rotation.y = (s.rot ?? 0) + Math.sin(time * 0.5 + seed) * 0.3; }
+}
+function folkTalk(k) {
+  const f = FOLK[k], me = S.job === 'smith';
+  if (k === 'lijsbet' && !me) return { t: 'Shop at the smithy with Lijsbet', act: () => npcDlg('smith', { title: 'The smithy shop', hello: 'Good day! I am Lijsbet. Everything here was made by master Bram and his men: nails, buckles, horseshoes, knives and swords.' }) };
+  return { t: `Talk to ${f.name}, ${me ? f.mine : f.role}`, act: () => chat(k) };
+}
+function chat(k) {
+  const f = FOLK[k], me = S.job === 'smith', kid = k === 'jan' || k === 'lotte', bye = { label: 'Goodbye <kbd>E</kbd>', keys: ['KeyE', 'Enter', 'Escape'] };
+  let text = pick(me ? f.sayMe : f.say), note = '';
+  sfx(kid ? 700 : 500, 0.08, 'triangle', 0.06); sfx(kid ? 880 : 640, 0.1, 'triangle', 0.05);
+  if (k === 'wife' && me && S.care !== S.day) {       // once a day Anneke looks after you
+    const pale = S.health < 50; S.care = S.day; S.health = Math.min(100, S.health + (pale ? 12 : 6)); hudT = 0;
+    text = pale ? 'You look so pale, Bram! You work too hard. Sit down and drink this warm milk.' : 'There you are, my dear! Here is a kiss for luck. Do not work too hard today.';
+    note = '<br><br>You feel better. ❤️';
+  }
+  const toy = kid && me && have('toy') > 0 && S.toy !== S.day;
+  openDlg(`<h2>${f.name}</h2>"${text}"${note}`, toy ? [{ label: '🎁 Give a wooden toy', keys: ['KeyG'], fn: () => {
+    give('toy', -1); S.toy = S.day; S.health = Math.min(100, S.health + 5); jingle([660, 880, 1047]); toast(`${f.name} hugs you tight. "Thank you, Papa!" ❤️`, 1); sync(); } }, { ...bye, plain: 1 }] : [bye]);
+}
+
+// ---------- working too hard: sick in bed ----------
+function toBed() { [pl.x, pl.z] = J.P.bed; pl.level = J.bedLevel | 0; pl.moving = 0; cam.dist = Math.min(cam.dist, 9.5); wasHome = inHome(); }
+function getSick() {
+  if (sleeping || S.sick) return;
+  sleeping = true; S.sick = true; S.health = 0;
+  mini = busy = null; stopMini(); $('mini').style.display = $('busy').style.display = 'none';
+  $('fade').style.opacity = 1; sfx(330, 0.6, 'sine', 0.06, -150);
+  const lie = () => {
+    const o = held(); if (o) o.where = 'shelf';
+    S.carry = null; S.shopOpen = false;
+    // your customers hear that you are poorly, and come back another day
+    if (J.seated) S.orders = []; else for (const o of S.orders) if (o.dueDay <= S.day) { o.dueDay = nextWork(S.day); o.visited = false; o.pickupHour = rand(9.5, 15); }
+    [...custs].forEach(removeCust);
+    toBed(); sleeping = false; $('fade').style.opacity = 0; sync();
+    sickDlg(`You worked too hard and got <b>sick</b>! Your neighbours carried you home to bed, and your ${J.shop} is closed.<br><b>${nurse()}</b>, ${S.job === 'smith' ? 'your wife, sits by your bed' : 'the village healer, has come'} to nurse you back to health.`);
+  };
+  AUTO ? lie() : setTimeout(lie, 900);
+}
+function sickDlg(text) {
+  const who = nurse(), hp = Math.round(S.health);
+  const cure = (label, hours, plus, say, fn) => ({ label, stay: 1, fn: () => {
+    S.hour += hours; S.hunger = Math.max(0, S.hunger - hours * 4); S.health = Math.min(100, S.health + plus); fn?.(); jingle([440, 554, 659], 0.12, 'sine', 0.06); hudT = 0;
+    if (S.health >= 60) {
+      S.sick = false;
+      openDlg(`<div class="big">🌤️</div><h2>You feel better!</h2>${say}<br><br>The fever is gone and you can get up. Thank ${who}!<br>Eat well, sleep at night, and do not work too hard.`,
+        [{ label: 'Get up <kbd>E</kbd>', keys: ['KeyE', 'Enter', 'Space', 'Escape'], fn: () => { pl.rot = 0; sync(); } }], 1);
+    } else if (S.hour >= 21) { dlg = null; $('dlgWrap').classList.remove('on'); endDay(false); }
+    else sickDlg(say);
+  } });
+  const food = Object.keys(FOOD).find(f => S.food[f] > 0);
+  openDlg(`<h2>🤒 Bed rest</h2>${text}<br>❤️ Health<div class="bar wide"><i style="width:${hp}%;background:#e0566f"></i></div><small>${clock(S.hour)} · You can get up when the bar reaches the mark.</small>`, [
+    cure('🍲 Eat hot broth', 1, 22, `${who} fed you hot broth with a wooden spoon.`, () => { if (food) S.food[food]--; S.hunger = Math.min(100, S.hunger + 45); }),
+    cure('🌿 Drink herb tea', 1, 16, `${who} made tea with honey and herbs from the garden.`),
+    cure('😴 Sleep a while', 2, 26, `${who} tucked you in, and you slept like a log.`),
+  ], 1);
+}
 
 function nearThing() {
   let best = null, bd = 99, bestOk = false;
@@ -397,7 +555,7 @@ function runStep(o, name, st, m) {
       if (st.game === 'rub' && r.smear) waste(wk, 1, wtext);
       if (st.game === 'pour' && r.spilled) waste(wk, r.spilled, wtext);
     }
-    if (r.ouch) toast('Ouch! That hurt. You feel more tired.');
+    if (r.ouch) toast('Ouch! That hurt.');
     finish(q);
   });
   sync();
@@ -409,7 +567,7 @@ function shopDlg(def) {
   const friend = def.npc && (S.friends[def.npc] ?? 0) >= 3;
   const cost = p => Math.max(1, Math.round(p * (def.mult ?? 1) * (friend ? 0.75 : 1)));
   const rows = [...def.items.map(k => ({ n: ITEM[k].n, p: cost(ITEM[k].p), note: `you have ${have(k) + (S.basket[k] ?? 0)}`,
-    fn: () => { if (def.direct || ITEM[k].gift) give(k, 1); else S.basket[k] = (S.basket[k] ?? 0) + 1; } })), ...(def.extras ?? []).map(e => ({ ...e, p: cost(e.p) }))];
+    fn: () => { if (def.direct || ITEM[k].gift || ITEM[k].keep) give(k, 1); else S.basket[k] = (S.basket[k] ?? 0) + 1; } })), ...(def.extras ?? []).map(e => ({ ...e, p: cost(e.p) }))];
   const hearts = def.npc ? `<br>${'❤️'.repeat(S.friends[def.npc] ?? 0)}${'🤍'.repeat(5 - (S.friends[def.npc] ?? 0))}${friend ? ' Friends get a lower price!' : ''}` : '';
   const gift = def.npc && S.gifted[def.npc] !== S.day && (S.friends[def.npc] ?? 0) < 5 ? Object.keys(ITEM).find(k => ITEM[k].gift && have(k) > 0) : null;
   const tr = rows.map((r, i) => `<tr class="${S.coins < r.p || r.off ? 'off' : ''}"><td><kbd>${i + 1}</kbd></td><td><b>${r.n}</b></td><td>${r.p} 🪙</td><td>${r.note ?? ''}</td></tr>`).join('');
@@ -424,14 +582,14 @@ function shopDlg(def) {
     { label: 'Done', plain: 1, keys: ['Escape', 'KeyE', 'Enter'] }]);
 }
 // Talking to a villager who is played by a bot.
-function npcDlg(k) {
+function npcDlg(k, who) {
   const Jk = JOBS[k];
   sfx(500, 0.08, 'triangle', 0.06); sfx(640, 0.1, 'triangle', 0.05);
-  const make = () => ({ title: `${Jk.name} the ${Jk.title}`, intro: `"${Jk.hello}"`, items: Jk.sells ?? [], npc: k, remake: make,
+  const make = () => ({ title: who?.title ?? `${Jk.name} the ${Jk.title}`, intro: `"${who?.hello ?? Jk.hello}"`, items: Jk.sells ?? [], npc: k, remake: make,
     extras: k === 'cobbler' ? [{ n: 'Walking shoes', p: 10, off: S.shoes >= S.day, note: S.shoes >= S.day ? 'you are wearing them' : 'run for 4 days without getting tired',
       fn: () => { S.shoes = S.day + 3; toast('New shoes! Now you can run and run.', 1); } }]
     : k === 'inn' ? [{ n: 'Bowl of hot stew', p: 3, off: S.hunger > 92, note: S.hunger > 92 ? 'you are full' : 'eat it right now',
-      fn: () => { S.hunger = Math.min(100, S.hunger + 70); S.chores[S.hour >= 16 ? 'supper' : 'eat'] = 1; toast('Mmm! Hot stew by the fire.', 1); } },
+      fn: () => { S.hunger = Math.min(100, S.hunger + 70); S.health = Math.min(100, S.health + 10); S.chores[S.hour >= 16 ? 'supper' : 'eat'] = 1; toast('Mmm! Hot stew by the fire.', 1); } },
     { n: 'Bed for the night', p: 6, off: S.room === S.day, note: S.room === S.day ? 'your bed is ready upstairs' : 'sleep upstairs, breakfast included',
       fn: () => { S.room = S.day; toast('Your bed is upstairs. Sleep well!', 1); } }] : [] });
   shopDlg(make());
@@ -571,7 +729,7 @@ function updateCusts(dt, dtH) {
 // ---------- day and night ----------
 // Reset the things that start fresh every morning.
 function dayReset(c, forced) {
-  c.hour = 6; c.energy = forced ? 70 : 100; c.hunger = Math.max(12, c.hunger - 22);
+  c.hour = 6; c.health = clamp((c.health ?? 100) + (forced ? 20 : c.hunger < 15 ? 30 : 50), 0, 100); c.hunger = Math.max(12, c.hunger - 22); c.hearth = 0;
   c.chores = {}; c.eggsReady = 3; c.dust = [1, 1, 1, 1]; c.fuel = 0; c.shopOpen = false; c.market = false; c.nextCust = rand(0.3, 0.9);
   c.today = { earned: 0, done: 0, lost: 0 }; c.carry = null;
   if (JOBS[c.job].seated) c.orders = [];
@@ -584,7 +742,9 @@ function endDay(forced, atInn) {
   $('fade').style.opacity = 1; sfx(330, 0.6, 'sine', 0.06, -150);
   setTimeout(() => {
     const lines = [];
-    if (forced) lines.push('You were so tired that you fell asleep on your feet!');
+    if (forced) lines.push('You stayed up far too late, and fell asleep on your feet!');
+    if (S.sick) lines.push(`${nurse()} looks after you all through the night.`);
+    if (S.job === 'smith' && S.chores.open && !weekend(S.day)) { const n = 3 + Math.floor(rand(0, 5)); S.coins += n; S.today.earned += n; S.total.earned += n; lines.push(`Lijsbet sold nails and horseshoes in the front shop: <b>+${n} 🪙</b>`); }
     if (atInn) lines.push('You slept in a soft bed at the Swan, and breakfast was waiting when you woke.');
     if (S.shopOpen) { S.shopOpen = false; if (S.food.bread > 0) { S.food.bread--; lines.push(`You forgot to close the ${J.shop}. Mice crept in and ate a loaf of bread!`); } }
     let missed = 0;
@@ -605,12 +765,15 @@ function newDay(forced, atInn) {
     if (!weekend(V.day)) { const n = Math.floor(rand(3, 11)); c.coins += n; c.total.earned += n; c.total.made++; c.rep = clamp(c.rep + pick([-1, 0, 0, 1, 1]), 15, 90); }
   }
   S.day++; V.day = S.day; V.hour = 6; dayReset(S, forced);
-  if (atInn) S.hunger = Math.min(100, S.hunger + 45);
+  if (atInn) { S.hunger = Math.min(100, S.hunger + 45); S.health = Math.min(100, S.health + 10); }
+  const wasSick = S.sick; S.sick = wasSick && S.health < 40;
   [...custs].forEach(removeCust);
   wakeAt(atInn);
   sleeping = false; $('fade').style.opacity = 0; sync(); save();
   jingle([523, 659, 784, 659, 1047], 0.13, 'sawtooth', 0.04);
   toast(`Good morning! It is ${WD[wd(S.day)]}.`, 1);
+  if (S.sick) { toBed(); sickDlg(`You are still poorly this morning. ${nurse()} is here with breakfast.`); }
+  else if (wasSick) toast('A good long sleep, and you feel well again!', 1);
 }
 function wakeAt(atInn) {
   const [x, z] = atInn ? [16.1, 3.0] : J.start;
@@ -662,7 +825,7 @@ function shopFor(k) {
   const n = ITEM[k].n.toLowerCase(), j = JOB_KEYS.find(j => j !== S.job && JOBS[j].sells?.includes(k));
   if (k === 'water') return ['Fetch water from the well', J.P.well];
   if (J.supplies?.includes(k)) return [`You need ${n}. Order some at your supply chest`, J.P.chest];
-  if (j) return awake() ? [`You need ${n}. Buy some from ${JOBS[j].name} the ${JOBS[j].title}`, JOBS[j].npc.talk] : [`You need ${n}, but ${JOBS[j].name} is asleep. Try tomorrow`, null];
+  if (j) return awake() ? [`You need ${n}. Buy some ${j === 'smith' ? 'at the smithy' : `from ${JOBS[j].name} the ${JOBS[j].title}`}`, j === 'smith' && !weekend(S.day) && S.hour >= 7 && S.hour < 18 ? [27.3, 3.7] : [npcT[j].x, npcT[j].z]] : [`You need ${n}, but ${JOBS[j].name} is asleep. Try tomorrow`, null];
   const st = W.stalls.find(s => s.key !== 'peddler' && STALL[s.key].items.includes(k)), ped = W.stalls.find(s => s.key === 'peddler');
   if (st?.open) return [`You need ${n}. Buy some at the market`, st.pos];
   if (ped.open && J.peddler.includes(k)) return [`You need ${n}. Buy some from the peddler's cart`, ped.pos];
@@ -670,6 +833,7 @@ function shopFor(k) {
 }
 function goal() {
   const c = S.carry, o = held(), P = J.P;
+  if (S.sick) return ['Rest in bed until you feel better', null];
   if (c?.t === 'bucket') return S.job === 'stable' ? ['Pour the water into the trough', P.trough] : ['Pour the water into the barrel', P.barrel];
   if (c?.t === 'wood') return ['Put the wood on the fire', P.hearth];
   const waiting = custs.find(x => x.state === 'wait' && x.slot === 0);
@@ -689,7 +853,7 @@ function goal() {
     for (const [k] of J.chores) if (!ch[k]) { const g = choreGoal(k); if (g) return g; }
     if (!we && S.hour < 18.5) return [`Open the ${J.shop}`, P.door];
   }
-  if (Object.keys(S.basket).length) return ['Carry your shopping home', J.start, J.startLevel];
+  if (Object.keys(S.basket).length) return J.drop ? ['Carry your shopping to the smithy', J.drop] : ['Carry your shopping home', J.start, J.startLevel];
   if (we && !S.market) return ['Walk to the market for food and gifts', [MARKET.x - 3, MARKET.z]];
   if (S.shopOpen && S.hour >= 18) return [`Close the ${J.shop} for the night`, P.door];
   const ready = x => { const st = J.steps[nextStep(x)]; return !lacks(st.mats?.(x) ?? {}).length; };
@@ -720,18 +884,19 @@ function drawHud() {
       + (we ? `<div class="${S.market ? 'done' : ''}">${S.market ? '☑' : '☐'} Go to the market</div>` : li('open', `Open the ${J.shop}`));
   const bar = (v, c) => `<div class="bar"><i style="width:${clamp(v, 0, 100)}%;background:${v < 25 ? '#d0342c' : c}"></i></div>`;
   $('stats').innerHTML = `<span class="coins">🪙 ${S.coins}</span> &nbsp; <span style="color:#b8860b;font-size:20px">${stars()}</span>
-    ${bar(S.rep, '#e0a92e')}🍞 Food${bar(S.hunger, '#6fae4f')}💤 Energy${bar(S.energy, '#4a8fd9')}`;
+    ${bar(S.rep, '#e0a92e')}🍞 Food${bar(S.hunger, '#6fae4f')}❤️ Health${bar(S.health, '#e0566f')}`;
   $('orders').innerHTML = S.orders.map(o => {
     const mine = S.carry?.id === o.id, late = o.late || o.dueDay < S.day || (J.seated && S.hour > o.dueHour - 0.7);
     const next = o.state === 'done' ? '✅ Ready!' : o.state === 'todo' ? `Start: take ${ITEM[J.raw].n.toLowerCase()}` : 'Next: ' + J.steps[nextStep(o)].verb.toLowerCase();
     return `<div class="o panel ${o.state === 'done' ? 'ready' : late ? 'late' : ''} ${mine ? 'mine' : ''}"><b>${K(o).icon ?? J.icon} ${desc(o)}</b><br>for ${o.name} · ${J.seated ? 'wants it' : 'due'} ${dueText(o)}<br>${next}</div>`;
   }).join('');
   const it = (n, v) => `<span class="${v ? '' : 'zero'}">${n} ${v}</span>`;
-  const f = S.food, bk = Object.keys(S.basket), gifts = Object.keys(ITEM).filter(k => ITEM[k].gift && have(k) > 0);
+  const f = S.food, bk = Object.keys(S.basket), gifts = Object.keys(ITEM).filter(k => ITEM[k].gift && have(k) > 0), keeps = Object.keys(ITEM).filter(k => ITEM[k].keep && have(k) > 0);
   const foods = ['bread', 'egg', 'cheese', 'cabbage', 'apple', 'milk', 'honey'].filter(k => f[k] > 0 || k === 'bread').map(k => it(ITEM[k].n, f[k]));
   if (f.meal) foods.push('Hot meals ' + f.meal); if (f.broth) foods.push('Broth ' + f.broth);
   if (S.job === 'cobbler' || S.job === 'stable') foods.push(it('Water', S.water));
   $('stock').innerHTML = `${J.show.map(k => it(ITEM[k].n, have(k))).join(' · ')}<br>${foods.join(' · ')}`
+    + (keeps.length ? `<br>⚔️ Yours to keep: ${keeps.map(k => `${ITEM[k].n} ${have(k)}`).join(', ')}` : '')
     + (gifts.length ? `<br>🎁 Gifts: ${gifts.map(k => `${ITEM[k].n} ${have(k)}`).join(', ')}` : '')
     + (bk.length ? `<br>🧺 In your basket: ${bk.map(k => `${ITEM[k].n} ${S.basket[k]}`).join(', ')}` : '');
   const g = goal(); $('goal').textContent = g ? '➜ ' + g[0] : '';
@@ -754,10 +919,12 @@ function start(job) {
   $('menu').classList.add('hidden'); $('hud').classList.add('on'); $('fade').style.opacity = 0;
   scene.remove(player); player = makePerson(J.look); scene.add(player);
   wakeAt(false); cam.yaw = 0; cam.dist = 15;
+  if (S.sick) toBed();
   sync(); save();
   if (first) openDlg(`<div class="big">${J.emoji}</div><h2>Good morning, ${J.name}!</h2>It is the year 1500, in the little Dutch village of <b>Lindendijk</b>. You are the village <b>${J.title}</b>. ${J.words.intro}<br><br>
     Every job is done with your own hands, so take care! Follow the <b style="color:#b8860b">yellow marker</b>.`,
     [{ label: 'Let\'s go! <kbd>E</kbd>', keys: ['KeyE', 'Enter', 'Space', 'Escape'] }]);
+  else if (S.sick) sickDlg(`You are still sick in bed. ${nurse()} is looking after you.`);
 }
 function toMenu() {
   if (mode === 'play' && S) { V.hour = S.hour; save(); }
@@ -810,9 +977,12 @@ function play(dt) {
   const dtH = dt / HOUR_SEC;
   S.hour += dtH;
   S.hunger = Math.max(0, S.hunger - dtH * 5.2);
-  S.energy -= dtH * (S.hunger <= 0 ? 12 : 4.6);
+  S.health -= dtH * ((S.hunger <= 0 ? 9 : 2.2) + (S.hour > 22 ? 6 : 0));     // a long day wears you down; going hungry or staying up late is worse
   if (S.fuel > 0) S.fuel -= dtH;
-  if (S.hour >= 23.98 || S.energy <= 0) return endDay(true);
+  if (S.hearth > 0) S.hearth -= dtH;
+  if (S.hour >= 23.98) return endDay(true);
+  if (S.sick) return sickDlg(`${nurse()} is looking after you.`);
+  if (S.health <= 0) return getSick();
   // the church bell rings the hours
   const hr = Math.floor(S.hour);
   if (hr !== play.hr) { if (play.hr !== undefined && hr >= 7 && hr <= 21) for (let i = 0; i < (hr === 12 ? 3 : 1); i++) setTimeout(() => { sfx(392, 2.2, 'sine', 0.035); sfx(786, 1.4, 'sine', 0.012); }, i * 1100); play.hr = hr; }
@@ -833,8 +1003,8 @@ function play(dt) {
       const l = Math.hypot(mx, mz); mx /= l; mz /= l;
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
       const sp = (run ? 6.6 : 4.3) * (S.hunger <= 0 ? 0.6 : 1);
-      if (run && S.shoes < S.day) S.energy -= dtH * 5;
-      pl.x += mx * sp * dt; pl.z += mz * sp * dt; collide(pl);
+      if (run && S.shoes < S.day) S.health -= dtH * 3;
+      pl.x += mx * sp * dt; pl.z += mz * sp * dt; collide(pl); autoStairs();
       pl.rot += wrapAngle(Math.atan2(mx, mz) - pl.rot) * Math.min(1, dt * 12);
       pl.moving = run ? 1.4 : 1; pl.phase += dt * (run ? 13 : 9.5);
       if (Math.sin(pl.phase) > 0.96 && !pl.stepped) { noise(0.04, 0.025, indoors() ? 300 : 1200); pl.stepped = 1; } else if (Math.sin(pl.phase) < 0) pl.stepped = 0;
@@ -850,32 +1020,30 @@ function play(dt) {
   const home = inHome();
   if (home && !wasHome) unloadBasket();
   wasHome = home;
+  if (S.health < 25 && !play.weak) { play.weak = 1; toast('You feel weak and dizzy. Eat a hot meal and rest, or you will get sick!'); sfx(220, 0.4, 'sine', 0.06, -60); } else if (S.health > 40) play.weak = 0;
   if (S.hunger <= 0 && !play.warned) { play.warned = 1; toast('You are very hungry! Eat something.'); } else if (S.hunger > 20) play.warned = 0;
 }
 
 // The bots go through the motions of their day, and the horses stand in their stalls or follow you.
-let lastHit = 0;
 function villagers(dt, hour) {
-  const up = hour >= 6.5 && hour < 21;
+  const up = hour >= 6.5 && hour < 21, menu = mode !== 'play', we = !menu && weekend(S.day), meSmith = !menu && S.job === 'smith';
   for (const k of JOB_KEYS) {
-    const g = npcs[k], n = JOBS[k].npc, u = g.userData;
-    g.visible = up && (mode === 'menu' || k !== S?.job);
-    if (!g.visible) continue;
-    g.position.set(n.pos[0], 0, n.pos[1]); g.rotation.y = n.rot;
-    if (n.anim === 'hammer') {         // the smith strikes three times, then looks at his work
-      const cyc = (time * 1.5) % 5, f = cyc % 1, striking = cyc < 3;
-      u.armR.rotation.x = striking ? -0.7 - 1.7 * Math.abs(Math.cos(f * Math.PI)) : -0.5; u.armL.rotation.x = -0.7;
-      if (striking && f >= 0.5 && lastHit < 0.5) {
-        const d = Math.hypot(pl.x - n.talk[0], pl.z - n.talk[1]);
-        if (mode === 'play' && d < 28) { const v = 0.05 * (1 - d / 28) ** 2; sfx(1250 + rand(-60, 60), 0.14, 'square', v, -200); noise(0.05, v * 1.4, 3500); }
-        if (mode === 'menu' || d < 40) burst(n.talk[0], 0.85, n.talk[1], 0xffc23a, 4);
-      }
-      lastHit = f;
-    } else { u.armR.rotation.x = -0.6 + Math.sin(time * 2.2 + n.pos[0]) * 0.35; u.armL.rotation.x = -0.4 + Math.sin(time * 1.3 + n.pos[0]) * 0.15; g.rotation.y = n.rot + Math.sin(time * 0.5 + n.pos[0]) * 0.3; }
+    const g = npcs[k], n = JOBS[k].npc;
+    if (!menu && k === S.job) { g.visible = false; continue; }
+    const s = k === 'smith' ? bramSpot(hour, we) : up ? { x: n.pos[0], z: n.pos[1], rot: n.rot } : null;
+    placeFolk(g, s, 1, n.pos[0]);
+    if (k === 'smith') { npcT.smith.x = s.x; npcT.smith.z = s.z; }
   }
+  for (const k in FOLK) {
+    const f = FOLK[k], s = folkSpot(k, hour, we, meSmith); placeFolk(f.g, s, f.s ?? 1, f.seed);
+    f.t.level = s && !s.lie ? (s.level | 0) : -1; if (s) { f.t.x = s.x; f.t.z = s.z; }
+  }
+  healer.visible = !menu && S.sick && !meSmith && !sleeping;
+  if (healer.visible) { const [x, z] = J.P.bed, [bx, bz] = J.P.bedAt; placeFolk(healer, { x, z, rot: Math.atan2(bx - x, bz - z) }, 1, 2); healer.position.y = J.bedLevel ? UP_Y : 0; healer.visible = true; }
   patrons.forEach((g, i) => { g.visible = hour > 10 && hour < 21.5 && (mode === 'menu' || S?.job !== 'inn'); g.userData.armR.rotation.x = -0.9 - Math.max(0, Math.sin(time * 0.7 + i * 2.2)) * 1.3; g.userData.armL.rotation.x = -0.5; });
-  const fireOn = mode !== 'play' ? up : null;
-  W.shops.setForge(fireOn ?? (S.job === 'smith' ? S.fuel > 0 : up));
+  const fireOn = menu ? up : null, work = !we && hour >= 7 && hour < 18;
+  W.shops.setForge(fireOn ?? (meSmith ? S.fuel > 0 : work), time, work && (!meSmith || S.fuel > 0), W.night);
+  W.shops.homeFire.visible = fireOn ?? (meSmith ? S.hearth > 0 : up);
   W.shops.innFire.visible = fireOn ?? (S.job === 'inn' ? S.fuel > 0 : true);
   for (const h of horses.values()) {
     let tx, tz, trotting = false;
@@ -910,9 +1078,14 @@ function tick(now) {
   // you
   pl.swing = Math.max(0, pl.swing - dt * 4);
   const gy = pl.level ? UP_Y : groundY(pl.x, pl.z);
-  player.position.set(pl.x, gy, pl.z); player.rotation.y = pl.rot;
   const leading = S?.job === 'stable' && S.carry?.t === 'item';
-  animPerson(player, pl.phase, pl.moving ? 1 : 0, mini || busy ? 'work' : S?.carry && !leading ? 'carry' : null, Math.sin(pl.swing * Math.PI));
+  if (S?.sick && mode === 'play') {          // sick in bed, flat on your back
+    const [bx, bz] = J.P.bedAt, d = J.bedDir ?? -1;
+    player.rotation.set(d * Math.PI / 2, d > 0 ? Math.PI : 0, 0); player.position.set(bx, gy + 0.93, bz - d * 0.9); animPerson(player, 0, 0);
+  } else {
+    player.position.set(pl.x, gy, pl.z); player.rotation.set(0, pl.rot, 0);
+    animPerson(player, pl.phase, pl.moving ? 1 : 0, mini || busy ? 'work' : S?.carry && !leading ? 'carry' : null, Math.sin(pl.swing * Math.PI));
+  }
   player.visible = !menu;
 
   // the camera, and the roofs that lift off when you are indoors
@@ -922,7 +1095,8 @@ function tick(now) {
     W.view(null); focus.set(3, 0, 3);
   } else {
     const cp = Math.cos(cam.pitch), d = cam.dist;
-    camera.position.set(pl.x + Math.sin(cam.yaw) * cp * d, 1.2 + gy + Math.sin(cam.pitch) * d, pl.z + Math.cos(cam.yaw) * cp * d);
+    if (S.sick) { focus.x += Math.sin(cam.yaw) * 2.6; focus.z += Math.cos(cam.yaw) * 2.6; }     // keep the bed clear of the words at the bottom
+    camera.position.set(focus.x + Math.sin(cam.yaw) * cp * d, 1.2 + gy + Math.sin(cam.pitch) * d, focus.z + Math.cos(cam.yaw) * cp * d);
     camera.lookAt(focus);
     W.view(camera.position, focus, pl);
     // at night you carry a candle around other people's houses
@@ -935,7 +1109,7 @@ function tick(now) {
   guide.visible = !!g?.[1];
   if (guide.visible) {
     let [x, z] = g[1], lv = g[2] | 0;
-    if (lv !== pl.level) { [x, z] = pl.level ? JOBS.inn.P.stairsTop : JOBS.inn.P.stairs; lv = pl.level; }   // the way there is by the stairs
+    if (lv !== pl.level) { const st = (pl.level ? STAIRS.find(s => inBox(s.box)) : STAIRS.find(s => inBox(s.box, x, z))) ?? STAIRS[0]; [x, z] = pl.level ? st.top : st.foot; lv = pl.level; }   // the way there is by the stairs
     guide.position.set(x, 2.7 + (lv ? UP_Y : groundY(x, z)) + Math.sin(time * 4) * 0.25, z); guide.rotation.y = time * 2;
   }
   const v = new THREE.Vector3();
@@ -960,6 +1134,7 @@ if ('go' in hash) {
   if (hash.yaw) cam.yaw = +hash.yaw;
   if (hash.pitch) cam.pitch = +hash.pitch;
   if (hash.dist) cam.dist = +hash.dist;
+  if ('sick' in hash) { AUTO = true; S.health = 0; play(0.05); AUTO = false; }
   if ('demo' in hash) {            // a busy moment, for screenshots
     for (const [k] of J.chores) S.chores[k] = 1;
     S.chores.open = 1; S.shopOpen = true; S.water = 6; S.fuel = 8; S.dust = [0, 0, 0, 0]; S.rep = 62; S.coins = 47; S.eggsReady = 0; S.nextCust = 99;
@@ -1004,7 +1179,7 @@ function selftest() {
       V = null; start(job); pressDlg(0); log.push(`== ${job}: ${J.name}`);
       if (job === 'cobbler') ['well', 'barrel', 'chop', 'hearth', 'coop', 'hearth'].forEach(use);
       if (job === 'stable') ['well', 'trough'].forEach(use);
-      if (job === 'smith') use('forge');
+      if (job === 'smith') { use('hearth'); use('hearth'); log.push('  meals ' + S.food.meal); use('forge'); for (const k in FOLK) { use('folk:' + k); pressDlg(0); } pl.level = 0; }
       if (job === 'inn') use('fire');
       ['table', 'dust0', 'dust1', 'dust2', 'dust3', 'door'].forEach(use);
       log.push('  chores ' + JSON.stringify(S.chores) + ' rep ' + S.rep);
@@ -1038,10 +1213,13 @@ function selftest() {
       pl.x = 0; pl.z = 9; pl.level = 0; wasHome = false; play(0.016); [pl.x, pl.z] = J.start; play(0.016);
       log.push('  stock ' + JSON.stringify(S.stock) + ' food ' + JSON.stringify(S.food));
       use('sleep'); use('door'); S.hour = 19;
-      if (job !== 'inn') { use('stairs'); use('inn:guestbed'); }
+      if (job !== 'inn') { [pl.x, pl.z] = STAIRS[0].foot; pl.level = 0; pl.onStairs = false; autoStairs(); log.push('  stairs level ' + pl.level); use('inn:guestbed'); }
       use('sleep'); pressDlg(0);
       log.push(`  day ${S.day} hour ${S.hour} level ${pl.level} goal ${goal()[0]}`);
       for (let i = 0; i < 400; i++) play(0.05);
+      sleeping = false; S.health = 0; play(0.05); log.push(`  sick ${S.sick} open ${S.shopOpen} at ${pl.x},${pl.z},${pl.level}`);
+      for (let i = 0; i < 6 && S.sick; i++) pressDlg(i % 3);
+      log.push(`  health ${S.health} sick ${S.sick} hour ${S.hour.toFixed(1)}`); pressDlg(0); play(0.05);
       drawHud(); log.push('  hud ok, hour ' + S.hour.toFixed(2) + ' bots ' + JOB_KEYS.map(k => V.chars[k].coins).join(','));
     }
     toMenu(); log.push('menu cards ' + $('chars').children.length);
