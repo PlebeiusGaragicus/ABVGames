@@ -166,6 +166,8 @@ export function roofSlabs(parent, span, len, h, y, material, thick = 0.2, over =
   put(parent, box(0.36, 0.16, len + 0.04, material), 0, y + h + thick + 0.02, 0);
 }
 
+// Every tree, so the game can see through the leaves of one that gets between you and the camera.
+export const TREES = [];
 export function tree(x, z, s = 1) {
   const g = new THREE.Group();
   put(g, cyl(0.28 * s, 2.2 * s, 0x6b4426, 7), 0, 1.1 * s, 0);
@@ -175,6 +177,7 @@ export function tree(x, z, s = 1) {
     m.castShadow = true; put(g, m, dx * s, dy * s, dz * s);
   }
   g.position.set(x, 0, z); g.rotation.y = rand(0, 6);
+  TREES.push({ x, z, s, leaf });
   return g;
 }
 const willowLeaf = new THREE.MeshLambertMaterial({ color: 0x8fae5a, flatShading: true });

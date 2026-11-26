@@ -56,6 +56,7 @@
   #orders .o.mine { outline: 3px solid var(--gold); }
   #stock { position: absolute; right: 12px; bottom: 12px; padding: 6px 12px; font-size: 14px; font-weight: 700; max-width: 560px; text-align: right; }
   #stock .zero { color: #a0322a; }
+  #way { position: absolute; display: none; width: 40px; height: 52px; filter: drop-shadow(0 3px 0 #0006); }
   #help { position: absolute; left: 12px; bottom: 12px; padding: 6px 12px; font-size: 14px; }
   #goal { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 6px 18px; font-size: 18px; font-weight: 800; max-width: calc(100vw - 640px); text-align: center;
     background: #fff8e6; }
@@ -103,7 +104,8 @@
   <div id="stats" class="panel"></div>
   <div id="orders"></div>
   <div id="stock" class="panel"></div>
-  <div id="help" class="panel"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; <kbd>←</kbd><kbd>→</kbd> or drag: turn the view &nbsp; wheel: zoom &nbsp; <kbd>M</kbd> music &nbsp; <kbd>Esc</kbd> menu</div>
+  <div id="help" class="panel"><kbd>W</kbd><kbd>S</kbd> walk &nbsp; <kbd>A</kbd><kbd>D</kbd> turn &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; drag: look around &nbsp; wheel: zoom &nbsp; <kbd>M</kbd> music &nbsp; <kbd>Esc</kbd> menu</div>
+  <div id="way"><svg viewBox="0 0 40 52" width="40" height="52"><path d="M20 3 L37 25 H27 V49 H13 V25 H3 Z" fill="#ffd23f" stroke="#3b2716" stroke-width="3.5" stroke-linejoin="round"/></svg></div>
   <div id="toast"></div>
   <div id="prompt" class="panel"></div>
   <div id="mini" class="panel"><h3 id="miniTitle"></h3><p id="miniHelp"></p><canvas id="mg"></canvas></div>
@@ -118,8 +120,8 @@
   <div id="chars"></div>
   <div class="sub small" id="day"></div>
   <div class="panel how">
-    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp;·&nbsp; <kbd>Shift</kbd> run &nbsp;·&nbsp; <kbd>E</kbd> use things and talk &nbsp;·&nbsp; <kbd>Space</kbd> work with your tools<br>
-    <kbd>←</kbd><kbd>→</kbd> or drag the mouse to turn the view &nbsp;·&nbsp; mouse wheel zooms &nbsp;·&nbsp; <kbd>M</kbd> music <span id="musicState">on</span> &nbsp;·&nbsp; <kbd>Esc</kbd> menu<br>
+    <kbd>W</kbd> walk &nbsp;·&nbsp; <kbd>A</kbd><kbd>D</kbd> turn &nbsp;·&nbsp; <kbd>S</kbd> step back &nbsp;·&nbsp; <kbd>Shift</kbd> run &nbsp;·&nbsp; <kbd>E</kbd> use things and talk &nbsp;·&nbsp; <kbd>Space</kbd> work with your tools<br>
+    The camera follows behind you. Drag the mouse to look around &nbsp;·&nbsp; mouse wheel zooms &nbsp;·&nbsp; <kbd>M</kbd> music <span id="musicState">on</span> &nbsp;·&nbsp; <kbd>Esc</kbd> menu<br>
     Follow the bouncing yellow marker if you are not sure what to do next. Fill all 5 stars to become a <b>Master</b> of your trade!<br>
     ⚔️ <b>New:</b> walk under the <b>ARENA</b> arch at the west end of the street, and win sword fights in the tournament for coins!
   </div>

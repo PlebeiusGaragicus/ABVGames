@@ -26,17 +26,25 @@ be somebody else in the same village. The bots earn a few coins each work day.
 
 | Key | What it does |
 | --- | --- |
-| **W A S D** | Walk |
+| **W** | Walk the way you are facing |
+| **A** and **D** | Turn left and right (the arrow keys work too) |
+| **S** | Step backwards |
 | **Shift** | Run (it wears your health down faster) |
 | **E** | Use things, talk to people |
 | **Space** | Work with your tools in the little games |
 | **Space** and **Shift** | In the arena: swing your sword, raise your shield |
-| **Left / Right** or drag the mouse | Turn the view |
+| Drag the mouse | Look around |
 | Mouse wheel | Zoom |
 | **M** | Music on or off |
 | **Esc** | Pause, or go back to the menu |
 
-The **yellow diamond** always shows where to go next.
+The camera **follows behind you**, so you look down the street the way you
+are walking. Indoors it lifts up to look over the walls. Drag the mouse to
+look around; it swings back behind you when you walk on.
+
+The **yellow diamond** always shows where to go next. When it is out of
+sight, a **yellow arrow** points the way: up means straight ahead, and down
+means it is behind you.
 
 ### A day at work
 
@@ -135,3 +143,6 @@ nothing to build.
   little games.
 - Open `index.html#selftest` to play a day in every job automatically and
   print what happened.
+- The follow camera is in `src/game.js` (look for `camView`). To test it,
+  `index.html#go&x=0&z=9&rot=1.57&keys=KeyW,KeyD` puts you on the street,
+  facing east, with those keys held down.

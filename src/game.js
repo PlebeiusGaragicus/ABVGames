@@ -3,7 +3,7 @@
 import { THREE, keys, wasPressed, endFrame, axisX, axisY, clamp, lerp, rand, pick, wrapAngle,
   sfx, noise, jingle, box, cyl, put, makePerson, animPerson, LOOKS } from './common.js';
 import { buildWorld, makeShoe, MARKET } from './world.js';
-import { groundY } from './kit.js';
+import { groundY, TREES } from './kit.js';
 import { JOBS, JOB_KEYS, ITEM, FOOD, STALL, DYES, UP_Y } from './jobs.js';
 import { animal, trot } from './town.js';
 import { ARENA, buildArena } from './arena.js';
@@ -31,8 +31,15 @@ const camera = new THREE.PerspectiveCamera(48, 1, 0.3, 900);
 const W = buildWorld(scene);
 const ARN = buildArena(scene, (...b) => W.colliders.push(b));
 let player = makePerson(JOBS.cobbler.look); scene.add(player);
-const pl = { x: 0, z: 0, level: 0, rot: 0, phase: 0, moving: 0, swing: 0 };
-const cam = { yaw: 0, pitch: 0.92, dist: 15 };
+const pl = { x: 0, z: 0, level: 0, rot: 0, phase: 0, moving: 0, swing: 0, spin: 0, shuffle: 0 };
+// The camera follows behind you. Out in the village it rides low, so you look down the street the way you
+// are walking. Indoors it lifts up to look over the walls, and in the arena it stands still beside the ring.
+// `look` is how far you have dragged it round to look about; it swings back behind you when you walk on.
+const cam = { yaw: 0, pitch: 0.92, dist: 14, lift: 1.2, look: 0, held: 0,
+  out: { pitch: 0.28, dist: 8.5, lift: 1.9 }, in: { pitch: 0.92, dist: 14, lift: 1.2 }, ring: { pitch: 0.98, dist: 14.5, lift: 1.2 } };
+const camView = () => fight ? cam.ring : indoors() ? cam.in : cam.out;
+const camHome = () => (fight ? 0 : pl.rot + Math.PI) + cam.look;        // where the camera wants to be: right behind you
+function snapCam() { const v = camView(); cam.look = 0; cam.held = 0; pl.spin = 0; cam.yaw = camHome(); cam.pitch = v.pitch; cam.dist = v.dist; cam.lift = v.lift; }
 const guide = new THREE.Mesh(new THREE.OctahedronGeometry(0.32), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
 guide.scale.y = 1.6; scene.add(guide);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
@@ -486,7 +493,7 @@ function chat(k) {
 }
 
 // ---------- working too hard: sick in bed ----------
-function toBed() { [pl.x, pl.z] = J.P.bed; pl.level = J.bedLevel | 0; pl.moving = 0; cam.dist = Math.min(cam.dist, 9.5); wasHome = inHome(); }
+function toBed() { [pl.x, pl.z] = J.P.bed; pl.level = J.bedLevel | 0; pl.moving = 0; pl.rot = Math.PI; wasHome = inHome(); snapCam(); }
 function getSick() {
   if (sleeping || S.sick) return;
   sleeping = true; S.sick = true; S.health = 0;
@@ -510,7 +517,7 @@ function sickDlg(text) {
     if (S.health >= 60) {
       S.sick = false;
       openDlg(`<div class="big">🌤️</div><h2>You feel better!</h2>${say}<br><br>The fever is gone and you can get up. Thank ${who}!<br>Eat well, sleep at night, and do not work too hard.`,
-        [{ label: 'Get up <kbd>E</kbd>', keys: ['KeyE', 'Enter', 'Space', 'Escape'], fn: () => { pl.rot = 0; sync(); } }], 1);
+        [{ label: 'Get up <kbd>E</kbd>', keys: ['KeyE', 'Enter', 'Space', 'Escape'], fn: () => { sync(); } }], 1);
     } else if (S.hour >= 21) { dlg = null; $('dlgWrap').classList.remove('on'); endDay(false); }
     else sickDlg(say);
   } });
@@ -583,7 +590,7 @@ function enterArena(practice) {
   fight = { practice, round: 0, pot: 0, hits: 0, bouts: 0, dmg: own ? 2 : 1, hp: MY_HEARTS, guard: 0, fall: 0 };
   fight.bub = document.createElement('div'); $('bubbles').append(fight.bub);
   armFighter(player, own ? 0xc8ccd2 : 0xb98a4a, 0x2f5fa8);
-  cam.yaw = 0; cam.pitch = 0.98; cam.dist = 14.5;
+  snapCam();
   $('fightHud').style.display = 'block'; $('hud').classList.add('fighting');
   startBout();
 }
@@ -732,7 +739,7 @@ function dropFight() {
 }
 function leaveArena() {
   const f = dropFight(); if (!f) return;
-  [pl.x, pl.z] = ARENA.out; pl.rot = 0; cam.pitch = 0.92; cam.dist = 15; wasHome = false;
+  [pl.x, pl.z] = ARENA.out; pl.rot = 0; wasHome = false; snapCam();
   S.hour += 0.35 * f.bouts; S.hunger = Math.max(0, S.hunger - 2 * f.bouts);       // a fight makes you tired and hungry
   S.health = Math.max(10, S.health - 2 * f.bouts - 2 * f.hits);
   sync();
@@ -997,7 +1004,7 @@ function newDay(forced, atInn) {
 }
 function wakeAt(atInn) {
   const [x, z] = atInn ? [16.1, 3.0] : J.start;
-  pl.x = x; pl.z = z; pl.level = atInn ? 1 : (J.startLevel | 0); pl.rot = 1.2; wasHome = inHome();
+  pl.x = x; pl.z = z; pl.level = atInn ? 1 : (J.startLevel | 0); pl.rot = 1.2; wasHome = inHome(); snapCam();
 }
 function winScreen() {
   jingle([523, 659, 784, 1047, 784, 1047, 1319], 0.14);
@@ -1139,7 +1146,7 @@ function start(job) {
   $('dlgWrap').classList.remove('on'); $('mini').style.display = $('busy').style.display = 'none';
   $('menu').classList.add('hidden'); $('hud').classList.add('on'); $('fade').style.opacity = 0;
   scene.remove(player); player = makePerson(J.look); scene.add(player);
-  wakeAt(false); cam.yaw = 0; cam.dist = 15;
+  wakeAt(false);
   if (S.sick) toBed();
   sync(); save();
   if (!first && !S.arenaTold) { S.arenaTold = 1; setTimeout(() => toast('🏟️ New! Walk under the ARENA arch at the west end of the street and win sword fights for coins!', 1), 1200); }
@@ -1172,16 +1179,30 @@ function pauseDlg() {
     { label: 'Keep playing', keys: ['Escape', 'Enter', 'KeyE'] }, { label: 'Menu: pick another villager', plain: 1, fn: toMenu }]);
 }
 
-// mouse: drag to turn the view, wheel to zoom
+// mouse: drag to look around, wheel to zoom. Each view (village, indoors, arena) remembers its own tilt and zoom.
 let drag = null;
 $('c').addEventListener('pointerdown', e => { if (!mini) drag = { x: e.clientX, y: e.clientY }; });
 addEventListener('pointerup', () => { drag = null; });
 addEventListener('pointermove', e => {
-  if (!drag) return;
-  cam.yaw -= (e.clientX - drag.x) * 0.006; cam.pitch = clamp(cam.pitch + (e.clientY - drag.y) * 0.004, 0.3, 1.35);
+  if (!drag || mode !== 'play') return;
+  const v = camView();
+  cam.look = wrapAngle(cam.look - (e.clientX - drag.x) * 0.006); cam.held = 1.2;
+  v.pitch = clamp(v.pitch + (e.clientY - drag.y) * 0.004, 0.1, 1.35);
   drag = { x: e.clientX, y: e.clientY };
 });
-addEventListener('wheel', e => { cam.dist = clamp(cam.dist + Math.sign(e.deltaY) * 1.5, 7, 30); }, { passive: true });
+addEventListener('wheel', e => { if (mode !== 'play') return; const v = camView(); v.dist = clamp(v.dist + Math.sign(e.deltaY) * 1.2, 4, 30); }, { passive: true });
+
+// How far it is from (x, z), going the way (dx, dz), to the outside wall of a building. Infinity if the line misses it,
+// or if you are standing inside it.
+function wallAhead(x, z, dx, dz, [x1, z1, x2, z2], m = 0) {
+  let t0 = 0, t1 = Infinity;
+  for (const [p, d, lo, hi] of [[x, dx, x1 - m, x2 + m], [z, dz, z1 - m, z2 + m]]) {
+    if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) return Infinity; continue; }
+    let u = (lo - p) / d, w = (hi - p) / d; if (u > w) [u, w] = [w, u];
+    t0 = Math.max(t0, u); t1 = Math.min(t1, w); if (t0 > t1) return Infinity;
+  }
+  return t0 > 0 ? t0 : Infinity;
+}
 
 function collide(p, r = 0.35) {
   for (const [x1, z1, x2, z2, lv] of W.colliders) {
@@ -1213,7 +1234,7 @@ function play(dt) {
   updateCusts(dt, dtH);
 
   let prompt = null;
-  pl.moving = 0;
+  pl.moving = 0; pl.shuffle = 0;
   if (mini) {
     const r = updateMini(dt); if (r) endMini(r);
   } else if (busy) {
@@ -1221,18 +1242,19 @@ function play(dt) {
     if (busy.tick <= 0) { busy.tick = 0.32; pl.swing = 1; busy.snd === 'sweep' ? noise(0.2, 0.07, 2400) : busy.snd === 'bubble' ? sfx(rand(200, 400), 0.1, 'sine', 0.05, 200) : busy.snd === 'munch' ? noise(0.08, 0.08, 500) : sfx(rand(300, 340), 0.12, 'sawtooth', 0.02, 60); }
     if (busy.t >= busy.sec) { const b = busy; busy = null; $('busy').style.display = 'none'; b.done(); }
   } else {
-    const ax = axisX(), ay = axisY();
-    if (ax || ay) {
-      let mx = Math.cos(cam.yaw) * ax - Math.sin(cam.yaw) * ay, mz = -Math.sin(cam.yaw) * ax - Math.cos(cam.yaw) * ay;
-      const l = Math.hypot(mx, mz); mx /= l; mz /= l;
-      const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
-      const sp = (run ? 6.6 : 4.3) * (S.hunger <= 0 ? 0.6 : 1);
+    // A and D turn you round, W walks the way you are facing, and S steps backwards. The camera stays behind you.
+    const steer = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0), ay = axisY();
+    pl.spin += (steer * (ay ? 2.2 : 2.7) - pl.spin) * Math.min(1, dt * 10);
+    pl.rot = wrapAngle(pl.rot - pl.spin * dt);
+    pl.shuffle = !ay && steer ? 1 : 0;
+    if (ay) {
+      const run = ay > 0 && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
+      const sp = (ay < 0 ? -2.6 : run ? 6.6 : 4.3) * (S.hunger <= 0 ? 0.6 : 1);
       if (run && S.shoes < S.day) S.health -= dtH * 3;
-      pl.x += mx * sp * dt; pl.z += mz * sp * dt; collide(pl); autoStairs();
-      pl.rot += wrapAngle(Math.atan2(mx, mz) - pl.rot) * Math.min(1, dt * 12);
-      pl.moving = run ? 1.4 : 1; pl.phase += dt * (run ? 13 : 9.5);
+      pl.x += Math.sin(pl.rot) * sp * dt; pl.z += Math.cos(pl.rot) * sp * dt; collide(pl); autoStairs();
+      pl.moving = run ? 1.4 : 1; pl.phase += dt * (ay < 0 ? -7 : run ? 13 : 9.5);
       if (Math.sin(pl.phase) > 0.96 && !pl.stepped) { noise(0.04, 0.025, indoors() ? 300 : 1200); pl.stepped = 1; } else if (Math.sin(pl.phase) < 0) pl.stepped = 0;
-    }
+    } else if (steer) pl.phase += dt * 7;
     prompt = nearThing();
     if (prompt?.act && wasPressed('KeyE', 'Space')) {
       pl.rot = Math.atan2(prompt.thing.x - pl.x, prompt.thing.z - pl.z); prompt.act(); prompt = null;
@@ -1287,8 +1309,7 @@ function tick(now) {
 
   if (dlg) { dlg.btns.forEach((b, i) => { if (dlg && b.keys && wasPressed(...b.keys)) pressDlg(i); }); }
   else if (mode === 'play' && !sleeping) play(dt);
-  if (!mini && keys.has('ArrowLeft')) cam.yaw -= dt * 1.8;
-  if (!mini && keys.has('ArrowRight')) cam.yaw += dt * 1.8;
+  if (fight && !mini && !dlg) cam.look += ((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)) * dt * 1.8;      // in the ring the arrows turn the view
 
   const menu = mode === 'menu', hour = menu || !S ? 9.5 + Math.sin(time * 0.05) * 2 : S.hour;
   const homeFire = !menu && S.job === 'cobbler' ? S.fuel > 0 : hour >= 6.5 && hour < 21;
@@ -1308,22 +1329,45 @@ function tick(now) {
     player.rotation.set(d * Math.PI / 2, d > 0 ? Math.PI : 0, 0); player.position.set(bx, gy + 0.93, bz - d * 0.9); animPerson(player, 0, 0);
   } else {
     player.position.set(pl.x, gy, pl.z); player.rotation.set(0, pl.rot, 0);
-    animPerson(player, pl.phase, pl.moving ? 1 : 0, mini || busy ? 'work' : S?.carry && !leading ? 'carry' : null, Math.sin(pl.swing * Math.PI));
+    animPerson(player, pl.phase, pl.moving ? 1 : pl.shuffle ? 0.3 : 0, mini || busy ? 'work' : S?.carry && !leading ? 'carry' : null, Math.sin(pl.swing * Math.PI));
     if (fight) fightPose(dt);
   }
   player.visible = !menu;
 
   // the camera, and the roofs that lift off when you are indoors
-  const focus = new THREE.Vector3(pl.x, 1.2 + gy, pl.z);
+  const focus = new THREE.Vector3(pl.x, cam.lift + gy, pl.z);
   if (menu) {
     const a = Math.sin(time * 0.08) * 0.8; camera.position.set(Math.sin(a) * 19, 7.5, 3 + Math.cos(a) * 19); camera.lookAt(0, 4.4, 3);
     W.view(null); focus.set(3, 0, 3);
+    for (const t of TREES) { t.leaf.opacity = 1; t.leaf.transparent = false; }
   } else {
+    const v = camView(), ease = Math.min(1, dt * 4.5);
+    cam.held = Math.max(0, cam.held - dt);
+    if (!drag && cam.held <= 0 && pl.moving && !fight) cam.look -= cam.look * Math.min(1, dt * 3.5);     // walk on, and the camera swings back behind you
+    cam.yaw += wrapAngle(camHome() - cam.yaw) * Math.min(1, dt * 7);
+    let pitch = v.pitch;
+    if (v === cam.out) {             // a shop wall behind you? Lift the camera to look over it
+      const sx = Math.sin(cam.yaw), sz = Math.cos(cam.yaw), reach = Math.cos(pitch) * v.dist;
+      for (const b of W.interiors) {
+        const s = wallAhead(pl.x, pl.z, sx, sz, b.box, 0.4);
+        if (s < reach && Math.tan(pitch) * s < 1.9) pitch = Math.min(1.4, Math.atan2(1.9, s));
+      }
+    }
+    cam.pitch += (pitch - cam.pitch) * ease; cam.lift += (v.lift - cam.lift) * ease;
+    cam.dist += ((S.sick ? Math.min(v.dist, 9.5) : v.dist) - cam.dist) * ease;
+    focus.y = cam.lift + gy;
     const cp = Math.cos(cam.pitch), d = cam.dist;
     if (S.sick) { focus.x += Math.sin(cam.yaw) * 2.6; focus.z += Math.cos(cam.yaw) * 2.6; }     // keep the bed clear of the words at the bottom
-    camera.position.set(focus.x + Math.sin(cam.yaw) * cp * d, 1.2 + gy + Math.sin(cam.pitch) * d, focus.z + Math.cos(cam.yaw) * cp * d);
-    camera.lookAt(focus);
+    camera.position.set(focus.x + Math.sin(cam.yaw) * cp * d, focus.y + Math.sin(cam.pitch) * d, focus.z + Math.cos(cam.yaw) * cp * d);
+    camera.lookAt(focus); camera.updateMatrixWorld();
     W.view(camera.position, focus, pl);
+    // leaves that get between you and the camera turn to glass
+    const cx = camera.position.x - focus.x, cy = camera.position.y - focus.y, cz = camera.position.z - focus.z, cl = cx * cx + cy * cy + cz * cz;
+    for (const t of TREES) {
+      const tx = t.x - focus.x, ty = 3.2 * t.s - focus.y, tz = t.z - focus.z, k = clamp((tx * cx + ty * cy + tz * cz) / cl, 0, 1);
+      const near = Math.hypot(tx - cx * k, ty - cy * k, tz - cz * k) < 2.2 * t.s || Math.hypot(tx - cx, ty - cy, tz - cz) < 3.2 * t.s;      // in the way, or right in front of the lens
+      t.leaf.opacity += ((near ? 0.1 : 1) - t.leaf.opacity) * Math.min(1, dt * (near ? 16 : 5)); t.leaf.transparent = t.leaf.opacity < 0.98;
+    }
     // at night you carry a candle around other people's houses
     if (inBox(JOBS.cobbler.box)) W.candleLight.position.set(2.6, 2.2, 2.6); else W.candleLight.position.set(pl.x, gy + 2.3, pl.z);
   }
@@ -1338,6 +1382,20 @@ function tick(now) {
     guide.position.set(x, 2.7 + (lv ? UP_Y : groundY(x, z)) + Math.sin(time * 4) * 0.25, z); guide.rotation.y = time * 2;
   }
   const v = new THREE.Vector3();
+  // When the yellow marker is out of sight, an arrow near the edge of the screen points the way to it:
+  // up means straight ahead, down means it is behind you.
+  let lost = false;
+  if (guide.visible && !mini && !fight) {
+    v.copy(guide.position).project(camera);
+    lost = v.z > 1 || Math.abs(v.x) > 0.9 || Math.abs(v.y) > 0.82;
+    if (lost) {
+      v.copy(guide.position).applyMatrix4(camera.matrixWorldInverse);
+      const a = Math.atan2(v.x, -v.z), st = $('way').style;
+      st.left = innerWidth / 2 + Math.sin(a) * innerWidth * 0.3 + 'px'; st.top = innerHeight * 0.52 - Math.cos(a) * innerHeight * 0.3 + 'px';
+      st.transform = `translate(-50%, -50%) rotate(${a.toFixed(3)}rad) scale(${(1 + Math.sin(time * 6) * 0.12).toFixed(3)})`;
+    }
+  }
+  $('way').style.display = lost ? 'block' : 'none';
   for (const c of custs) {
     v.set(c.x, c.sit ? 2.2 : 2.5, c.z).project(camera);
     c.b.style.left = (v.x + 1) / 2 * innerWidth + 'px'; c.b.style.top = (1 - v.y) / 2 * innerHeight + 'px';
@@ -1356,9 +1414,12 @@ if ('go' in hash) {
   if (hash.day) S.day = V.day = +hash.day;
   if (hash.h) S.hour = +hash.h;
   if (hash.x) { pl.x = +hash.x; pl.z = +hash.z; pl.level = +(hash.level ?? 0); wasHome = inHome(); }
-  if (hash.yaw) cam.yaw = +hash.yaw;
-  if (hash.pitch) cam.pitch = +hash.pitch;
-  if (hash.dist) cam.dist = +hash.dist;
+  if (hash.rot) pl.rot = +hash.rot;
+  if (hash.keys) for (const k of hash.keys.split(',')) keys.add(k);       // hold keys down, to test walking and turning
+  if (hash.pitch) camView().pitch = +hash.pitch;
+  if (hash.dist) camView().dist = +hash.dist;
+  snapCam();
+  if (hash.yaw) { cam.look = +hash.yaw - cam.yaw; cam.yaw = +hash.yaw; }
   if ('arena' in hash) { S.hour = 11; if (hash.arena === 'own') S.stock.sword = 1; enterArena(false); pressDlg(0); if (hash.round) { fight.round = +hash.round; startBout(); pressDlg(0); } }
   if ('sick' in hash) { AUTO = true; S.health = 0; play(0.05); AUTO = false; }
   if ('demo' in hash) {            // a busy moment, for screenshots
