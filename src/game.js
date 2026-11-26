@@ -1,11 +1,12 @@
 // Cobbler 1500: the rules of the day, for whichever villager you play.
 // Chores, customers, the work of your trade, shopping, and sleep. Everybody you are not playing is a bot.
-import { THREE, keys, wasPressed, endFrame, axisX, axisY, clamp, rand, pick, wrapAngle,
+import { THREE, keys, wasPressed, endFrame, axisX, axisY, clamp, lerp, rand, pick, wrapAngle,
   sfx, noise, jingle, box, cyl, put, makePerson, animPerson, LOOKS } from './common.js';
 import { buildWorld, makeShoe, MARKET } from './world.js';
 import { groundY } from './kit.js';
 import { JOBS, JOB_KEYS, ITEM, FOOD, STALL, DYES, UP_Y } from './jobs.js';
 import { animal, trot } from './town.js';
+import { ARENA, buildArena } from './arena.js';
 import { initMini, startMini as mgStart, updateMini, stopMini, autoResult } from './minigames.js';
 
 const $ = id => document.getElementById(id);
@@ -28,6 +29,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(48, 1, 0.3, 900);
 const W = buildWorld(scene);
+const ARN = buildArena(scene, (...b) => W.colliders.push(b));
 let player = makePerson(JOBS.cobbler.look); scene.add(player);
 const pl = { x: 0, z: 0, level: 0, rot: 0, phase: 0, moving: 0, swing: 0 };
 const cam = { yaw: 0, pitch: 0.92, dist: 15 };
@@ -56,13 +58,13 @@ const horses = new Map();
 // ---------- state ----------
 // V is the whole village (saved every morning). S is the villager you are playing, J is their job.
 let V = null, S = null, J = JOBS.cobbler, mode = 'menu', dlg = null, mini = null, busy = null, sleeping = false, AUTO = false;
-let custs = [], hudT = 0, time = 0, wasHome = true;
+let custs = [], hudT = 0, time = 0, wasHome = true, fight = null;
 const ZERO_FOOD = { bread: 0, cheese: 0, meal: 0, egg: 0, broth: 0, cabbage: 0, apple: 0, milk: 0, honey: 0 };
 const newChar = job => ({
   job, day: 1, hour: 6, coins: 10, rep: 35, hunger: 70, health: 100, hearth: 0, sick: false, care: 0,
   stock: { ...JOBS[job].stock }, food: { ...ZERO_FOOD, ...JOBS[job].food }, water: 0, fuel: 0, basket: {},
   orders: [], nextId: 1, shopOpen: false, chores: {}, eggsReady: 3, dust: [1, 1, 1, 1],
-  carry: null, nextCust: 0.3, market: false, won: false, served: 0, friends: {}, gifted: {}, room: 0, shoes: 0, stamp: 1,
+  carry: null, nextCust: 0.3, market: false, won: false, served: 0, friends: {}, gifted: {}, room: 0, shoes: 0, stamp: 1, arena: { day: 0, titles: 0 },
   total: { earned: 0, made: 0 }, today: { earned: 0, done: 0, lost: 0 },
 });
 const newVillage = () => ({ v: 2, day: 1, hour: 6, who: null, chars: Object.fromEntries(JOB_KEYS.map(k => [k, newChar(k)])) });
@@ -156,7 +158,7 @@ function sync() {
     h.follow = w.follow; h.slot = w.slot;
   }
   const belt = player.userData.belt ??= player.add(new THREE.Group()).children.at(-1); belt.clear();
-  if (have('sword') > 0) {           // a sword you bought hangs at your side
+  if (have('sword') > 0 && !fight) {           // a sword you bought hangs at your side
     const sw = new THREE.Group(); put(sw, box(0.06, 0.75, 0.03, 0xc8ccd2), 0, -0.4, 0); put(sw, box(0.26, 0.05, 0.06, 0x9a7a2a), 0, 0, 0); put(sw, box(0.06, 0.18, 0.05, 0x6b4a2b), 0, 0.11, 0);
     put(belt, sw, -0.37, 0.8, 0.02).rotation.x = 0.4;
   }
@@ -520,6 +522,224 @@ function sickDlg(text) {
   ], 1);
 }
 
+// ---------- the tournament: sword fights in the arena, for prize money ----------
+// Nobody gets hurt. The swords are blunt, and whoever runs out of hearts sits down and yields.
+const FOES = [
+  { name: 'Squire Tijs', say: 'I only started last week. Please go easy on me!', hp: 5, speed: 2.2, wind: 0.85, rest: [1.1, 1.9], guard: 0, cover: 0.3, combo: 0,
+    look: { tunic: 0x4a9a3f, legs: 0x4a3b2a, hair: 0xd9a441 }, plume: 0xf2c94c, shield: 0x4a9a3f },
+  { name: 'Sir Koenraad the Bold', say: 'Ha! Nobody in Lindendijk has ever knocked me down.', hp: 7, speed: 2.8, wind: 0.66, rest: [0.8, 1.4], guard: 0.22, cover: 0.6, combo: 0,
+    look: { tunic: 0xb5332b, legs: 0x55585e, hair: 0x2a1a10 }, plume: 0xffffff, shield: 0xb5332b },
+  { name: 'The Black Knight', say: 'Hmm. You are brave. But I have never lost a fight.', hp: 9, speed: 3.2, wind: 0.52, rest: [0.6, 1.1], guard: 0.35, cover: 0.8, combo: 0.4, tough: 1,
+    look: { tunic: 0x26262c, legs: 0x1c1c22, hair: 0x111111, skin: 0xe5b48a }, plume: 0x8a2f8f, shield: 0x26262c },
+];
+const PAGE = { name: 'Wim the page', say: 'I am only a page, so I am slow. Hit my shield as hard as you like!', hp: 4, speed: 1.8, wind: 1.05, rest: [1.6, 2.4], guard: 0, cover: 0.2, combo: 0,
+  look: { tunic: 0xd9a441, legs: 0x4a3b2a, hair: 0x8a4a1c }, plume: 0x2f5fa8, shield: 0xd9a441 };
+const PRIZE = [6, 10, 18], SWING = 0.4, MY_HEARTS = 6;
+const prize = i => Math.round(PRIZE[i] * (1 + 0.5 * Math.min(S.arena.titles, 4)));
+const clank = () => { sfx(1500 + rand(-80, 80), 0.16, 'square', 0.05, -300); sfx(2300, 0.1, 'triangle', 0.04); noise(0.06, 0.07, 4000); };
+const roar = (v = 1) => { ARN.cheer(v); noise(0.9, 0.05 * v, 900); noise(0.7, 0.04 * v, 1700); };
+const swingArm = p => p < 0.35 ? lerp(-0.9, -2.9, p / 0.35) : p < 0.6 ? lerp(-2.9, -0.15, (p - 0.35) / 0.25) : lerp(-0.15, -0.9, (p - 0.6) / 0.4);
+
+// Put a sword in somebody's right hand and a shield on their left arm. A `plume` colour adds a helmet too.
+function armFighter(g, blade, shieldC, plume) {
+  const u = g.userData, kit = [];
+  const add = (parent, m, x, y, z) => { kit.push([parent, put(parent, m, x, y, z)]); return m; };
+  const sw = new THREE.Group(); put(sw, box(0.07, 0.05, 0.95, blade), 0, 0, 0.62); put(sw, box(0.3, 0.07, 0.07, 0x9a7a2a), 0, 0, 0.13); put(sw, box(0.06, 0.06, 0.22, 0x5e3d22), 0, 0, 0.02);
+  add(u.armR, sw, 0, -0.6, 0.05);
+  const sh = new THREE.Group(); put(sh, box(0.58, 0.68, 0.07, shieldC), 0, 0, 0); put(sh, box(0.14, 0.68, 0.08, 0xf2c94c), 0, 0, 0.005); put(sh, box(0.58, 0.14, 0.08, 0xf2c94c), 0, 0.06, 0.005);
+  u.shield = add(g, sh, 0, 0, 0);
+  if (plume !== undefined) {
+    add(g, box(0.58, 0.26, 0.58, 0x9aa0a8), 0, 1.9, 0); add(g, box(0.58, 0.36, 0.14, 0x9aa0a8), 0, 1.66, -0.24); add(g, box(0.07, 0.3, 0.05, 0x9aa0a8), 0, 1.72, 0.27);
+    add(g, box(0.1, 0.34, 0.5, plume), 0, 2.18, -0.06);
+  }
+  u.kit = kit; setShield(g, 0);
+}
+function disarm(g) { for (const [p, m] of g.userData.kit ?? []) p.remove(m); g.userData.kit = null; }
+// k = 0: the shield hangs at your side. k = 1: it is up in front of you.
+function setShield(g, k) { const sh = g.userData.shield; sh.position.set(lerp(-0.52, -0.1, k), lerp(1.0, 1.22, k), lerp(0.02, 0.5, k)); sh.rotation.y = lerp(-Math.PI / 2, 0, k); }
+
+thing('arena:herald', ARENA.talk, 2.4, () => {
+  if (S.hour < 8 || S.hour >= 20) return need('The arena is closed. The tournament runs from 8 in the morning to 8 at night.');
+  if (S.carry) return full;
+  if (S.health < 20) return need('Herald Gijs: "You look too tired to fight. Eat and rest first!"');
+  return { t: 'Talk to Herald Gijs about the tournament', act: heraldDlg };
+});
+function heraldDlg() {
+  sfx(523, 0.14, 'sawtooth', 0.04); setTimeout(() => sfx(784, 0.3, 'sawtooth', 0.04), 130);
+  const a = S.arena, own = have('sword') > 0, been = a.day === S.day;
+  const rows = FOES.map((f, i) => `<tr><td>Fight ${i + 1}</td><td><b>${f.name}</b></td><td>wins you ${prize(i)} 🪙</td></tr>`).join('');
+  openDlg(`<h2>🏟️ The Lindendijk Tournament</h2>"Hear ye, hear ye! Three sword fights, and a purse of coins for every one you win! The swords are blunt, so nobody gets hurt."
+    <table class="shop">${rows}</table>
+    ${own ? '⚔️ You fight with <b>your own sword</b>. It hits twice as hard!' : '🗡️ You fight with a <b>wooden sword</b> from the rack. A real sword from the smithy shop hits twice as hard.'}
+    ${a.titles ? `<br>👑 Champion <b>${a.titles}</b> time${a.titles > 1 ? 's' : ''}! The knights train harder now, and the purses are bigger.` : ''}
+    ${been ? '<br><b>You have had your turn in today\'s tournament. Come back tomorrow!</b>' : ''}`,
+    [...(been ? [] : [{ label: '⚔️ Enter the tournament <kbd>E</kbd>', keys: ['KeyE', 'Enter'], fn: () => enterArena(false) }]),
+      { label: 'Practice fight <kbd>P</kbd>', plain: 1, keys: ['KeyP'], fn: () => enterArena(true) },
+      { label: 'Not now', plain: 1, keys: ['Escape', 'KeyX'] }]);
+}
+function enterArena(practice) {
+  const own = have('sword') > 0;
+  if (!practice) S.arena.day = S.day;
+  fight = { practice, round: 0, pot: 0, hits: 0, bouts: 0, dmg: own ? 2 : 1, hp: MY_HEARTS, guard: 0, fall: 0 };
+  fight.bub = document.createElement('div'); $('bubbles').append(fight.bub);
+  armFighter(player, own ? 0xc8ccd2 : 0xb98a4a, 0x2f5fa8);
+  cam.yaw = 0; cam.pitch = 0.98; cam.dist = 14.5;
+  $('fightHud').style.display = 'block'; $('hud').classList.add('fighting');
+  startBout();
+}
+function startBout() {
+  const f = fight, d = f.practice ? PAGE : FOES[f.round], lvl = f.practice ? 0 : Math.min(S.arena.titles, 4);
+  const [x1, z1, x2, z2] = ARENA.box, cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
+  if (f.foe) scene.remove(f.foe.g);
+  const g = makePerson(d.look); armFighter(g, 0x9aa0a8, d.shield, d.plume); scene.add(g);
+  f.foe = { d, g, x: cx + 3.2, z: cz, rot: -Math.PI / 2, hp: d.hp + lvl, max: d.hp + lvl, state: 'approach', t: 0, cd: 1.3, wind: d.wind * (1 - 0.06 * lvl), ph: 0, kx: 0, kz: 0,
+    arm: -0.9, guard: 0, guardT: 0, fall: 0, side: 1, moving: 0 };
+  pl.x = cx - 3.2; pl.z = cz; pl.rot = Math.PI / 2; pl.level = 0; pl.moving = 0;
+  f.hp = f.bouts ? Math.min(MY_HEARTS, f.hp + 3) : MY_HEARTS; f.bouts++;
+  f.swing = 0; f.stun = 0; f.kx = f.kz = 0; f.over = 0; f.won = false; f.lost = false; f.block = false; f.fall = 0;
+  sync(); fightHud();
+  openDlg(`<h2>⚔️ ${f.practice ? 'Practice fight' : `Fight ${f.round + 1} of 3`}: ${d.name}</h2>"${d.say}"<br><br>
+    <kbd>Space</kbd> swing your sword &nbsp;·&nbsp; hold <kbd>Shift</kbd> to raise your shield &nbsp;·&nbsp; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move<br>
+    When you see <b>❗</b> a blow is coming: block it or jump back. Then strike while your rival wobbles!`,
+    [{ label: 'Fight! <kbd>E</kbd>', keys: ['KeyE', 'Enter', 'Space'], fn: () => { jingle([392, 523, 659, 784], 0.1, 'sawtooth', 0.04); roar(0.8); } }], 1);
+}
+function fightHud() {
+  const f = fight, e = f.foe, row = (n, max, full) => full.repeat(Math.max(0, Math.ceil(n))) + '🖤'.repeat(Math.max(0, max - Math.ceil(n)));
+  $('fightHud').innerHTML = `<div class="vs"><span><b>You</b><br>${row(f.hp, MY_HEARTS, '❤️')}</span><span class="mid">⚔️<br><small>${f.practice ? 'Practice' : `Fight ${f.round + 1} of 3 · ${prize(f.round)} 🪙`}</small></span><span><b>${e.d.name}</b><br>${row(e.hp, e.max, '💛')}</span></div>
+    <small><kbd>Space</kbd> swing &nbsp; hold <kbd>Shift</kbd> shield &nbsp; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move &nbsp; <kbd>Esc</kbd> give up</small>`;
+}
+const ringIn = (o, m = 0.55) => { const [x1, z1, x2, z2] = ARENA.box; o.x = clamp(o.x, x1 + m, x2 - m); o.z = clamp(o.z, z1 + m, z2 - m); };
+// Your sword comes down. Did it land?
+function strike() {
+  const f = fight, e = f.foe, dx = e.x - pl.x, dz = e.z - pl.z, d = Math.hypot(dx, dz) || 0.01;
+  if (e.state === 'down' || d > 2.15 || Math.abs(wrapAngle(Math.atan2(dx, dz) - pl.rot)) > 1.15) return;
+  const hx = (pl.x + e.x) / 2, hz = (pl.z + e.z) / 2;
+  const cover = e.state === 'approach' ? e.d.guard : e.state === 'hurt' ? e.d.cover : 0;       // a rival who was just hit hides behind the shield
+  if (Math.random() < cover) { clank(); e.guardT = 0.4; e.cd = Math.min(e.cd, 0.3); burst(hx, 1.3, hz, 0xffe08a, 4); return; }
+  e.hp -= f.dmg; e.kx = dx / d * 5; e.kz = dz / d * 5;
+  sfx(240, 0.14, 'square', 0.07, -120); noise(0.1, 0.09, 1500); burst(hx, 1.4, hz, 0xfff2b0, 8); ARN.cheer(0.45);
+  if (e.hp <= 0) { e.state = 'down'; f.won = true; f.over = 1.8; roar(1); jingle([523, 659, 784, 1047], 0.1); }
+  else if (!(e.d.tough && (e.state === 'wind' || e.state === 'strike'))) { e.state = 'hurt'; e.t = 0.38; }
+  fightHud();
+}
+function fightStep(dt) {
+  const f = fight, e = f.foe, d0 = e.d;
+  $('prompt').innerHTML = ''; pl.moving = 0;
+  if (f.over > 0) {                  // somebody is down: a moment to watch, then the herald speaks
+    f.over -= dt; f.block = false; if (f.won && Math.random() < dt * 9) burst(e.x + rand(-0.4, 0.4), 0.9, e.z + rand(-0.4, 0.4), 0xffd23f, 1);
+    if (f.over <= 0) boutOver();
+    return;
+  }
+  // --- you ---
+  f.stun = Math.max(0, f.stun - dt);
+  f.block = (keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyF')) && f.swing <= 0 && f.stun <= 0;
+  const ax = axisX(), ay = axisY();
+  let dx = e.x - pl.x, dz = e.z - pl.z, d = Math.hypot(dx, dz) || 0.01, turn = Math.atan2(dx, dz);
+  if ((ax || ay) && f.stun <= 0) {
+    let mx = Math.cos(cam.yaw) * ax - Math.sin(cam.yaw) * ay, mz = -Math.sin(cam.yaw) * ax - Math.cos(cam.yaw) * ay;
+    const l = Math.hypot(mx, mz), sp = f.block ? 2.0 : f.swing > 0 ? 2.6 : 4.4; mx /= l; mz /= l;
+    pl.x += mx * sp * dt; pl.z += mz * sp * dt; pl.moving = 1; pl.phase += dt * 10;
+    if (!f.block && f.swing <= 0 && d > 3.2) turn = Math.atan2(mx, mz);     // close up, you always face your rival
+  }
+  pl.x += f.kx * dt; pl.z += f.kz * dt; f.kx *= 1 - Math.min(1, dt * 8); f.kz *= 1 - Math.min(1, dt * 8);
+  pl.rot += wrapAngle(turn - pl.rot) * Math.min(1, dt * 12);
+  if (f.swing > 0) { const was = f.swing; f.swing -= dt; if (was > SWING * 0.45 && f.swing <= SWING * 0.45) strike(); }
+  else if (wasPressed('Space') && f.stun <= 0) { f.swing = SWING; noise(0.13, 0.05, 2600); }
+  if (wasPressed('Escape')) return openDlg('<h2>Give up the fight?</h2>You keep the coins you have already won.', [
+    { label: 'Keep fighting <kbd>E</kbd>', keys: ['KeyE', 'Enter', 'Escape'] }, { label: 'Give up and leave the ring', plain: 1, fn: () => { leaveArena(); toast('You bowed to your rival and left the ring.'); } }]);
+  if (e.state === 'down') return;
+  // --- your rival ---
+  dx = pl.x - e.x; dz = pl.z - e.z;
+  const face = (rate = 8) => { e.rot += wrapAngle(Math.atan2(dx, dz) - e.rot) * Math.min(1, dt * rate); };
+  e.t -= dt; e.guardT -= dt; e.moving = 0;
+  e.x += e.kx * dt; e.z += e.kz * dt; e.kx *= 1 - Math.min(1, dt * 8); e.kz *= 1 - Math.min(1, dt * 8);
+  if (e.state === 'approach') {
+    face(); e.cd -= dt;
+    if (d > 1.7) { e.x += dx / d * d0.speed * dt; e.z += dz / d * d0.speed * dt; e.moving = 1; }
+    else if (d < 1.15) { e.x -= dx / d * 1.6 * dt; e.z -= dz / d * 1.6 * dt; e.moving = 1; }
+    else { e.x += -dz / d * e.side * 0.9 * dt; e.z += dx / d * e.side * 0.9 * dt; e.moving = 0.6; }
+    if (e.cd <= 0 && d < 2.0) { e.state = 'wind'; e.t = e.windT = e.wind; sfx(280, e.wind, 'sawtooth', 0.03, 520); }
+  } else if (e.state === 'wind') {
+    if (e.t > e.windT * 0.4) face(6);
+    if (e.t <= 0) { e.state = 'strike'; e.t = 0.16; noise(0.13, 0.06, 2600); }
+  } else if (e.state === 'strike') {
+    e.x += Math.sin(e.rot) * 3.5 * dt; e.z += Math.cos(e.rot) * 3.5 * dt;
+    if (e.t <= 0) {
+      const hit = d < 2.15 && Math.abs(wrapAngle(Math.atan2(dx, dz) - e.rot)) < 1.15;
+      e.state = 'rest'; e.t = hit ? 0.5 : 0.7;
+      if (hit && f.block) { clank(); burst((pl.x + e.x) / 2, 1.3, (pl.z + e.z) / 2, 0xffe08a, 6); e.state = 'stagger'; e.t = 1.05; e.kx = -dx / d * 3; e.kz = -dz / d * 3; ARN.cheer(0.5); }
+      else if (hit) {
+        f.hp--; f.hits++; f.stun = 0.3; f.swing = 0; f.kx = dx / d * 5.5; f.kz = dz / d * 5.5;
+        sfx(170, 0.22, 'square', 0.07, -80); noise(0.1, 0.08, 900); burst(pl.x, 1.4, pl.z, 0xffffff, 6); fightHud();
+        if (f.hp <= 0) { f.lost = true; f.over = 1.8; jingle([392, 330, 262], 0.16, 'triangle', 0.06); ARN.cheer(0.6); return; }
+      }
+      if (e.state === 'rest' && Math.random() < d0.combo) { e.state = 'wind'; e.t = e.windT = e.wind * 0.75; sfx(280, e.t, 'sawtooth', 0.03, 520); }
+    }
+  } else if (e.t <= 0) { e.cd = rand(...d0.rest) * (e.state === 'hurt' ? 0.5 : 1); e.state = 'approach'; e.side = pick([-1, 1]); }
+  // nobody walks through anybody, and nobody leaves the ring
+  dx = pl.x - e.x; dz = pl.z - e.z; d = Math.hypot(dx, dz) || 0.01;
+  if (d < 0.95) { const push = (0.95 - d) / 2; pl.x += dx / d * push; pl.z += dz / d * push; e.x -= dx / d * push; e.z -= dz / d * push; }
+  ringIn(pl); ringIn(e);
+}
+// Called every frame after the walking animation: swords, shields, and whoever has fallen over.
+function fightPose(dt) {
+  const f = fight, e = f.foe, u = player.userData, eu = e.g.userData;
+  u.armR.rotation.x = f.swing > 0 ? swingArm(1 - f.swing / SWING) : -0.9;
+  f.guard = lerp(f.guard, f.block ? 1 : 0, Math.min(1, dt * 18)); setShield(player, f.guard); u.armL.rotation.x = -0.3 - f.guard * 0.9;
+  f.fall = clamp(f.fall + (f.lost ? dt * 3 : -dt * 3), 0, 1);
+  player.rotation.set(-f.fall * 1.45, pl.rot, f.stun > 0 ? Math.sin(time * 40) * 0.08 : 0); player.position.y += f.fall * 0.2;
+  // your rival
+  if (!dlg && e.state !== 'down') e.ph += dt * 9 * e.moving;
+  animPerson(e.g, e.ph, dlg ? 0 : e.moving);
+  const want = e.state === 'wind' ? lerp(-0.9, -2.9, Math.min(1, (1 - e.t / e.windT) / 0.45)) : e.state === 'strike' ? lerp(-2.9, -0.15, clamp(1 - e.t / 0.16, 0, 1)) : e.state === 'stagger' || e.state === 'down' ? -0.2 : -0.9;
+  e.arm = e.state === 'wind' || e.state === 'strike' ? want : lerp(e.arm, want, Math.min(1, dt * 10)); eu.armR.rotation.x = e.arm;
+  e.guard = lerp(e.guard, e.guardT > 0 ? 1 : 0, Math.min(1, dt * 18)); setShield(e.g, e.guard); eu.armL.rotation.x = -0.3 - e.guard * 0.9;
+  e.fall = clamp(e.fall + (e.state === 'down' ? dt * 3 : 0), 0, 1);
+  e.g.position.set(e.x, e.fall * 0.2, e.z);
+  e.g.rotation.set(-e.fall * 1.45, e.rot, e.state === 'stagger' ? Math.sin(time * 13) * 0.16 : e.state === 'hurt' ? Math.sin(time * 40) * 0.08 : 0);
+  const v = new THREE.Vector3(e.x, 2.75, e.z).project(camera), b = f.bub;
+  b.textContent = e.state === 'wind' ? '❗' : e.state === 'stagger' || e.state === 'down' ? '💫' : '';
+  b.style.left = (v.x + 1) / 2 * innerWidth + 'px'; b.style.top = (1 - v.y) / 2 * innerHeight + 'px'; b.style.visibility = b.textContent && !dlg && v.z < 1 ? 'visible' : 'hidden';
+}
+function boutOver() {
+  const f = fight, e = f.foe, n = e.d.name;
+  if (f.practice) return openDlg(f.won ? `<div class="big">💪</div><h2>Well fought!</h2>${n} sits down in the sand and laughs. "You are ready for the real tournament!"`
+    : `<div class="big">💫</div><h2>${n} got you!</h2>"Keep your shield up when you see the ❗, then hit back!"`,
+    [{ label: 'Leave the ring <kbd>E</kbd>', keys: ['KeyE', 'Enter', 'Escape'], fn: leaveArena }]);
+  if (!f.won) return openDlg(`<div class="big">💫</div><h2>You yield!</h2>You sit down in the sand, and ${n} helps you up again. "Well fought!"<br><br>
+    ${f.pot ? `You keep the <b>${f.pot} 🪙</b> you won today.` : 'No prize this time.'} Rest, eat well, and come back tomorrow.`,
+    [{ label: 'Leave the ring <kbd>E</kbd>', keys: ['KeyE', 'Enter', 'Escape'], fn: leaveArena }]);
+  const p = prize(f.round); S.coins += p; S.total.earned += p; S.today.earned += p; f.pot += p; hudT = 0;
+  burst(pl.x, 1.6, pl.z, 0xf2c94c, 14);
+  if (f.round >= FOES.length - 1) {
+    S.arena.titles++; f.champ = true; roar(1); jingle([523, 659, 784, 1047, 784, 1047, 1319], 0.13);
+    return openDlg(`<div class="big">👑⚔️</div><h2>Champion of Lindendijk!</h2>${n} bows low. The whole village is cheering for you!<br><br>
+      The champion's purse: <b>${p} 🪙</b>. You won <b>${f.pot} 🪙</b> today!<br>Come back tomorrow. The knights will train harder, and the purses will be bigger.`,
+      [{ label: 'Hooray! <kbd>E</kbd>', keys: ['KeyE', 'Enter', 'Escape'], fn: leaveArena }]);
+  }
+  const nx = FOES[f.round + 1];
+  openDlg(`<div class="big">🏆</div><h2>You won!</h2>${n} sits down in the sand and yields. The crowd goes wild!<br>You win <b>${p} 🪙</b>.<br><br>
+    Next is <b>${nx.name}</b>, for <b>${prize(f.round + 1)} 🪙</b>. You get 3 hearts back first.`, [
+    { label: 'Next fight! <kbd>E</kbd>', keys: ['KeyE', 'Enter'], fn: () => { f.round++; startBout(); } },
+    { label: 'Take my coins and go', plain: 1, keys: ['KeyX'], fn: leaveArena }]);
+}
+// Take the ring apart again, wherever the fight had got to.
+function dropFight() {
+  const f = fight; if (!f) return null;
+  scene.remove(f.foe.g); f.bub.remove(); disarm(player); player.rotation.set(0, pl.rot, 0);
+  fight = null; $('fightHud').style.display = 'none'; $('hud').classList.remove('fighting');
+  return f;
+}
+function leaveArena() {
+  const f = dropFight(); if (!f) return;
+  [pl.x, pl.z] = ARENA.out; pl.rot = 0; cam.pitch = 0.92; cam.dist = 15; wasHome = false;
+  S.hour += 0.35 * f.bouts; S.hunger = Math.max(0, S.hunger - 2 * f.bouts);       // a fight makes you tired and hungry
+  S.health = Math.max(10, S.health - 2 * f.bouts - 2 * f.hits);
+  sync();
+  if (f.champ) { addRep(2); toast('Everybody is talking about the new champion! ⭐', 1); }
+  else if (f.pot) toast(`You won ${f.pot} coins in the tournament!`, 1);
+}
+
 function nearThing() {
   let best = null, bd = 99, bestOk = false;
   for (const t of things) {
@@ -833,6 +1053,7 @@ function shopFor(k) {
 }
 function goal() {
   const c = S.carry, o = held(), P = J.P;
+  if (fight) return [fight.practice ? 'Practice fight: knock your rival down!' : 'Win the fight for the prize!', null];
   if (S.sick) return ['Rest in bed until you feel better', null];
   if (c?.t === 'bucket') return S.job === 'stable' ? ['Pour the water into the trough', P.trough] : ['Pour the water into the barrel', P.barrel];
   if (c?.t === 'wood') return ['Put the wood on the fire', P.hearth];
@@ -870,7 +1091,7 @@ function goal() {
   if (S.hunger < 30) return hasFood() ? ['You are hungry. Eat at the table', P.table] : ['You are hungry! Buy bread from the baker, or eat at the inn', W.stalls.find(s => s.key === 'baker').pos];
   if (gone) return shopFor(gone);
   if (S.shopOpen) return [S.hour < 8 ? 'Customers come from 8 in the morning' : 'Wait for customers', null];
-  return [we ? 'Enjoy your day off. Visit the market and your neighbours!' : 'Rest until evening', null];
+  return [we ? 'Enjoy your day off. Visit the market, or fight in the tournament at the arena!' : 'Rest until evening', null];
 }
 
 function drawHud() {
@@ -905,7 +1126,7 @@ function drawHud() {
 
 // ---------- start, menu, pause ----------
 function start(job) {
-  [...custs].forEach(removeCust);
+  dropFight(); [...custs].forEach(removeCust);
   V = (TESTING ? null : loadVillage()) ?? V ?? newVillage();
   S = V.chars[job] = fixChar(V.chars[job] ?? {}, job); J = JOBS[job];
   const first = !S.met; S.met = 1;
@@ -921,12 +1142,14 @@ function start(job) {
   wakeAt(false); cam.yaw = 0; cam.dist = 15;
   if (S.sick) toBed();
   sync(); save();
+  if (!first && !S.arenaTold) { S.arenaTold = 1; setTimeout(() => toast('🏟️ New! Walk under the ARENA arch at the west end of the street and win sword fights for coins!', 1), 1200); }
   if (first) openDlg(`<div class="big">${J.emoji}</div><h2>Good morning, ${J.name}!</h2>It is the year 1500, in the little Dutch village of <b>Lindendijk</b>. You are the village <b>${J.title}</b>. ${J.words.intro}<br><br>
     Every job is done with your own hands, so take care! Follow the <b style="color:#b8860b">yellow marker</b>.`,
     [{ label: 'Let\'s go! <kbd>E</kbd>', keys: ['KeyE', 'Enter', 'Space', 'Escape'] }]);
   else if (S.sick) sickDlg(`You are still sick in bed. ${nurse()} is looking after you.`);
 }
 function toMenu() {
+  dropFight();
   if (mode === 'play' && S) { V.hour = S.hour; save(); }
   mode = 'menu'; dlg = null; $('dlgWrap').classList.remove('on');
   $('menu').classList.remove('hidden'); $('hud').classList.remove('on');
@@ -974,6 +1197,7 @@ function collide(p, r = 0.35) {
 
 // ---------- one step of the game ----------
 function play(dt) {
+  if (fight) return fightStep(dt);       // the clock stands still while you are in the ring
   const dtH = dt / HOUR_SEC;
   S.hour += dtH;
   S.hunger = Math.max(0, S.hunger - dtH * 5.2);
@@ -1069,7 +1293,7 @@ function tick(now) {
   const menu = mode === 'menu', hour = menu || !S ? 9.5 + Math.sin(time * 0.05) * 2 : S.hour;
   const homeFire = !menu && S.job === 'cobbler' ? S.fuel > 0 : hour >= 6.5 && hour < 21;
   W.update(dt, time, hour, S ? weekend(S.day) : false, menu ? [] : [pl, ...custs], homeFire, !menu && indoors(), menu ? null : pl);
-  villagers(dt, hour);
+  villagers(dt, hour); ARN.update(dt, time, hour, menu ? 0 : pl.x, menu ? 0 : pl.z);
   for (let i = bits.length - 1; i >= 0; i--) {
     const b = bits[i]; b.life -= dt; b.vy -= 9 * dt; b.m.position.x += b.vx * dt; b.m.position.y += b.vy * dt; b.m.position.z += b.vz * dt;
     if (b.life <= 0) { scene.remove(b.m); b.m.geometry.dispose(); bits.splice(i, 1); }
@@ -1085,6 +1309,7 @@ function tick(now) {
   } else {
     player.position.set(pl.x, gy, pl.z); player.rotation.set(0, pl.rot, 0);
     animPerson(player, pl.phase, pl.moving ? 1 : 0, mini || busy ? 'work' : S?.carry && !leading ? 'carry' : null, Math.sin(pl.swing * Math.PI));
+    if (fight) fightPose(dt);
   }
   player.visible = !menu;
 
@@ -1124,7 +1349,7 @@ function tick(now) {
 }
 
 // ---------- test hooks (only used when checking the game from the command line) ----------
-window.G = { get S() { return S; }, get V() { return V; }, pl, cam, custs: () => custs, things, start, spawnCust, makeOffer, sync, pressDlg, endDay, drawHud };
+window.G = { get S() { return S; }, get V() { return V; }, get fight() { return fight; }, pl, cam, custs: () => custs, things, start, spawnCust, makeOffer, sync, pressDlg, endDay, drawHud };
 toMenu();
 if ('go' in hash) {
   start(hash.job ?? 'cobbler'); pressDlg(0);
@@ -1134,6 +1359,7 @@ if ('go' in hash) {
   if (hash.yaw) cam.yaw = +hash.yaw;
   if (hash.pitch) cam.pitch = +hash.pitch;
   if (hash.dist) cam.dist = +hash.dist;
+  if ('arena' in hash) { S.hour = 11; if (hash.arena === 'own') S.stock.sword = 1; enterArena(false); pressDlg(0); if (hash.round) { fight.round = +hash.round; startBout(); pressDlg(0); } }
   if ('sick' in hash) { AUTO = true; S.health = 0; play(0.05); AUTO = false; }
   if ('demo' in hash) {            // a busy moment, for screenshots
     for (const [k] of J.chores) S.chores[k] = 1;
@@ -1163,6 +1389,24 @@ if ('go' in hash) {
 if ('fps' in hash) { let n = 0; setInterval(() => { $('err').textContent = `${n} fps, ${renderer.info.render.calls} calls, ${renderer.info.render.triangles} tris`; n = 0; }, 1000); (function tick() { n++; requestAnimationFrame(tick); })(); }
 if (hash.warp) for (let i = 0; i < +hash.warp; i++) tick(last + 33);   // run ahead, for test screenshots
 if ('selftest' in hash) selftest();
+if ('fighttest' in hash) {          // a simple bot fights the whole tournament: it blocks every blow and hits back (or just stands there, with fighttest=idle)
+  const log = [], out = document.createElement('pre'); out.id = 'selftest'; document.body.append(out);
+  try {
+    enterArena(false);
+    for (let i = 0; i < 30000 && fight; i++) {
+      if (dlg) { log.push(`${Math.round(i * 0.033)}s: ${$('dlg').querySelector('h2').textContent} | hearts ${fight.hp}, coins ${S.coins}`); pressDlg(0); continue; }
+      const e = fight.foe, d = Math.hypot(e.x - pl.x, e.z - pl.z);
+      keys.delete('ShiftLeft');
+      if (hash.fighttest !== 'idle') {
+        if (e.state === 'wind' || e.state === 'strike') keys.add('ShiftLeft');
+        else if ((e.state === 'stagger' || e.state === 'rest') && d < 2 && fight.swing <= 0 && !fight.over) fight.swing = SWING;
+      }
+      fightStep(0.033); fightPose(0.033);
+    }
+    keys.delete('ShiftLeft'); log.push(`end: coins ${S.coins}, titles ${S.arena.titles}, rep ${S.rep}, health ${Math.round(S.health)}, hour ${S.hour.toFixed(2)}, fight ${fight}, kit ${player.userData.kit}`);
+  } catch (e) { log.push('FAIL ' + e.stack); }
+  out.textContent = log.join('\n');
+}
 requestAnimationFrame(frame);
 
 // Plays a day in every job with perfect hands, and writes down what happened.
@@ -1208,6 +1452,15 @@ function selftest() {
       for (const k of JOB_KEYS) if (k !== job) { use(k + ':npc'); pressDlg(0); pressDlg(dlg.btns.length - 1); }
       S.coins += 20; S.day = V.day = 3; sync(); use('stall-flowers'); pressDlg(0); pressDlg(1);
       use('stall-peddler'); use('stall-baker'); pressDlg(0); pressDlg(1);
+      {                              // the tournament: win one fight, then take the coins home
+        const c0 = S.coins; S.hour = 10; S.carry = null; use('arena:herald'); pressDlg(0); pressDlg(0);
+        for (let i = 0; i < 40; i++) fightStep(0.05);
+        const e = fight.foe; log.push(`  arena: round ${fight.round} you ${fight.hp} foe ${e.hp} ${e.state}`);
+        e.x = pl.x + 1.2; e.z = pl.z; pl.rot = Math.PI / 2; e.state = 'rest'; e.t = 9; fight.dmg = 99; strike();
+        for (let i = 0; i < 60 && !dlg; i++) fightStep(0.05);
+        pressDlg(1); log.push(`  arena: won ${S.coins - c0}, fight ${fight}, at ${pl.x},${pl.z}, day ${S.arena.day}`);
+        use('arena:herald'); log.push(`  arena again: ${dlg.btns.length} buttons`); pressDlg(dlg.btns.length - 1);
+      }
       const friend = job === 'dress' ? 'smith' : 'dress'; use(friend + ':npc'); pressDlg(dlg.btns.length - 2); pressDlg(dlg.btns.length - 1);
       log.push(`  basket ${JSON.stringify(S.basket)} coins ${S.coins} friends ${JSON.stringify(S.friends)} shoes ${S.shoes} room ${S.room}`);
       pl.x = 0; pl.z = 9; pl.level = 0; wasHome = false; play(0.016); [pl.x, pl.z] = J.start; play(0.016);

@@ -30,6 +30,7 @@ be somebody else in the same village. The bots earn a few coins each work day.
 | **Shift** | Run (it wears your health down faster) |
 | **E** | Use things, talk to people |
 | **Space** | Work with your tools in the little games |
+| **Space** and **Shift** | In the arena: swing your sword, raise your shield |
 | **Left / Right** or drag the mouse | Turn the view |
 | Mouse wheel | Zoom |
 | **M** | Music on or off |
@@ -81,6 +82,26 @@ He lives in the **little house next door** with his wife **Anneke** and their
 children **Jan** and **Lotte**. Light the kitchen fire and cook a hot meal for
 everybody downstairs. The whole family sleeps in one big bedroom upstairs.
 
+### The tournament arena
+
+Walk under the **ARENA** arch at the west end of the street. Herald Gijs runs
+a sword tournament there every day, from 8 in the morning to 8 at night, and
+half the village comes to watch.
+
+- There are **three fights**: Squire Tijs, Sir Koenraad the Bold, and the
+  Black Knight. Every fight you win pays a purse of coins.
+- **Space** swings your sword. Hold **Shift** to raise your shield.
+- When a **❗** pops up over your rival, a blow is coming. Block it, and your
+  rival wobbles (💫). That is your moment to strike!
+- You have 6 hearts. Lose them all and you yield, but you keep the coins you
+  already won. You get one tournament a day, and free practice fights any time.
+- You start with a wooden sword. A real **sword from the smithy shop** hits
+  twice as hard.
+- Win all three and you are **Champion of Lindendijk**. Next time the knights
+  are tougher and the purses are bigger.
+
+Nobody gets hurt: the swords are blunt, and the loser just sits down.
+
 ### Health
 
 The red **Health** bar goes down through a long day. Work, running, going
@@ -107,6 +128,9 @@ nothing to build.
   blacksmith's house.
   `src/world.js` builds the cobbler's house, and `src/town.js` the rest of
   the village.
+- `src/arena.js` builds the tournament arena. The fights are in `src/game.js`
+  (look for "the tournament"). `index.html#go&fighttest` lets a bot fight the
+  whole tournament and prints what happened.
 - `src/game.js` runs the day for whoever you play. `src/minigames.js` has the
   little games.
 - Open `index.html#selftest` to play a day in every job automatically and

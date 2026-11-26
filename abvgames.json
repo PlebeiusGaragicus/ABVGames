@@ -1,6 +1,6 @@
 {
   "name": "Cobbler 1500",
-  "tagline": "Live in a village in the year 1500: be the cobbler, dressmaker, blacksmith, stable keeper or innkeeper.",
+  "tagline": "Live in a village in the year 1500: run a shop as one of five villagers, and win sword fights in the tournament.",
   "emoji": "👞",
   "color": "#e0a92e",
   "kind": "web",
@@ -24,6 +24,11 @@
     "inn",
     "pub",
     "medieval",
-    "market"
+    "market",
+    "sword",
+    "tournament",
+    "arena",
+    "knight",
+    "fight"
   ]
 }

@@ -153,8 +153,8 @@ export function buildTown(scene, W, col, colAt) {
   // ---- the street on the cobbler's side: house fronts line up at z = 5.6 ----
   const N = (x, w, d, o) => house(x, 5.6 - d / 2, 0, w, d, o);
   N(-21.6, 8, 12, { style: 'brick', two: true, hoist: true, shut: 0x9a2f2a });
-  N(-29.6, 7, 11, { style: 'wood', plank: 0x3f4a35, luifel: [0xe8e0c8, 0xb5332b, 0x2f5fa8, 0xd9a441], shut: 0x7a5a1e });
-  N(-37.6, 7.6, 11, { roof: 'thatch', wall: 0xe6d3b0, shut: 0x2f3e6b, stork: true });
+  N(-29.6, 7, 11, { style: 'wood', plank: 0x3f4a35, luifel: [0xe8e0c8, 0xb5332b, 0x2f5fa8, 0xd9a441], shut: 0x7a5a1e, stork: true });
+  // (West of here an archway leads to the tournament arena on the green: see arena.js.)
   // (The dress shop, the Swan inn, the smithy and the stable are built in shops.js.)
   smokes.push([29.6, 9.9, -11.2], [38.2, 11, -13.65]);
   // ---- the far side of the canal: fronts at z = 24.6, facing the water ----
@@ -335,7 +335,7 @@ export function buildTown(scene, W, col, colAt) {
   for (const [x, s] of [[-40, 1], [55, 0.8]]) { put(town, box(0.3 * s, 14 * s, 0.3 * s, DARK), x, 8, -142); put(town, box(7 * s, 7 * s, 0.1, 0xe8dcc0), x, 10 * s, -142); put(town, box(0.8 * s, 0.8 * s, 0.1, 0xd0342c), x + 0.5, 15.2 * s, -142); }
   // trees: limes along the canal, and a few in the gardens
   for (const x of [-34, -27, -20, -4, 21, 27.5]) { town.add(tree(x, 13.4, 0.85)); colAt(x, 13.4, 0.6, 0.6); }
-  for (const [x, z, s] of [[-14, -16, 1], [63, -6, 1.1], [-31, -11, 1.2], [15, -25, 1.3], [-4, -24, 1.1], [34.4, -19.4, 1], [54, -16, 1.1], [37.6, -18, 1], [-22, -12, 1.1], [8, -24, 1]]) {
+  for (const [x, z, s] of [[-14, -16, 1], [63, -6, 1.1], [-23.6, -17.5, 1.2], [15, -25, 1.3], [-4, -24, 1.1], [34.4, -19.4, 1], [54, -16, 1.1], [37.6, -18, 1], [-22, -12, 1.1], [8, -24, 1]]) {
     town.add(tree(x, z, s)); colAt(x, z, 0.7, 0.7);
   }
   for (const [x, z] of [[-45, 12.8], [-52, 22.2], [-60, 12.6], [-70, 22.4], [-84, 12.7], [-47, 22.3]]) town.add(willow(x, z));

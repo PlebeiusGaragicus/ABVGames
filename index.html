@@ -84,6 +84,11 @@
   #dlg .btns { display: flex; gap: 14px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
   #dlg table { margin: 8px auto; border-collapse: collapse; text-align: left; } #dlg td { padding: 3px 12px; }
   #dlg .shop td { border-bottom: 2px dotted #c9b48a; } #dlg .off { opacity: .45; }
+  #fightHud { position: absolute; bottom: 58px; left: 50%; transform: translateX(-50%); padding: 8px 20px 10px; text-align: center; display: none; min-width: 520px; }
+  #fightHud .vs { display: flex; justify-content: space-between; align-items: center; gap: 22px; font-size: 19px; line-height: 1.35; white-space: nowrap; }
+  #fightHud .vs .mid { font-size: 26px; line-height: 1.1; } #fightHud small { font-size: 14px; }
+  #hud.fighting #help, #hud.fighting #goal, #hud.fighting #todo, #hud.fighting #orders, #hud.fighting #stock { display: none; }
+  #hud.fighting #fightHud { bottom: 16px; }
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 25; transition: opacity .6s; }
   #err { position: fixed; left: 0; bottom: 0; z-index: 99; color: #fff; background: #a00; font: 13px monospace; white-space: pre-wrap; max-width: 100%; }
 </style>
@@ -103,6 +108,7 @@
   <div id="prompt" class="panel"></div>
   <div id="mini" class="panel"><h3 id="miniTitle"></h3><p id="miniHelp"></p><canvas id="mg"></canvas></div>
   <div id="busy" class="panel"><span id="busyText"></span><div class="bar"><i id="busyFill"></i></div></div>
+  <div id="fightHud" class="panel"></div>
   <div id="bubbles"></div>
 </div>
 
@@ -114,7 +120,8 @@
   <div class="panel how">
     <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp;·&nbsp; <kbd>Shift</kbd> run &nbsp;·&nbsp; <kbd>E</kbd> use things and talk &nbsp;·&nbsp; <kbd>Space</kbd> work with your tools<br>
     <kbd>←</kbd><kbd>→</kbd> or drag the mouse to turn the view &nbsp;·&nbsp; mouse wheel zooms &nbsp;·&nbsp; <kbd>M</kbd> music <span id="musicState">on</span> &nbsp;·&nbsp; <kbd>Esc</kbd> menu<br>
-    Follow the bouncing yellow marker if you are not sure what to do next. Fill all 5 stars to become a <b>Master</b> of your trade!
+    Follow the bouncing yellow marker if you are not sure what to do next. Fill all 5 stars to become a <b>Master</b> of your trade!<br>
+    ⚔️ <b>New:</b> walk under the <b>ARENA</b> arch at the west end of the street, and win sword fights in the tournament for coins!
   </div>
   <button class="btn plain small" id="btnNew">Start a new village</button>
 </div>
