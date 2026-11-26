@@ -114,8 +114,9 @@ box at the bottom. Everything that is just for the owner lives there: the two
 golden skins, a **Rocket Launcher** on/off switch and an **Aimbot** on/off
 switch. Rockets fly slower than pistol shots, but they go BOOM and zap every
 crow near the blast. With the aimbot on, whenever you have a shot the camera
-turns to the nearest crow by itself and puts a red ring on it, so every shot
-hits. Nobody else sees the box.
+turns to the nearest crow by itself and puts a red ring on it. Every bullet
+and rocket is also a homing shot: it locks on to that crow, turns to chase it,
+flies through clouds and never misses. Nobody else sees the box.
 
 Your bucks, upgrades, skins and course number are saved.
 

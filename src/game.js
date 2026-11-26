@@ -389,7 +389,8 @@ export function createGame(opts) {
     if (P.ads > 0.6) { start.copy(camera.position).addScaledVector(cam.dir, 2.2); start.y -= 0.14; }
     // A little aim help: if a crow is close to the crosshair, shoot where it's going.
     // The owner's aimbot always picks the crow it is locked on to.
-    let best = botTarget(), bestAng = 0.14;
+    // (With the aimbot on, the shot also homes in on it: see updateBullets.)
+    let best = opts.aimbot ? botTarget() ?? nearestCrow(start, Infinity) : null, bestAng = 0.14;
     if (!best) for (const c of crows) {
       tmp.copy(c.pos).sub(camera.position);
       const d = tmp.length();
@@ -407,7 +408,7 @@ export function createGame(opts) {
     mesh.position.copy(start);
     if (rocket) mesh.lookAt(aim);
     scene.add(mesh);
-    bullets.push({ mesh, pos: mesh.position, vel: aim.sub(start).normalize().multiplyScalar(SHOT_V), life: rocket ? 2.4 : 1.6, color, rocket });
+    bullets.push({ mesh, pos: mesh.position, vel: aim.sub(start).normalize().multiplyScalar(SHOT_V), life: rocket ? 2.4 : 1.6, color, rocket, homing: !!opts.aimbot, target: opts.aimbot ? best : null, v: SHOT_V });
     if (P.ads <= 0.6) particles.emit(start, rocket ? 14 : 6, { color: rocket ? [0xffffff, 0xd9dee8, color] : [color, 0xffffff], speed: 3, up: 0.5, size: rocket ? 0.24 : 0.14, life: rocket ? 0.5 : 0.3, gravity: 0 });
     if (rocket) { sfx(160, 0.5, 'sawtooth', 0.08, 500); sfx(90, 0.25, 'square', 0.07, -40); }
     else sfx(900, 0.16, 'square', 0.07, -650);
@@ -418,14 +419,17 @@ export function createGame(opts) {
   const lock = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.09, 6, 28), new THREE.MeshBasicMaterial({ color: 0xff3b3b, depthTest: false, transparent: true }));
   lock.renderOrder = 9; lock.visible = false;
   scene.add(lock);
-  function botTarget() {
-    if (!opts.aimbot || P.ammo <= 0 || phase !== 'play') return null;
-    let best = null, bd = 70;
+  function nearestCrow(from, range) {
+    let best = null, bd = range;
     for (const c of crows) {
-      const d = c.pos.distanceTo(P.pos);
+      const d = c.pos.distanceTo(from);
       if (d < bd) { bd = d; best = c; }
     }
     return best;
+  }
+  function botTarget() {
+    if (!opts.aimbot || P.ammo <= 0 || phase !== 'play') return null;
+    return nearestCrow(P.pos, 70);
   }
   // Turn the camera to the locked crow, and show a red ring around it.
   function aimbotLook(dt) {
@@ -670,6 +674,20 @@ export function createGame(opts) {
   function updateBullets(dt) {
     for (let i = bullets.length - 1; i >= 0; i--) {
       const b = bullets[i];
+      // An aimbot shot is locked on: it turns to chase its crow, speeds up the
+      // longer it flies, goes through clouds and never fizzles out on the way.
+      // If its crow is already gone, it picks the next nearest one.
+      if (b.homing && !crows.includes(b.target)) b.target = nearestCrow(b.pos, Infinity);
+      const locked = b.homing && b.target;
+      if (locked) {
+        b.v += 40 * dt;
+        tmp.copy(b.target.pos).sub(b.pos);
+        const d = tmp.length();
+        // Close enough to reach it this frame: land right on it.
+        if (d <= b.v * dt) b.vel.copy(tmp).divideScalar(dt || 1);
+        else b.vel.copy(tmp).multiplyScalar(b.v / d);
+        if (b.rocket) { const spin = b.mesh.rotation.z; b.mesh.lookAt(tmp.add(b.pos)); b.mesh.rotation.z = spin; }
+      }
       b.life -= dt;
       tmp2.copy(b.pos);
       b.pos.addScaledVector(b.vel, dt);
@@ -691,12 +709,12 @@ export function createGame(opts) {
       }
       if (b.rocket) {
         // A rocket also pops when it bumps into a cloud, or runs out of puff.
-        const bump = clouds.some(c => !(c.gone > 0) && b.pos.y < c.y && b.pos.y > c.y - 1.4 && Math.hypot(b.pos.x - c.x, b.pos.z - c.z) < c.r * 0.95);
-        if (hit || bump || b.life <= 0) { explode(b.pos, b.color); scene.remove(b.mesh); bullets.splice(i, 1); }
+        const bump = !locked && clouds.some(c => !(c.gone > 0) && b.pos.y < c.y && b.pos.y > c.y - 1.4 && Math.hypot(b.pos.x - c.x, b.pos.z - c.z) < c.r * 0.95);
+        if (hit || bump || (b.life <= 0 && !locked)) { explode(b.pos, b.color); scene.remove(b.mesh); bullets.splice(i, 1); }
         continue;
       }
       if (hit) killCrow(hit);
-      if (hit || b.life <= 0) { scene.remove(b.mesh); bullets.splice(i, 1); }
+      if (hit || (b.life <= 0 && !locked)) { scene.remove(b.mesh); bullets.splice(i, 1); }
     }
   }
 
