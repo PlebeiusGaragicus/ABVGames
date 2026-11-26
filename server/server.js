@@ -25,7 +25,7 @@ const NO_WINDOW = process.env.ABV_NO_WINDOW === '1';
 const WEB = path.join(ROOT, 'web');
 const WM_CLASS = 'chrome-127.0.0.1__-Default';   // what Chromium calls an --app window for this address
 
-for (const d of ['', 'jobs', 'logs', 'shots']) fs.mkdirSync(path.join(DATA, d), { recursive: true });
+for (const d of ['', 'jobs', 'logs', 'shots', 'versions']) fs.mkdirSync(path.join(DATA, d), { recursive: true });
 
 // ---------------------------------------------------------------- helpers
 
@@ -168,6 +168,12 @@ function gameBusy(id) {
   return jobs.some((j) => j.gameId === id && (j.status === 'running' || j.status === 'queued'));
 }
 
+// 'running' while a builder is changing the game, 'queued' while one waits its turn.
+function gameBuild(id) {
+  const mine = jobs.filter((j) => j.gameId === id && j.kind === 'edit');
+  return mine.some((j) => j.status === 'running') ? 'running' : mine.some((j) => j.status === 'queued') ? 'queued' : null;
+}
+
 function gameView(g) {
   const p = procs.get(g.id);
   const running = !!p;
@@ -175,41 +181,119 @@ function gameView(g) {
   return {
     id: g.id, name: g.name, tagline: g.tagline, emoji: g.emoji, color: g.color, kind: g.kind,
     version: g.version, hasScreenshot: !!g.screenshot, hasIcon: !!g.icon, stamp: g.shotStamp,
-    appsIcon: g.appsIcon, running, busy,
-    newVersion: running && !busy && (g.changed || (p.head && g.head && p.head !== g.head)),
+    appsIcon: g.appsIcon, running, busy, build: gameBuild(g.id),
+    playing: running && p.old ? p.old.version : null,   // set while an old version is being played
+    newVersion: running && !p.old && !busy && (g.changed || (p.head && g.head && p.head !== g.head)),
     canSnap: !!g.wmClass,
   };
 }
 
-function launchGame(id) {
+// Start a game. With `old` (from prepareVersion) it starts that old version
+// from its own folder instead of the newest one.
+function launchGame(id, old = null) {
   const g = games.get(id);
   if (!g) throw new Error('No such game');
   if (procs.has(id)) return;
-  const exe = path.resolve(g.dir, g.launch[0]);
-  if (!exe.startsWith(g.dir + path.sep) && !g.launch[0].match(/^[a-z0-9_-]+$/i)) throw new Error('Bad launch command');
-  const cmd = fs.existsSync(exe) ? exe : g.launch[0];
+  const dir = old ? old.dir : g.dir;
+  const launch = old ? old.launch : g.launch;
+  const exe = path.resolve(dir, launch[0]);
+  if (!exe.startsWith(dir + path.sep) && !launch[0].match(/^[a-z0-9_-]+$/i)) throw new Error('Bad launch command');
+  const cmd = fs.existsSync(exe) ? exe : launch[0];
   const logFile = path.join(DATA, 'logs', `${id}.log`);
   const out = fs.openSync(logFile, 'w');
-  const child = spawn(cmd, g.launch.slice(1), { cwd: g.dir, detached: true, stdio: ['ignore', out, out] });
+  const child = spawn(cmd, launch.slice(1), { cwd: dir, env: old ? old.env : process.env, detached: true, stdio: ['ignore', out, out] });
   fs.closeSync(out);
-  const rec = { child, head: g.head, startedAt: Date.now() };
+  const rec = { child, head: g.head, startedAt: Date.now(), old: old ? { sha: old.sha, version: old.version } : null };
   procs.set(id, rec);
-  g.changed = false;
+  if (!old) g.changed = false;
   g.lastExit = null;
   child.on('error', (err) => {
     fs.appendFileSync(logFile, `\n[abvgames] could not start: ${err.message}\n`);
     if (procs.get(id) === rec) procs.delete(id);
-    g.lastExit = { code: -1, at: Date.now() };
+    if (!old) g.lastExit = { code: -1, at: Date.now() };
     pushState();
   });
   child.on('exit', (code, signal) => {
     fs.appendFileSync(logFile, `\n[abvgames] exited code=${code} signal=${signal}\n`);
     if (procs.get(id) === rec) procs.delete(id);
-    g.lastExit = { code, signal, at: Date.now(), stopped: !!rec.stopping };
+    if (!old) g.lastExit = { code, signal, at: Date.now(), stopped: !!rec.stopping };
     pushState();
     maybeQuit();
   });
-  log('launched', id, child.pid);
+  log('launched', id, old ? `old version ${old.version}` : '', child.pid);
+}
+
+// ---------------------------------------------------------- old versions
+// Every commit in a game's repo is a version. An old one is played from a
+// copy of the game as it was then, kept in the app's data folder, so the
+// real game folder is never touched.
+
+// id is a game's id, or '@app' for ABVGames itself.
+async function gameVersions(id) {
+  const g = id === '@app' ? { dir: ROOT, version: appNow.version } : games.get(id);
+  if (!g) throw new Error('No such game');
+  const r = await run('git', ['-C', g.dir, 'log', '-n', '80', '--format=%h%x1f%ct%x1f%s']);
+  if (!r.ok) return [];
+  const mine = jobs.filter((j) => (id === '@app' ? j.kind === 'app' : j.gameId === id) && j.startedAt);
+  return r.stdout.split('\n').filter(Boolean).map((line, i) => {
+    const [sha, ct, subject] = line.split('\x1f');
+    const at = Number(ct) * 1000;
+    // A commit made while a request was being built belongs to that request.
+    const job = mine.find((j) => at >= j.startedAt - 1000 && at <= (j.finishedAt || Date.now()) + 5000);
+    return { sha, at, subject, version: g.version - i, jobId: job ? job.id : null, newest: i === 0 };
+  });
+}
+
+const preparing = new Map();   // "id:sha" -> promise, so two clicks share one copy
+function prepareVersion(id, sha) {
+  const key = `${id}:${sha}`;
+  if (!preparing.has(key)) preparing.set(key, prepareVersionNow(id, sha).finally(() => preparing.delete(key)));
+  return preparing.get(key);
+}
+
+async function prepareVersionNow(id, sha) {
+  const g = games.get(id);
+  if (!g) throw new Error('No such game');
+  if (!/^[0-9a-f]{7,40}$/.test(String(sha))) throw new Error('No such version');
+  const list = await gameVersions(id);
+  const v = list.find((x) => x.sha === sha);
+  if (!v) throw new Error('No such version');
+  const base = path.join(DATA, 'versions', id);
+  const dir = path.join(base, sha);
+  const ready = path.join(dir, '.abv-ready');
+  if (!fs.existsSync(ready)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    const r = await run('/bin/sh', ['-c', 'git -C "$1" archive "$2" | tar -x -C "$3"', 'sh', g.dir, sha, dir], { timeout: 60000 });
+    if (!r.ok) { fs.rmSync(dir, { recursive: true, force: true }); throw new Error('Could not get that version out of the time machine.'); }
+    fs.writeFileSync(ready, '');
+    // Keep only the few most recently made copies.
+    const others = fs.readdirSync(base, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && /^[0-9a-f]{7,40}$/.test(e.name) && e.name !== sha)
+      .map((e) => ({ name: e.name, at: fs.statSync(path.join(base, e.name)).mtimeMs })).sort((a, b) => b.at - a.at);
+    for (const o of others.slice(5)) {
+      if ([...procs.values()].some((p) => p.old && p.old.sha === o.name)) continue;
+      fs.rmSync(path.join(base, o.name), { recursive: true, force: true });
+    }
+  }
+  // The version's own manifest says how it was launched back then.
+  const m = readJson(path.join(dir, 'abvgames.json'), null);
+  let launch = m && Array.isArray(m.launch) && m.launch.length ? m.launch.map(String) : g.launch.slice();
+  const kind = m && m.kind ? (m.kind === 'native' ? 'native' : 'web') : g.kind;
+  if (kind === 'native' && !fs.existsSync(path.resolve(dir, launch[0])) && fs.existsSync(path.join(dir, 'bin/build'))) {
+    const b = await run(path.join(dir, 'bin/build'), [], { cwd: dir, timeout: 600000, maxBuffer: 64 << 20 });
+    if (!b.ok || !fs.existsSync(path.resolve(dir, launch[0]))) throw new Error('That old version could not be put back together.');
+  }
+  // Old versions keep their saved games apart from the real ones, so an old
+  // version can never spoil a newer save. Fonts still come from the real place.
+  const home = path.join(base, 'home');
+  fs.mkdirSync(home, { recursive: true });
+  const fonts = path.join(XDG_DATA, 'fonts');
+  if (fs.existsSync(fonts) && !fs.existsSync(path.join(home, 'fonts'))) { try { fs.symlinkSync(fonts, path.join(home, 'fonts')); } catch {} }
+  // Web launchers hand extra arguments to the browser. A brand new browser
+  // profile would otherwise open an extension's welcome page.
+  if (kind === 'web') launch = [...launch, '--disable-extensions'];
+  return { dir, launch, sha, version: v.version, env: { ...process.env, XDG_DATA_HOME: home } };
 }
 
 function stopGame(id) {
@@ -303,6 +387,7 @@ function jobView(j) {
     id: j.id, kind: j.kind, gameId: j.gameId, prompt: j.prompt, shot: j.shot || null, status: j.status,
     summary: j.summary || '', createdAt: j.createdAt, startedAt: j.startedAt || null,
     finishedAt: j.finishedAt || null, steps: j.steps || 0, lastStep: j.lastStep || '',
+    wait: j.status === 'queued' ? waitReason(j) : null,
   };
 }
 
@@ -333,6 +418,7 @@ const COMMON_RULES = `How to work:
 - Follow ${path.join(WORK, 'CLAUDE.md')} (quality bar, tech choices, housekeeping), with one change: do NOT run bin/install and do NOT add the game to the Apps menu yourself. ABVGames is the launcher, and it has its own "Add icon to Apps" switch that builds the menu entry from abvgames.json.
 - Never use sudo. For a Qt/C++ game, rebuild with bin/build; ABVGames launches the binary straight from build/.
 - Test before you finish: launch the game, screenshot it with grim, look at the picture, and fix what is wrong. The kid may be using the laptop right now, so close every window and stop every process you started as soon as you have checked it. Never close windows you did not open.
+- Other builders may be working on other games at the same moment. Only change files in your own game's folder. Stop only the exact processes you started (by their process id, never with a broad pkill or killall), and screenshot only your own game's window (find it with hyprctl clients -j and give grim its position and size), since other windows may be open next to it.
 - Keep abvgames.json correct. Update screenshot.png when the game looks clearly different.
 - Commit your work in the game's own git repo when it works (local only, never push).
 - Keep everything kid-friendly.
@@ -416,6 +502,7 @@ function startJob(job) {
   job.headBefore = g ? g.head : null;
   saveJobs();
   if (!claude) return finishJob(job, 'failed', 'I could not find Claude Code on this computer.');
+  if (job.kind === 'edit' && !g) return finishJob(job, 'failed', 'That game is not here any more.');
   const cwd = job.kind === 'new' ? WORK : job.kind === 'app' ? ROOT : g.dir;
   const title = job.kind === 'new' ? 'new game' : job.kind === 'app' ? 'the app' : g.name;
   const args = ['-p', buildPrompt(job), '--output-format', 'stream-json', '--verbose',
@@ -500,11 +587,31 @@ async function finishJob(job, status, summary) {
   maybeQuit();
 }
 
-// One builder at a time: this laptop does not have much memory.
+// A few builders can work at once, each on a different thing. This laptop
+// does not have much memory, so the rest wait in line. Two builders never
+// work in the same folder: a second request for the same game waits for the
+// first, and only one brand new game is built at a time (that is how a new
+// game is matched to the request that made it).
+const MAX_BUILDERS = Math.max(1, Number(process.env.ABV_MAX_BUILDERS) || 3);
+const lane = (j) => (j.kind === 'new' ? '@new' : j.kind === 'app' ? '@app' : j.gameId);
+
 function pumpQueue() {
-  if (jobs.some((j) => j.status === 'running')) return;
-  const next = jobs.find((j) => j.status === 'queued');
-  if (next) startJob(next);
+  const busy = new Set(jobs.filter((j) => j.status === 'running').map(lane));
+  let room = MAX_BUILDERS - busy.size;
+  for (const j of jobs) {
+    if (room <= 0) break;
+    if (j.status !== 'queued' || busy.has(lane(j))) continue;
+    busy.add(lane(j));
+    room--;
+    startJob(j);
+  }
+}
+
+// Why a queued request is still waiting: 'same' (an earlier request for the
+// same thing goes first) or 'full' (every builder is busy).
+function waitReason(job) {
+  const ahead = jobs.slice(0, jobs.indexOf(job));
+  return ahead.some((j) => (j.status === 'running' || j.status === 'queued') && lane(j) === lane(job)) ? 'same' : 'full';
 }
 
 function createJob({ target, prompt, shot }) {
@@ -517,6 +624,8 @@ function createJob({ target, prompt, shot }) {
   else throw new Error('No such game');
   if (shot && !/^[a-z0-9_-]+\.png$/i.test(shot)) shot = null;
   if (shot && !fs.existsSync(path.join(DATA, 'shots', shot))) shot = null;
+  const mine = kind === 'edit' ? gameId : `@${kind}`;
+  if (jobs.filter((j) => j.status === 'queued' && lane(j) === mine).length >= 5) throw new Error('That is a lot of ideas waiting already! Let one finish first.');
   const job = { id: crypto.randomBytes(5).toString('hex'), kind, gameId, prompt, shot: shot || null, status: 'queued', createdAt: Date.now() };
   jobs.push(job);
   saveJobs();
@@ -593,7 +702,7 @@ function broadcast(event, data) {
 function stateView() {
   return {
     games: [...games.values()].sort((a, b) => a.name.localeCompare(b.name)).map(gameView),
-    jobs: jobs.slice(-60).map(jobView),
+    jobs: jobs.slice(-60).map(jobView), maxBuilders: MAX_BUILDERS,
     app: { version: appNow.version, newVersion: !!(appStart.head && appNow.head && appStart.head !== appNow.head) && !jobs.some((j) => j.kind === 'app' && (j.status === 'running' || j.status === 'queued')) },
   };
 }
@@ -664,6 +773,10 @@ async function api(req, res, url) {
     return;
   }
   if (method === 'GET' && parts[0] === 'state') return send(res, 200, stateView());
+  if (method === 'GET' && parts[0] === 'app' && parts[1] === 'versions') return send(res, 200, { versions: await gameVersions('@app') });
+  if (method === 'GET' && parts[0] === 'games' && parts[2] === 'versions' && games.has(parts[1])) {
+    return send(res, 200, { versions: await gameVersions(parts[1]) });
+  }
   if (method === 'GET' && parts[0] === 'jobs' && parts[1]) {
     const job = jobs.find((j) => j.id === parts[1]);
     if (!job) return send(res, 404, { error: 'No such job' });
@@ -679,7 +792,11 @@ async function api(req, res, url) {
   if (parts[0] === 'show') { openWindow(); return send(res, 200, { ok: true }); }
   if (parts[0] === 'games' && parts[1] && games.has(parts[1])) {
     const id = parts[1];
-    if (parts[2] === 'play') launchGame(id);
+    if (parts[2] === 'play' && body.sha) {
+      const old = await prepareVersion(id, String(body.sha));
+      await stopGame(id);
+      launchGame(id, old);
+    } else if (parts[2] === 'play') launchGame(id);
     else if (parts[2] === 'stop') await stopGame(id);
     else if (parts[2] === 'restart') { await stopGame(id); await scanGames(); launchGame(id); }
     else if (parts[2] === 'icon') await setAppsIcon(id, !!body.on);

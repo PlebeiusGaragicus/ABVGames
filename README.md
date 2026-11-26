@@ -12,7 +12,14 @@ changes old ones by handing your words to Claude Code.
 - **Make a new game**: describe it, press *Build it*, and watch the builder
   work. The new game appears in the gallery when it is ready.
 - **Change it**: open a game, say what to add or fix. *Add a picture of the
-  game* attaches a snapshot of the running game window to your request.
+  game* attaches a snapshot of the running game window to your request. You
+  can send more ideas while the builder is busy; they wait under *Up next*.
+- **Earlier changes**: every past request is a folded line. Open one to read
+  what was asked and answered, see the builder's steps, ask for it again, or
+  play the game as it was right after that change.
+- **Time machine**: every commit in a game's repo is a version, and any old
+  one can be played. It runs from a copy in `~/.local/share/abvgames/versions/`
+  with its own saved games, so the real game folder is never touched.
 - **Restart to see new version**: when a build finishes (or the game's repo
   gets a new commit some other way) while the game is open, a yellow button
   restarts it on the new version. The same happens for ABVGames itself.
@@ -61,8 +68,11 @@ first, and a desktop notification tells you when it is done.
   game's folder. The builder is hard-coded to Fable 5.2 at high effort
   (`--model claude-fable-5-2 --effort high` in `startJob`), whatever the
   global Claude Code settings say. The prompt wraps the kid's words with the house rules (see
-  `buildPrompt` in the server). Only one builder runs at a time; others wait
-  in line.
+  `buildPrompt` in the server).
+- Up to three builders run at once (`ABV_MAX_BUILDERS` changes that), each on
+  a different game. A second request for the same game waits for the first,
+  and only one brand new game is built at a time. Everything else waits in
+  line (see `pumpQueue`).
 - A game's version number is how many commits its git repo has.
 - App data (builder history, game logs, snapshots, browser profile) lives in
   `~/.local/share/abvgames/`.

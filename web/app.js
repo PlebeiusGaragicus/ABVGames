@@ -6,10 +6,13 @@ const TOKEN = window.ABV_TOKEN;
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-let state = { games: [], jobs: [], app: { version: 0, newVersion: false } };
+let state = { games: [], jobs: [], app: { version: 0, newVersion: false }, maxBuilders: 3 };
 let route = { name: 'gallery' };
 let shown = { jobId: null, events: [] };   // the builder feed on screen
-let draft = { shot: null };                // picture attached to the next request
+const drafts = new Map();                  // page -> { text, shot }: what is typed but not sent yet
+let sending = false;
+let hist = { key: '', open: new Set(), steps: new Map() };   // the "Earlier changes" list
+let vers = { target: null, loadKey: '', list: [], open: false };   // the versions list (time machine)
 
 // ------------------------------------------------------------------ server
 
@@ -58,6 +61,37 @@ function blip(notes = [660, 880, 1320]) {
 
 const game = (id) => state.games.find((g) => g.id === id);
 const active = (j) => j.status === 'running' || j.status === 'queued';
+const isRunning = (j) => j.status === 'running';
+
+// Only touch the page when something really changed, so open sections,
+// scroll positions and hover effects are left alone.
+function setHtml(el, html) {
+  if (!el || el._html === html) return;
+  el._html = html;
+  el.innerHTML = html;
+}
+
+function ago(ts) {
+  const m = Math.floor((Date.now() - ts) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return h === 1 ? '1 hour ago' : `${h} hours ago`;
+  const d = Math.floor(h / 24);
+  if (d === 1) return 'yesterday';
+  if (d < 14) return `${d} days ago`;
+  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+function took(ms) {
+  const m = Math.round(ms / 60000);
+  return m < 1 ? 'less than a minute' : m === 1 ? '1 minute' : `${m} minutes`;
+}
+function clock(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+const jobName = (j) => (j.kind === 'new' ? 'a new game' : j.kind === 'app' ? 'ABVGames' : (game(j.gameId) || {}).name || 'a game');
+const jobLink = (j) => (j.kind === 'new' ? '#/new' : j.kind === 'app' ? '#/app' : `#/game/${j.gameId}`);
 
 function jobsFor(target) {
   if (target === '@new') return state.jobs.filter((j) => j.kind === 'new');
@@ -74,6 +108,7 @@ function art(g, big = false) {
 
 function playButton(g, small = true) {
   const s = small ? ' small' : '';
+  if (g.playing) return `<button class="btn stop${s}" data-do="stop" data-id="${g.id}">⏹ Stop v${g.playing}</button>`;
   if (g.newVersion) return `<button class="btn sun${s}" data-do="restart" data-id="${g.id}">🔄 Restart to see new version</button>`;
   if (g.running) return `<button class="btn stop${s}" data-do="stop" data-id="${g.id}">⏹ Stop</button>`;
   return `<button class="btn play${s}" data-do="play" data-id="${g.id}">▶ Play</button>`;
@@ -84,7 +119,9 @@ function playButton(g, small = true) {
 function galleryHtml() {
   const building = state.jobs.filter((j) => j.kind === 'new' && active(j));
   const cards = state.games.map((g) => {
-    const ribbon = g.busy ? '<span class="ribbon build">🔨 Building…</span>'
+    const ribbon = g.build === 'queued' ? '<span class="ribbon wait">⏳ Waiting in line</span>'
+      : g.busy ? '<span class="ribbon build">🔨 Building…</span>'
+      : g.playing ? `<span class="ribbon live">🕰️ Playing v${g.playing}</span>`
       : g.newVersion ? '<span class="ribbon new">✨ New version</span>'
       : g.running ? '<span class="ribbon live">▶ Playing</span>' : '';
     return `<div class="card" style="--accent:${esc(g.color)}" data-go="#/game/${g.id}">
@@ -103,8 +140,8 @@ function galleryHtml() {
   const maker = building.length
     ? `<div class="card newgame" data-go="#/new">
         <div class="spin" style="width:54px;height:54px;border-width:7px"></div>
-        <h3>Building your new game…</h3>
-        <p>${esc(building[0].lastStep || 'Getting ready')}</p>
+        <h3>${isRunning(building[0]) ? 'Building your new game…' : 'Your new game is waiting in line…'}</h3>
+        <p>${esc(isRunning(building[0]) ? building[0].lastStep || 'Getting ready' : 'It starts when a builder is free.')}</p>
         <button class="btn small white" data-go="#/new">👀 Watch</button>
       </div>`
     : `<div class="card newgame" data-go="#/new">
@@ -137,18 +174,20 @@ function composerHtml(target, title, sub, placeholder, ideas) {
   return `<div class="panel" id="composer">
     <h2>${title}</h2>
     <p class="sub">${sub}</p>
-    <textarea id="ask" placeholder="${esc(placeholder)}"></textarea>
+    <textarea id="ask" rows="3" maxlength="4000" placeholder="${esc(placeholder)}"></textarea>
     <div id="thumb"></div>
     <div class="chips">${ideas.map(([label, text]) => `<button class="chip" data-fill="${esc(text)}">${label}</button>`).join('')}</div>
     <div class="send">
-      <button class="btn magic" id="send" data-target="${esc(target)}">✨ Build it</button>
+      <button class="btn magic" id="send" data-target="${esc(target)}" disabled>✨ Build it</button>
       <span id="snapslot"></span>
       <span class="grow"></span>
-      <span class="hint" id="sendhint">Ctrl + Enter sends it</span>
+      <span class="hint" id="count"></span>
+      <span class="hint" id="sendhint"></span>
     </div>
     <div class="oops" id="oops"></div>
   </div>
   <div id="builder"></div>
+  <div id="queue"></div>
   <div id="past"></div>`;
 }
 
@@ -160,7 +199,8 @@ function gameHtml(g) {
       <h1>${esc(g.emoji)} ${esc(g.name)}</h1>
       <p class="tag">${esc(g.tagline)}</p>
       <div id="g-actions"></div>
-      <div class="panel" style="margin-top:22px" id="g-settings"></div>
+      <div class="panel" id="g-settings"></div>
+      <div id="versions"></div>
     </div>
     <div>
       ${composerHtml(g.id, 'What should we change?', 'Ask for something new, or tell the builder about a bug.',
@@ -179,9 +219,18 @@ function newHtml() {
 
 function appHtml() {
   return `<a class="back" href="#/">← All games</a>
-  <div style="max-width:760px;margin:0 auto">
-    ${composerHtml('@app', '🛠️ Make ABVGames better', `This app can change itself too. You are on version ${state.app.version}.`,
-      'Like: "Add a search box" or "Show my newest game first"', IDEAS.app)}
+  <div class="cols">
+    <div class="side">
+      <div class="art hero" style="--accent:#7b5cff"><img class="icon" src="/app-icon.svg" alt=""></div>
+      <h1>🛠️ ABVGames</h1>
+      <p class="tag">The app you are using right now. It can change itself too!</p>
+      <div id="a-status"></div>
+      <div id="versions"></div>
+    </div>
+    <div>
+      ${composerHtml('@app', 'How should ABVGames get better?', 'Ask for a new feature, a new look, or tell the builder what is annoying.',
+        'Like: "Add a search box" or "Show my newest game first"', IDEAS.app)}
+    </div>
   </div>`;
 }
 
@@ -200,8 +249,10 @@ const target = () => (route.name === 'game' ? route.id : route.name === 'new' ? 
 function draw() {
   route = parseRoute();
   shown = { jobId: null, events: [] };
-  draft = { shot: null };
+  hist = { key: '', open: new Set(), steps: new Map() };
+  vers = { target: null, loadKey: '', list: [], open: false };
   const page = $('#page');
+  page._html = null;
   if (route.name === 'game') {
     const g = game(route.id);
     if (!g) { page.innerHTML = '<div class="empty">Looking for that game…</div>'; return; }
@@ -211,68 +262,152 @@ function draw() {
   else page.innerHTML = '';
   page.dataset.route = route.name + (route.id || '');
   window.scrollTo(0, 0);
-  update();
   const ask = $('#ask');
-  if (ask) ask.focus();
+  if (ask) {
+    // Bring back what was typed here before.
+    ask.value = (drafts.get(target()) || {}).text || '';
+    drawThumb();
+  }
+  update();
+  if (ask) { ask.focus(); ask.setSelectionRange(ask.value.length, ask.value.length); }
 }
 
 // Refresh the live parts of the page (when the server says something changed).
 function update() {
   drawTop();
-  if (route.name === 'gallery') { $('#page').innerHTML = galleryHtml(); return; }
+  if (route.name === 'gallery') { setHtml($('#page'), galleryHtml()); return; }
   if (route.name === 'game') {
     const g = game(route.id);
     if (!g) return;
     if (!$('#composer')) return draw();   // the game just appeared
-    $('#g-actions').innerHTML = `<div class="actions">${playButton(g, false)}
+    setHtml($('#g-actions'), g.playing
+      ? `<div class="note">🕰️ You are playing old version ${g.playing}.
+          <div class="actions"><button class="btn stop small" data-do="stop" data-id="${g.id}">⏹ Stop</button>
+          <button class="btn play small" data-do="restart" data-id="${g.id}">▶ Play the newest</button></div></div>`
+      : `<div class="actions">${playButton(g, false)}
       ${g.running && g.newVersion ? `<button class="btn stop" data-do="stop" data-id="${g.id}">⏹ Stop</button>` : ''}
-      ${g.version ? `<span class="hint">Version ${g.version}</span>` : ''}</div>`;
-    $('#g-settings').innerHTML = `<div class="setting">
+      ${g.version ? `<span class="hint">Version ${g.version}</span>` : ''}</div>`);
+    setHtml($('#g-settings'), `<div class="setting">
       <div class="txt"><b>Add icon to Apps</b><span>${g.appsIcon === 'system' ? 'This game is already in the Apps menu.' : 'Put this game in the Apps menu, like a real app.'}</span></div>
       <button class="switch ${g.appsIcon !== 'off' ? 'on' : ''}" data-do="icon" data-id="${g.id}" data-on="${g.appsIcon === 'off' ? 1 : 0}" ${g.appsIcon === 'system' ? 'disabled' : ''} aria-label="Add icon to Apps"></button>
-    </div>`;
-    $('#snapslot').innerHTML = g.running && g.canSnap ? `<button class="btn small" data-do="snap" data-id="${g.id}">📸 Add a picture of the game</button>` : '';
+    </div>`);
+    const canSnap = g.running && !g.playing;
+    setHtml($('#snapslot'), g.canSnap ? `<span ${canSnap ? '' : 'title="Play the game first. Then you can add a picture of it."'}><button class="btn small" data-do="snap" data-id="${g.id}" ${canSnap ? '' : 'disabled'}>📸 Add a picture of the game</button></span>` : '');
+  }
+  if (route.name === 'app') {
+    const busy = state.jobs.filter(isRunning).length, waiting = state.jobs.filter((j) => j.status === 'queued').length;
+    setHtml($('#a-status'), `<div class="actions">
+        ${state.app.newVersion ? '<button class="btn sun" data-do="restart-app">🔄 Restart to see new version</button>' : ''}
+        <span class="hint">Version ${state.app.version}</span></div>
+      <div class="panel"><div class="setting"><div class="txt"><b>🔨 Builders</b>
+        <span>${busy ? `${busy} of ${state.maxBuilders} working right now` : `All ${state.maxBuilders} are free`}${waiting ? `, ${waiting} waiting in line` : ''}. Each one works on a different game.</span></div></div></div>`);
   }
   drawBuilder();
+  drawVersions();
+  loadVersions();
 }
 
 function drawTop() {
-  const running = state.jobs.filter(active);
-  const j = running.find((x) => x.status === 'running') || running[0];
-  let pill = '';
-  if (j) {
-    const what = j.kind === 'new' ? 'a new game' : j.kind === 'app' ? 'ABVGames' : (game(j.gameId) || {}).name || 'a game';
-    const link = j.kind === 'new' ? '#/new' : j.kind === 'app' ? '#/app' : `#/game/${j.gameId}`;
-    pill = `<a class="busy-pill" href="${link}"><div class="spin"></div><span>Building ${esc(what)}${running.length > 1 ? ` (+${running.length - 1} waiting)` : ''}</span></a>`;
-  }
-  $('#busy').innerHTML = pill;
-  $('#appbar').innerHTML = state.app.newVersion
-    ? `<div class="banner">✨ ABVGames has a new version! <button class="btn small white" data-do="restart-app">🔄 Restart to see new version</button></div>` : '';
+  const list = state.jobs.filter(active).sort((a, b) => isRunning(b) - isRunning(a));
+  const pills = list.slice(0, 3).map((j) => `<a class="busy-pill${isRunning(j) ? '' : ' wait'}" href="${jobLink(j)}" title="${isRunning(j) ? 'Building' : 'Waiting in line'}">
+    ${isRunning(j) ? '<div class="spin"></div>' : '<i>⏳</i>'}<span>${esc(jobName(j))}</span></a>`).join('');
+  setHtml($('#busy'), pills + (list.length > 3 ? `<span class="busy-pill wait"><span>+${list.length - 3} more</span></span>` : ''));
+  setHtml($('#appbar'), state.app.newVersion
+    ? `<div class="banner">✨ ABVGames has a new version! <button class="btn small white" data-do="restart-app">🔄 Restart to see new version</button></div>` : '');
 }
 
-// The builder panel: the request being worked on (or the last one) and its feed.
+// ------------------------------------------------------------------ the ask box
+
+function drawThumb() {
+  const shot = (drafts.get(target()) || {}).shot;
+  setHtml($('#thumb'), shot ? `<div class="thumb"><img src="/shots/${esc(shot)}" alt="Picture of the game"><button data-do="unsnap" aria-label="Remove picture">✕</button></div>` : '');
+}
+
+// Grow the box with the text, remember the draft, and only wake the Build
+// button up when there is something to build.
+function syncComposer() {
+  const ask = $('#ask'), send = $('#send');
+  if (!ask || !send) return;
+  const t = target();
+  const max = Math.round(innerHeight * 0.5);
+  ask.style.height = 'auto';
+  const want = ask.scrollHeight + 4;
+  ask.style.height = `${Math.min(want, max)}px`;
+  ask.style.overflowY = want > max ? 'auto' : 'hidden';
+  drafts.set(t, { ...(drafts.get(t) || { shot: null }), text: ask.value });
+  const len = ask.value.trim().length, ready = len >= 3;
+  const lineUp = jobsFor(t).some(active);
+  send.disabled = !ready || sending;
+  const label = sending ? 'Sending…' : lineUp ? '➕ Add to the line' : '✨ Build it';
+  if (send.textContent !== label) send.textContent = label;
+  $('#sendhint').textContent = !ready ? (len ? 'Tell me a bit more…' : 'Type your idea first')
+    : lineUp ? 'It starts when the one before is done · Ctrl + Enter' : 'Ctrl + Enter sends it';
+  const left = 4000 - ask.value.length;
+  $('#count').textContent = left < 600 ? `${left} letters left` : '';
+}
+
+// ------------------------------------------------------------------ versions
+
+async function loadVersions() {
+  const t = target();
+  if (!t || t === '@new') return;
+  const stamp = t === '@app' ? state.app.version : (game(t) || {}).version;
+  const key = `${t}:${stamp}:${jobsFor(t).filter((j) => !active(j)).length}`;
+  if (vers.loadKey === key) return;
+  vers.loadKey = key;
+  try {
+    const data = await api(t === '@app' ? 'app/versions' : `games/${t}/versions`);
+    if (target() !== t) return;
+    vers.target = t;
+    vers.list = data.versions || [];
+    drawVersions();
+    drawBuilder();
+  } catch {}
+}
+
+function drawVersions() {
+  const box = $('#versions');
+  if (!box) return;
+  const t = target();
+  const list = vers.target === t ? vers.list : [];
+  if (list.length < 2) { setHtml(box, ''); return; }
+  const g = t === '@app' ? null : game(t);
+  const rows = list.map((v) => {
+    const job = v.jobId ? state.jobs.find((j) => j.id === v.jobId) : null;
+    let side = '';
+    if (g && g.playing === v.version) side = '<span class="tagme live">Playing</span>';
+    else if (v.newest) side = g && g.playing ? `<button class="btn small play" data-do="restart" data-id="${g.id}">▶ Play</button>` : '<span class="tagme">Newest</span>';
+    else if (g) side = `<button class="btn small" data-do="play-version" data-id="${g.id}" data-sha="${esc(v.sha)}">▶ Play</button>`;
+    return `<div class="ver-row${g && g.playing === v.version ? ' now' : ''}">
+      <span class="vnum">v${v.version}</span>
+      <div class="vtxt"><b>${esc(job ? job.prompt : v.subject)}</b><span>${ago(v.at)}</span></div>${side}</div>`;
+  }).join('');
+  setHtml(box, `<details class="panel fold" id="vfold" ${vers.open ? 'open' : ''}>
+    <summary><span class="one">${g ? '🕰️ Time machine' : '📜 What changed'}</span><span class="meta">${list.length} versions</span></summary>
+    <p class="sub">${g ? 'Play the game the way it used to be. Your newest version stays safe, and old versions keep their own saved games.' : 'Every change that was made to ABVGames, newest first.'}</p>
+    <div class="vers">${rows}</div></details>`);
+}
+
+// The builder panel: the request being worked on (or the last one) and its
+// feed, then the requests waiting in line, then the earlier ones.
 async function drawBuilder() {
   const t = target();
   const box = $('#builder');
   if (!t || !box) return;
-  const all = jobsFor(t);
-  const job = all.filter(active).pop() || all[all.length - 1];
-  const send = $('#send');
-  const busy = !!(job && active(job));
-  if (send) {
-    send.disabled = busy;
-    $('#sendhint').textContent = busy ? 'The builder is busy with your last idea.' : 'Ctrl + Enter sends it';
-  }
+  const all = jobsFor(t), act = all.filter(active);
+  const job = act.find(isRunning) || act[0] || all[all.length - 1];
+  syncComposer();
 
-  // Older requests
-  const past = all.filter((j) => j !== job && j.status === 'done').slice(-5).reverse();
-  $('#past').innerHTML = past.length ? `<div class="panel" style="margin-top:20px"><h2>Earlier changes</h2><p class="sub"></p><div class="past">
-    ${past.map((j) => `<div class="item"><b>“${esc(j.prompt)}”</b><span>${esc(j.summary)}</span></div>`).join('')}</div></div>` : '';
+  const queue = act.filter((j) => j !== job);
+  setHtml($('#queue'), queue.length ? `<div class="panel"><h2>⏳ Up next</h2><p class="sub">These start by themselves, one after the other.</p><div class="past">
+    ${queue.map((j) => `<div class="qrow"><span>“${esc(j.prompt)}”</span><button class="btn small stop" data-do="cancel" data-id="${j.id}">Remove</button></div>`).join('')}</div></div>` : '');
+  drawPast(all, job);
 
-  if (!job) { box.innerHTML = ''; shown = { jobId: null, events: [] }; return; }
+  if (!job) { setHtml(box, ''); shown = { jobId: null, events: [] }; return; }
   if (shown.jobId !== job.id) {
     shown = { jobId: job.id, events: [] };
-    box.innerHTML = `<div class="panel" style="margin-top:20px"><div id="jobhead"></div>
+    box._html = null;
+    box.innerHTML = `<div class="panel"><div id="jobhead"></div>
       <div class="asked"><small>You asked</small>${esc(job.prompt)}${job.shot ? `<div class="thumb"><img src="/shots/${esc(job.shot)}" alt=""></div>` : ''}</div>
       <div class="feed" id="feed"></div><div id="result"></div></div>`;
     const id = job.id;
@@ -281,24 +416,85 @@ async function drawBuilder() {
       if (shown.jobId === id) { shown.events = data.events; drawFeed(false); }
     } catch {}
   }
-  const head = $('#jobhead');
-  if (head) {
-    head.innerHTML = active(job)
+  const waitWhy = job.wait === 'full' ? `All ${state.maxBuilders} builders are busy. It starts when one is free.`
+    : job.kind === 'new' ? 'One new game is built at a time. It starts when the other one is done.'
+    : 'It starts when the change before it is done.';
+  setHtml($('#jobhead'), !active(job) ? ''
+    : isRunning(job)
       ? `<div class="job-head"><div class="spin"></div>
-          <div class="what"><b>${job.status === 'queued' ? 'Waiting in line…' : 'The builder is working…'}</b>
-          <span>${job.status === 'queued' ? 'It starts when the other build is done.' : esc(job.lastStep || 'Getting ready')}</span></div>
+          <div class="what"><b>The builder is working…</b><span>${esc(job.lastStep || 'Getting ready')}</span></div>
+          <span class="clock" data-since="${job.startedAt}" title="How long it has been working"></span>
           <button class="btn small stop" data-do="cancel" data-id="${job.id}">Stop</button></div>`
-      : '';
-  }
-  const res = $('#result');
-  if (res && !active(job)) {
+      : `<div class="job-head"><div class="hourglass">⏳</div>
+          <div class="what"><b>Waiting in line…</b><span>${waitWhy}</span></div>
+          <button class="btn small stop" data-do="cancel" data-id="${job.id}">Remove</button></div>`);
+  tickClocks();
+  let res = '';
+  if (!active(job)) {
     const g = job.gameId ? game(job.gameId) : null;
     let buttons = '';
     if (job.status === 'done' && job.kind === 'app') buttons = state.app.newVersion ? '<button class="btn sun" data-do="restart-app">🔄 Restart to see new version</button>' : '';
     else if (job.status === 'done' && g) buttons = playButton(g, false) + (route.name === 'new' ? ` <button class="btn" data-go="#/game/${g.id}">✏️ Change it</button>` : '');
-    res.innerHTML = `<div class="result ${job.status}">${job.status === 'done' ? '🎉 ' : job.status === 'failed' ? '😵 ' : ''}${esc(job.summary)}
-      ${buttons ? `<div class="actions">${buttons}</div>` : ''}</div>`;
-  } else if (res) res.innerHTML = '';
+    else if (job.status !== 'done') buttons = `<button class="btn" data-do="again" data-id="${job.id}">↩ Try again</button>`;
+    const meta = [job.startedAt && job.finishedAt ? `Took ${took(job.finishedAt - job.startedAt)}` : '', job.steps ? `${job.steps} steps` : '', job.finishedAt ? ago(job.finishedAt) : ''].filter(Boolean).join(' · ');
+    res = `<div class="result ${job.status}">${job.status === 'done' ? '🎉 ' : job.status === 'failed' ? '😵 ' : ''}${esc(job.summary)}${buttons ? `<div class="actions">${buttons}</div>` : ''}${meta ? `<div class="meta">${meta}</div>` : ''}</div>`;
+  }
+  setHtml($('#result'), res);
+}
+
+function tickClocks() {
+  for (const el of document.querySelectorAll('.clock[data-since]')) el.textContent = `⏱ ${clock(Date.now() - Number(el.dataset.since))}`;
+}
+setInterval(tickClocks, 1000);
+
+const STATUS_ICON = { done: '✅', failed: '😵', cancelled: '✋' };
+
+function stepsHtml(events) {
+  const evs = events.filter((e) => e.t !== 'end');
+  for (let i = evs.length - 1; i >= 0; i--) if (evs[i].t === 'say') { evs.splice(i, 1); break; }
+  return evs.map((e) => e.t === 'say'
+    ? `<div class="say">${esc(e.text)}</div>`
+    : `<div class="step"><i>${esc(e.icon || '•')}</i><span>${esc(e.text)}</span></div>`).join('') || '<div class="step"><span>Nothing was written down for this one.</span></div>';
+}
+
+// Earlier requests: one folded line each. Open one to read it all, ask for
+// it again, see the builder's steps, or play the game as it was right after.
+function drawPast(all, job) {
+  const box = $('#past');
+  if (!box) return;
+  const t = target();
+  const past = all.filter((j) => !active(j) && j !== job).slice(-15).reverse();
+  const g = t && t[0] !== '@' ? game(t) : null;
+  const made = new Map();   // job id -> the newest version that job made
+  if (vers.target === t) for (const v of vers.list) if (v.jobId && !made.has(v.jobId)) made.set(v.jobId, v);
+  const key = [t, g ? g.playing : '', Math.floor(Date.now() / 300000), [...hist.steps.keys()].join(),
+    ...past.map((j) => `${j.id}${j.status}${(made.get(j.id) || {}).version || ''}`)].join('|');
+  if (key === hist.key) return;
+  hist.key = key;
+  if (!past.length) { setHtml(box, ''); return; }
+  const items = past.map((j) => {
+    const v = made.get(j.id);
+    const steps = hist.steps.get(j.id);
+    let play = '';
+    if (g && v && g.playing === v.version) play = '<span class="tagme live">Playing this version</span>';
+    else if (g && v && !v.newest) play = `<button class="btn small" data-do="play-version" data-id="${g.id}" data-sha="${esc(v.sha)}">▶ Play version ${v.version}</button>`;
+    return `<details class="fold item" data-job="${j.id}" ${hist.open.has(j.id) ? 'open' : ''}>
+      <summary><i>${STATUS_ICON[j.status] || '•'}</i><span class="one">${esc(j.prompt)}</span>
+        <span class="meta">${v ? `v${v.version} · ` : ''}${ago(j.finishedAt || j.createdAt)}</span></summary>
+      <div class="inner">
+        <div class="asked"><small>You asked</small>${esc(j.prompt)}${j.shot ? `<div class="thumb"><img src="/shots/${esc(j.shot)}" alt=""></div>` : ''}</div>
+        <div class="answer ${j.status}"><small>${j.status === 'done' ? 'The builder said' : j.status === 'failed' ? 'It got stuck' : 'It was stopped'}</small>${esc(j.summary)}</div>
+        <div class="actions">
+          <button class="btn small" data-do="again" data-id="${j.id}">↩ Ask again</button>
+          ${play}
+          ${j.steps ? `<button class="btn small" data-do="steps" data-id="${j.id}">👣 ${steps ? 'Hide' : 'Show'} the ${j.steps} steps</button>` : ''}
+          ${j.startedAt && j.finishedAt ? `<span class="hint">Took ${took(j.finishedAt - j.startedAt)}</span>` : ''}
+        </div>
+        ${steps ? `<div class="feed mini">${stepsHtml(steps)}</div>` : ''}
+      </div></details>`;
+  }).join('');
+  setHtml(box, `<div class="panel"><h2>📚 Earlier changes <span class="count">${past.length}</span></h2>
+    <p class="sub">Tap one to open it.</p><div class="past">${items}</div></div>`);
 }
 
 function drawFeed(stick) {
@@ -329,22 +525,39 @@ function showToast(t) {
     </div><button class="x" data-close="1" aria-label="Close">✕</button>`;
   $('#toasts').append(el);
   blip(t.kind === 'oops' ? [330, 247] : [660, 880, 1320]);
-  if (t.kind === 'oops') setTimeout(() => el.remove(), 20000);
+  // Toasts tidy themselves away, so a few builds finishing do not pile up.
+  setTimeout(() => el.remove(), t.kind === 'oops' ? 20000 : 45000);
 }
 
 // ------------------------------------------------------------------ actions
 
 async function sendRequest() {
   const ask = $('#ask'), send = $('#send');
-  if (!ask || !send || send.disabled) return;
+  if (!ask || !send || send.disabled || sending) return;
+  const t = send.dataset.target;
   $('#oops').textContent = '';
+  sending = true;
+  syncComposer();
   try {
-    await api('jobs', { target: send.dataset.target, prompt: ask.value, shot: draft.shot });
-    ask.value = '';
-    draft.shot = null;
-    $('#thumb').innerHTML = '';
+    await api('jobs', { target: t, prompt: ask.value, shot: (drafts.get(t) || {}).shot || null });
+    drafts.delete(t);
+    if (target() === t) { ask.value = ''; drawThumb(); }
     blip([523, 784]);
   } catch (err) { $('#oops').textContent = err.message; }
+  sending = false;
+  syncComposer();
+}
+
+// Put some words in the ask box without throwing away what is already there.
+function addToAsk(text) {
+  const ask = $('#ask');
+  if (!ask) return;
+  ask.value = ask.value.trim() ? `${ask.value.replace(/\s+$/, '')}\n${text}` : text;
+  syncComposer();
+  ask.focus();
+  ask.setSelectionRange(ask.value.length, ask.value.length);
+  ask.scrollTop = ask.scrollHeight;
+  $('#composer').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 document.addEventListener('click', async (e) => {
@@ -352,13 +565,7 @@ document.addEventListener('click', async (e) => {
   const fill = e.target.closest('[data-fill]');
   const act = e.target.closest('[data-do]');
   const go = e.target.closest('[data-go]');
-  if (fill) {
-    const ask = $('#ask');
-    ask.value = fill.dataset.fill;
-    ask.focus();
-    ask.setSelectionRange(ask.value.length, ask.value.length);
-    return;
-  }
+  if (fill) return addToAsk(fill.dataset.fill);
   if (e.target.closest('#send')) return sendRequest();
   if (act) {
     e.stopPropagation();
@@ -374,17 +581,34 @@ document.addEventListener('click', async (e) => {
           await api('app/restart', {});
           document.body.innerHTML = '<div class="empty" style="padding-top:30vh"><div class="spin" style="margin:0 auto 20px;width:54px;height:54px;border-width:7px"></div><h1>Restarting ABVGames…</h1></div>';
           break;
-        case 'snap': {
-          const { shot } = await api(`games/${id}/snap`, {});
-          draft.shot = shot;
-          $('#thumb').innerHTML = `<div class="thumb"><img src="/shots/${esc(shot)}" alt="Picture of the game"><button data-do="unsnap" aria-label="Remove picture">✕</button></div>`;
+        case 'play-version':
+          act.disabled = true;
+          act.textContent = 'Getting it ready…';
+          await api(`games/${id}/play`, { sha: act.dataset.sha });
+          break;
+        case 'again': {
+          const j = state.jobs.find((x) => x.id === id);
+          if (j) addToAsk(j.prompt);
           break;
         }
-        case 'unsnap': draft.shot = null; $('#thumb').innerHTML = ''; break;
+        case 'steps':
+          if (hist.steps.has(id)) hist.steps.delete(id);
+          else hist.steps.set(id, (await api(`jobs/${id}`)).events);
+          drawBuilder();
+          break;
+        case 'snap': {
+          const { shot } = await api(`games/${id}/snap`, {});
+          drafts.set(target(), { ...(drafts.get(target()) || { text: '' }), shot });
+          drawThumb();
+          break;
+        }
+        case 'unsnap': drafts.set(target(), { ...(drafts.get(target()) || { text: '' }), shot: null }); drawThumb(); break;
       }
     } catch (err) {
       const oops = $('#oops');
-      if (oops) oops.textContent = err.message; else showToast({ kind: 'oops', title: 'Oops', text: err.message });
+      if (oops && act.dataset.do === 'snap') oops.textContent = err.message;
+      else showToast({ kind: 'oops', title: 'Oops', text: err.message });
+      if (act.dataset.do === 'play-version') { act.disabled = false; act.textContent = '▶ Play'; }
     }
   } else if (go) {
     location.hash = go.dataset.go;
@@ -394,8 +618,20 @@ document.addEventListener('click', async (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.id === 'ask') { e.preventDefault(); sendRequest(); }
-  if (e.key === 'Escape' && route.name !== 'gallery') location.hash = '#/';
+  if (e.key === 'Escape' && route.name !== 'gallery') {
+    // Esc while typing just leaves the box. Esc again goes back to the games.
+    if (e.target.id === 'ask' && e.target.value.trim()) e.target.blur();
+    else location.hash = '#/';
+  }
 });
+document.addEventListener('input', (e) => { if (e.target.id === 'ask') { $('#oops').textContent = ''; syncComposer(); } });
+window.addEventListener('resize', syncComposer);
+// Remember which folded sections are open, so live updates do not close them.
+document.addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (d.id === 'vfold') vers.open = d.open;
+  else if (d.dataset && d.dataset.job) { if (d.open) hist.open.add(d.dataset.job); else hist.open.delete(d.dataset.job); }
+}, true);
 
 window.addEventListener('hashchange', draw);
 state = await api('state');
