@@ -50,27 +50,42 @@ const config = {
   origins: '*',          // '*' or a list of web origins allowed to connect
   trustProxy: false,     // true when a reverse proxy sets X-Forwarded-For
   maxPlayers: 8,         // biggest room
+  passkey: null,         // { rpId: 'example.com', origins: ['https://example.com'] } turns on passkey sign-in
   ...readJson(path.join(DATA, 'config.json'), {}),
 };
 if (process.env.ABV_PORT) config.port = Number(process.env.ABV_PORT);
 if (process.env.ABV_HOST) config.host = process.env.ABV_HOST;
 if (process.env.ABV_OPEN) config.open = process.env.ABV_OPEN === '1';
-const CONFIG_ADMINS = new Set(config.admins.map(a => { try { return decodeKey(a).hex; } catch { return null; } }).filter(Boolean));
+const PASSKEY_ID = /^pk[0-9a-f]{62}$/;
+const CONFIG_ADMINS = new Set(config.admins.map(a => { try { return PASSKEY_ID.test(a) ? a : decodeKey(a).hex; } catch { return null; } }).filter(Boolean));
+// Passkeys only work for pages on a real web address (the rpId), so they are
+// off until config.json names one. Games opened from file:// use Nostr keys.
+const PASSKEY = config.passkey?.rpId ? { rpId: String(config.passkey.rpId), rpName: config.passkey.rpName || config.name,
+  origins: config.passkey.origins || (Array.isArray(config.origins) ? config.origins : []) } : null;
 
 const MAX_MSG = 16 * 1024;        // biggest message, in bytes
 const RATE = 40, BURST = 80;      // messages per second, per player
 const MAX_CONNS = 2000, MAX_PER_IP = 24, MAX_ROOMS = 500, MAX_REQUESTS = 300;
 const GRACE_MS = Number(process.env.ABV_GRACE_MS) || 45_000;   // how long a dropped player keeps their seat
 const IDLE_ROOM_MS = 30 * 60_000;
-const AUTH_MS = 15_000;
+const AUTH_MS = PASSKEY ? 5 * 60_000 : 15_000;   // a passkey needs a tap, so those servers wait longer
+const SESSION_MS = 30 * 24 * 3600_000;
 const GAME_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
 const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';   // no vowels, so a room code never spells a word
 
 // ---------- members ----------
 const STORE_FILE = path.join(DATA, 'store.json');
-const store = { members: {}, requests: {}, blocked: {}, ...readJson(STORE_FILE, {}) };
+// A player's account key ("pub" below) is their Nostr public key in hex, or
+// "pk" + a hash of their passkey's id. Either way the first 10 characters are
+// the short player id that games see.
+const store = { members: {}, requests: {}, blocked: {}, passkeys: {}, sessions: {}, ...readJson(STORE_FILE, {}) };
 const save = () => writeJson(STORE_FILE, store);
 const idOf = pub => pub.slice(0, 10);
+const labelOf = pub => PASSKEY_ID.test(pub) ? `passkey:${idOf(pub)}` : npubEncode(pub);
+const credIndex = new Map(Object.entries(store.passkeys).map(([pub, rec]) => [rec.cred, pub]));
+const b64u = buf => Buffer.from(buf).toString('base64url');
+const unb64u = text => Buffer.from(String(text || ''), 'base64url');
+const sha256 = data => crypto.createHash('sha256').update(data).digest();
 const isAdmin = pub => CONFIG_ADMINS.has(pub) || store.members[pub]?.role === 'admin';
 
 const byPub = new Map();     // pub -> live connection
@@ -79,9 +94,10 @@ const ipCount = new Map();
 const rooms = new Map();     // code -> room
 const seats = new Map();     // pub -> room the player has a seat in
 const requestTimes = new Map();
+const passkeyTimes = new Map();
 
 function personView(pub, rec) {
-  return { pub, npub: npubEncode(pub), id: idOf(pub), name: rec.name, avatar: rec.avatar, note: rec.note || '',
+  return { pub, npub: labelOf(pub), id: idOf(pub), passkey: PASSKEY_ID.test(pub), name: rec.name, avatar: rec.avatar, note: rec.note || '',
     at: rec.at || rec.added || 0, role: isAdmin(pub) ? 'admin' : rec.role || 'member',
     online: byPub.has(pub), room: seats.get(pub)?.code || null };
 }
@@ -95,9 +111,11 @@ function resolvePub(arg) {
     if (k.type === 'nsec') throw new Error('That is a SECRET key (nsec). Never share it. Use the npub instead.');
     return k.hex;
   }
-  const all = [...new Set([...Object.keys(store.requests), ...Object.keys(store.members), ...Object.keys(store.blocked)])];
+  if (PASSKEY_ID.test(s)) return s;
+  const want = s.toLowerCase().replace(/^passkey:/, '');
+  const all = [...new Set([...Object.keys(store.requests), ...Object.keys(store.members), ...Object.keys(store.blocked), ...Object.keys(store.passkeys)])];
   const rec = p => store.requests[p] || store.members[p] || {};
-  const hits = all.filter(p => (s.length >= 4 && p.startsWith(s.toLowerCase())) || rec(p).name?.toLowerCase() === s.toLowerCase());
+  const hits = all.filter(p => (want.length >= 4 && p.startsWith(want)) || rec(p).name?.toLowerCase() === want);
   if (hits.length === 1) return hits[0];
   throw new Error(hits.length ? `"${s}" matches ${hits.length} players. Use the npub.` : `Nobody matches "${s}".`);
 }
@@ -111,7 +129,7 @@ function adminAction(cmd, arg, extra) {
       server: { name: config.name, open: config.open, online: byPub.size },
       requests: Object.entries(store.requests).map(([p, r]) => personView(p, r)).sort((a, b) => a.at - b.at),
       members: Object.entries(store.members).map(([p, r]) => personView(p, r)).sort((a, b) => a.name.localeCompare(b.name)),
-      blocked: Object.keys(store.blocked).map(p => ({ pub: p, npub: npubEncode(p), id: idOf(p) })),
+      blocked: Object.keys(store.blocked).map(p => ({ pub: p, npub: labelOf(p), id: idOf(p) })),
       rooms: [...rooms.values()].map(roomView),
     };
   }
@@ -137,6 +155,7 @@ function adminAction(cmd, arg, extra) {
     delete store.members[pub];
   } else if (cmd === 'block') {
     delete store.members[pub]; delete store.requests[pub];
+    for (const [h, sess] of Object.entries(store.sessions)) if (sess.a === pub) delete store.sessions[h];
     store.blocked[pub] = now;
     said = 'Blocked.';
   } else if (cmd === 'unblock') {
@@ -158,7 +177,7 @@ function adminAction(cmd, arg, extra) {
     else refresh(conn, cmd === 'deny');
   }
   for (const c of conns) if (c.member && isAdmin(c.pub)) send(c, { t: 'admin-update' });
-  return { ok: true, said, npub: npubEncode(pub) };
+  return { ok: true, said, npub: labelOf(pub) };
 }
 
 // ---------- WebSocket plumbing (RFC 6455, text frames only) ----------
@@ -248,14 +267,15 @@ function onUpgrade(req, socket, head) {
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
   socket.setNoDelay(true);
   const conn = { socket, ip, buf: Buffer.alloc(0), frag: null, fragLen: 0, closed: false, alive: true, born: Date.now(),
-    challenge: crypto.randomBytes(16).toString('hex'), pub: null, id: null, member: false, room: null,
+    challenge: crypto.randomBytes(16).toString('hex'), pub: null, id: null, member: false, room: null, tries: 0,
     tokens: BURST, tick: Date.now(), drops: 0 };
   conns.add(conn);
   ipCount.set(ip, (ipCount.get(ip) || 0) + 1);
   socket.on('data', chunk => onData(conn, chunk));
   socket.on('error', () => socket.destroy());
   socket.on('close', () => { if (!conn.closed) { conn.closed = true; onClose(conn); } });
-  send(conn, { t: 'challenge', challenge: conn.challenge, server: config.name });
+  send(conn, { t: 'challenge', challenge: conn.challenge, server: config.name,
+    passkey: PASSKEY ? { rpId: PASSKEY.rpId, rpName: PASSKEY.rpName } : undefined });
   if (head?.length) onData(conn, head);
 }
 
@@ -283,8 +303,8 @@ function onText(conn, buf) {
   let m;
   try { m = JSON.parse(buf.toString('utf8')); } catch { return fail(conn, 'bad-message', 'That message was not JSON.'); }
   if (!m || typeof m !== 'object' || typeof m.t !== 'string') return fail(conn, 'bad-message', 'Every message needs a "t".');
-  const table = conn.member ? MEMBER : PENDING;
-  const handler = !conn.pub ? (m.t === 'auth' ? onAuth : null) : Object.hasOwn(table, m.t) ? table[m.t] : null;
+  const table = !conn.pub ? SIGNIN : conn.member ? MEMBER : PENDING;
+  const handler = Object.hasOwn(table, m.t) ? table[m.t] : null;
   if (!handler) return fail(conn, conn.pub && !conn.member ? 'not-member' : 'unknown', `Can't do "${m.t}" right now.`, m.n);
   try { handler(conn, m); } catch (err) { fail(conn, 'failed', err.message, m.n); }
 }
@@ -295,14 +315,113 @@ function onAuth(conn, m) {
   if (!verifyEvent(ev) || ev.kind !== AUTH_KIND) return bad('The signature does not check out.');
   if (Math.abs(Date.now() / 1000 - ev.created_at) > 600) return bad('Your clock is too far off.');
   if (ev.tags.find(t => t[0] === 'challenge')?.[1] !== conn.challenge) return bad('Wrong challenge.');
-  if (store.blocked[ev.pubkey]) { fail(conn, 'blocked', 'This key is not allowed here.'); return closeConn(conn, 4003); }
-  const old = byPub.get(ev.pubkey);
-  conn.pub = ev.pubkey;
-  conn.id = idOf(conn.pub);
-  byPub.set(conn.pub, conn);
+  if (attach(conn, ev.pubkey)) refresh(conn);
+}
+
+// The connection now belongs to this account. An older connection for the
+// same account is closed: one seat per player.
+function attach(conn, pub) {
+  if (store.blocked[pub]) { fail(conn, 'blocked', 'This key is not allowed here.'); closeConn(conn, 4003); return false; }
+  const old = byPub.get(pub);
+  conn.pub = pub;
+  conn.id = idOf(pub);
+  byPub.set(pub, conn);
   if (old) { fail(old, 'replaced', 'You signed in somewhere else.'); closeConn(old, 4001); }
+  return true;
+}
+
+// ---------- passkeys (WebAuthn) ----------
+// A passkey lives in the device (Face ID, Touch ID, a PIN). The page never
+// sees a secret; the device signs our challenge and we check the signature
+// against the public key saved when the passkey was made.
+function passkeyTry(conn) {
+  if (!PASSKEY) throw new Error('This server does not use passkeys.');
+  if (++conn.tries > 8) { closeConn(conn, 1008); throw new Error('Too many tries.'); }
+}
+function checkClientData(conn, text, type) {
+  const rawBytes = unb64u(text);
+  const cd = JSON.parse(rawBytes.toString('utf8'));
+  if (cd.type !== type) throw new Error('That was the wrong kind of passkey answer.');
+  if (cd.challenge !== b64u(Buffer.from(conn.challenge))) throw new Error('The passkey answered an old question. Try again.');
+  if (!PASSKEY.origins.includes(cd.origin) || cd.crossOrigin === true) throw new Error('This page is not allowed to sign in here.');
+  return rawBytes;
+}
+function checkAuthData(text) {
+  const ad = unb64u(text);
+  if (ad.length < 37 || !ad.subarray(0, 32).equals(sha256(PASSKEY.rpId))) throw new Error('That passkey is for another site.');
+  if (!(ad[32] & 0x01)) throw new Error('The passkey did not confirm you are there.');
+  return ad;
+}
+const PASSKEY_ALGS = { '-7': 'ec', '-8': 'ed25519', '-257': 'rsa' };
+function passkeyKey(spki, alg) {
+  const key = crypto.createPublicKey({ key: unb64u(spki), format: 'der', type: 'spki' });
+  if (key.asymmetricKeyType !== PASSKEY_ALGS[alg]) throw new Error('This kind of passkey is not supported.');
+  if (alg === -7 && key.asymmetricKeyDetails.namedCurve !== 'prime256v1') throw new Error('This kind of passkey is not supported.');
+  return key;
+}
+function startSession(conn) {   // lets the page reconnect after a wifi blip without another passkey tap
+  const token = crypto.randomBytes(32).toString('base64url');
+  const mine = Object.entries(store.sessions).filter(([, v]) => v.a === conn.pub).sort((a, b) => a[1].x - b[1].x);
+  for (const [h] of mine.slice(0, Math.max(0, mine.length - 9))) delete store.sessions[h];
+  store.sessions[sha256(token).toString('hex')] = { a: conn.pub, x: Date.now() + SESSION_MS };
+  save();
+  send(conn, { t: 'session', token });
+}
+
+function onPasskeyRegister(conn, m) {
+  passkeyTry(conn);
+  checkClientData(conn, m.client, 'webauthn.create');
+  const ad = checkAuthData(m.auth);
+  const cred = unb64u(m.id);
+  if (!(ad[32] & 0x40) || ad.length < 55 || !ad.subarray(55, 55 + ad.readUInt16BE(53)).equals(cred) || cred.length < 8 || cred.length > 1023)
+    throw new Error('That passkey answer does not add up.');
+  const alg = Number(m.alg);
+  passkeyKey(m.spki, alg);
+  const pub = 'pk' + sha256(cred).toString('hex').slice(0, 62);
+  if (store.passkeys[pub]) throw new Error('That passkey is already here. Use "Sign in" instead.');
+  const times = (passkeyTimes.get(conn.ip) || []).filter(t => t > Date.now() - 3600_000);
+  if (times.length >= 10 || Object.keys(store.passkeys).length >= 5000) throw new Error('Too many new players from here. Try again later.');
+  passkeyTimes.set(conn.ip, [...times, Date.now()]);
+  store.passkeys[pub] = { cred: b64u(cred), spki: b64u(unb64u(m.spki)), alg, count: ad.readUInt32BE(33), at: Date.now() };
+  credIndex.set(store.passkeys[pub].cred, pub);
+  save();
+  log('passkey', idOf(pub));
+  if (!attach(conn, pub)) return;
+  startSession(conn);
+  // The name picked while making the passkey doubles as the request to join.
+  if (validName(m.name) && validAvatar(m.avatar) && !store.members[pub]) {
+    if (config.open || isAdmin(pub)) store.members[pub] = { name: m.name, avatar: m.avatar, added: Date.now() };
+    else return onRequest(conn, m);
+    save();
+  }
   refresh(conn);
 }
+
+function onPasskeyAuth(conn, m) {
+  passkeyTry(conn);
+  const pub = credIndex.get(b64u(unb64u(m.id)));
+  const rec = pub && store.passkeys[pub];
+  if (!rec) return fail(conn, 'unknown-passkey', 'This server does not know that passkey. Are you new here?', m.n);
+  const client = checkClientData(conn, m.client, 'webauthn.get');
+  const ad = checkAuthData(m.auth);
+  const signed = Buffer.concat([ad, sha256(client)]);
+  if (!crypto.verify(rec.alg === -8 ? null : 'sha256', signed, passkeyKey(rec.spki, rec.alg), unb64u(m.sig)))
+    throw new Error('The passkey signature does not check out.');
+  const count = ad.readUInt32BE(33);
+  if (count && rec.count && count <= rec.count) throw new Error('That passkey looks like a copy.');
+  if (count !== rec.count) { rec.count = count; save(); }
+  if (!attach(conn, pub)) return;
+  startSession(conn);
+  refresh(conn);
+}
+
+function onSession(conn, m) {
+  const hash = sha256(String(m.token || '')).toString('hex');
+  const sess = Object.hasOwn(store.sessions, hash) ? store.sessions[hash] : null;
+  if (!sess || sess.x < Date.now()) return fail(conn, 'session', 'Please sign in again.', m.n);
+  if (attach(conn, sess.a)) refresh(conn);
+}
+const SIGNIN = { auth: onAuth, 'pk-register': onPasskeyRegister, 'pk-auth': onPasskeyAuth, session: onSession };
 
 // Tells a signed-in connection where it stands: a member (welcome) or still
 // waiting for an invite (pending). Called again whenever that changes.
@@ -318,11 +437,11 @@ function refresh(conn, denied = false) {
     const room = seats.get(pub);
     if (room) removePlayer(room, conn.id, 'gone');
     const req = store.requests[pub];
-    return send(conn, { t: 'pending', id: conn.id, npub: npubEncode(pub), requested: !!req, denied,
+    return send(conn, { t: 'pending', id: conn.id, npub: labelOf(pub), requested: !!req, denied,
       name: req?.name, avatar: req?.avatar, server: config.name });
   }
   const room = seats.get(pub);
-  send(conn, { t: 'welcome', id: conn.id, npub: npubEncode(pub), name: m.name, avatar: m.avatar, admin: isAdmin(pub),
+  send(conn, { t: 'welcome', id: conn.id, npub: labelOf(pub), name: m.name, avatar: m.avatar, admin: isAdmin(pub),
     server: config.name, room: room?.code || null });
   const p = room?.players.get(conn.id);
   if (p && p.conn !== conn) {   // they dropped out and came back: give them their seat again
@@ -527,7 +646,8 @@ function serve() {
   server.listen(config.port, config.host, () => {
     localToken();
     fs.writeFileSync(path.join(DATA, 'server.pid'), String(process.pid));
-    log(`${config.name} server on ${config.host}:${config.port}, ${config.open ? 'OPEN to everyone' : 'invite only'}, data in ${DATA}`);
+    log(`${config.name} server on ${config.host}:${config.port}, ${config.open ? 'OPEN to everyone' : 'invite only'}, ` +
+      `${PASSKEY ? 'passkeys for ' + PASSKEY.rpId : 'no passkeys'}, data in ${DATA}`);
   });
   setInterval(() => {
     const now = Date.now();
@@ -537,6 +657,14 @@ function serve() {
       raw(conn, frame(9, Buffer.alloc(0)));
     }
     for (const [ip, times] of requestTimes) if (times.every(t => t < now - 3600_000)) requestTimes.delete(ip);
+    for (const [ip, times] of passkeyTimes) if (times.every(t => t < now - 3600_000)) passkeyTimes.delete(ip);
+    for (const [h, sess] of Object.entries(store.sessions)) if (sess.x < now) delete store.sessions[h];
+    // A passkey that never asked to join is forgotten after a week.
+    for (const [pub, rec] of Object.entries(store.passkeys)) {
+      if (rec.at > now - 7 * 24 * 3600_000 || store.members[pub] || store.requests[pub] || store.blocked[pub] || byPub.has(pub)) continue;
+      credIndex.delete(rec.cred);
+      delete store.passkeys[pub];
+    }
     for (const room of rooms.values()) {
       if (now - room.last < IDLE_ROOM_MS) continue;
       for (const id of [...room.players.keys()]) removePlayer(room, id, 'closed');
@@ -560,7 +688,7 @@ const HELP = `ABV Games server
   admin <player>        make a member an admin     (unadmin undoes it)
   whoami                show this computer's player key
 
-<player> is an npub, the start of a player id, a player name, or "me".`;
+<player> is an npub, a player id (or its first letters), a player name, or "me".`;
 
 async function cli(cmd, arg, extra) {
   if (cmd === 'help' || cmd === '--help' || cmd === '-h') return console.log(HELP);

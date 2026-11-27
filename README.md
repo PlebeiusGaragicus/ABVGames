@@ -11,10 +11,17 @@ has no `abvgames.json`.
 
 ## What it does
 
-- **Sign-in with a key, not a password.** Every player has a Nostr key pair.
-  The public half (`npub1…`) is who they are. The game signs a random
-  challenge with the secret half (`nsec1…`) to prove it. Nothing secret is
-  ever sent to the server.
+- **Sign-in without passwords, two ways.**
+  - *Passkeys*, for games on a real website. The device (Face ID, Touch ID or
+    its PIN) signs a random challenge. The page never holds a secret, so a
+    rogue game has nothing to steal, and iCloud or Google carries the passkey
+    to the player's other devices.
+  - *Nostr keys*, for games opened from a file by the desktop launcher, where
+    passkeys cannot work. The public half (`npub1…`) is who the player is and
+    the game signs the challenge with the secret half (`nsec1…`).
+
+  Either way nothing secret is sent to the server. For now a passkey player
+  and a Nostr-key player are two different players, even if it is the same kid.
 - **Invite only.** A new key can sign in but can only *ask to join*. An admin
   lets them in from the admin page or the command line.
 - **Names are picked, not typed.** A player name is two words from fixed lists
@@ -38,7 +45,7 @@ bin/abvserver start        # run in the background, invite only unless config.js
 bin/abvserver status
 bin/abvserver stop
 bin/abvserver log
-node test/core.test.js && node test/server.test.js    # the tests
+node test/core.test.js && node test/server.test.js && node test/passkey.test.js    # the tests
 demo/bin/demo                      # Tap Race, the smallest example game
 ABV_PLAYER=2 demo/bin/demo         # a second player on the same computer
 ```
@@ -77,6 +84,7 @@ in that browser tab only.
 | `origins` | `"*"` | List of web addresses allowed to connect |
 | `trustProxy` | `false` | `true` behind a reverse proxy, to see real IP addresses |
 | `maxPlayers` | `8` | Biggest room |
+| `passkey` | off | `{ "rpId": "example.com" }` turns passkeys on for pages on that domain and its subdomains. `origins` must then be a list (or put one inside `passkey`) |
 
 ## Add multiplayer to a game
 
@@ -114,6 +122,8 @@ Everything is JSON text over a WebSocket at `/ws`.
 | --- | --- | --- |
 | server | `challenge` | A random string to sign |
 | client | `auth` | A signed Nostr event, kind 22242, with the challenge in a tag |
+| client | `pk-register`, `pk-auth` | Make a passkey, or sign in with one (WebAuthn) |
+| server / client | `session` | A sign-in token, kept in page memory, so a dropped connection comes back without another passkey tap |
 | server | `welcome` | You are a member: your id, name, avatar |
 | server | `pending` | You are not a member yet |
 | client | `request` | Ask to join: name, avatar, a short note for the admin |
@@ -128,24 +138,41 @@ Everything is JSON text over a WebSocket at `/ws`.
 
 `deploy/` has a systemd unit, a Caddy and an nginx snippet, and an example
 `config.json`. `bin/deploy user@host` runs the tests, copies the files and
-restarts the service; its first lines list the one-time setup. Then give the
-games the address:
+restarts the service; its first lines list the one-time setup.
+
+Then tell the games where the server is. Desktop games read one file:
 
 ```sh
 echo wss://api.example.com/ws > ~/.config/abvgames/server
 ```
+
+Games on the website say it in their page:
+
+```html
+<meta name="abv-server" content="wss://api.example.com/ws">
+```
+
+**Passkeys** need the site's domain in `config.json` as `passkey.rpId`
+(`example.com` covers `www.example.com` and `api.example.com`), and every
+page address that may sign in listed in `origins`. Games hosted under a
+different domain cannot use this server's passkeys.
+
+**The first admin** on a passkey server: open `https://api.example.com/admin`,
+press *Make a passkey for a new admin*, and run the one command it shows.
 
 On the VPS, the commands need the data folder:
 `sudo -u abv ABV_DATA=/var/lib/abvserver node /opt/abvserver/server/server.js list`
 
 ## Not built yet
 
-- **Keys in the browser for web-hosted games.** When games move to a website,
-  every game on the same address can read the same browser storage, so a
-  rogue game could copy a player's secret key. The site should keep the key
-  and hand each game a short-lived pass instead. On this computer each game
-  gets the key from the launcher and has its own browser profile.
-- **QR codes** for moving a key to another device. For now, the lobby's
+- **One player, two sign-ins.** Linking a kid's passkey (iPad) and their
+  Nostr key (desktop) into one player.
+- **Passkeys on a real domain.** They are tested in Chromium with a virtual
+  authenticator on `localhost`, not yet on a phone or iPad against the VPS.
+- **Passkey sign-in is once per page load.** Opening another game asks for
+  Face ID again. That is on purpose: nothing is saved that another game on
+  the same site could copy.
+- **QR codes** for moving a Nostr key to another device. For now, the lobby's
   "My key" screen shows the nsec to copy.
 - **Cheat proofing.** The host's device is trusted. Fine for friends.
 - The key maths is plain JavaScript and not hardened against timing attacks.

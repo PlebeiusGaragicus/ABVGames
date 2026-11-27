@@ -12,5 +12,6 @@ HOST="${1:?Usage: bin/deploy user@host}"
 ROOT="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
 node "$ROOT/test/core.test.js"
 node "$ROOT/test/server.test.js"
+node "$ROOT/test/passkey.test.js"
 rsync -az --delete "$ROOT/server" "$ROOT/client" "$ROOT/web" "$ROOT/package.json" "$HOST:/opt/abvserver/"
 ssh "$HOST" 'systemctl restart abvserver && sleep 1 && systemctl --no-pager --lines=5 status abvserver && curl -fsS http://127.0.0.1:4790/'
