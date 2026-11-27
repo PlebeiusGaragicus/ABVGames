@@ -92,7 +92,7 @@ export function createView(canvas) {
   const scene = new THREE.Scene();
   scene.background = skyTexture();
   scene.fog = new THREE.Fog(0xd0ecff, 50, 190);
-  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 500);
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 2, 500);
 
   const flat = (color, opts = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...opts });
   const mesh = (geometry, material, x = 0, y = 0, z = 0, parent = scene) => {
@@ -114,7 +114,9 @@ export function createView(canvas) {
   scene.add(sun);
 
   // ---------- garden ----------
-  const grass = mesh(new THREE.CircleGeometry(260, 48), flat(0x7ed46b), 0, GROUND_Y, 0);
+  // No flat shading on the lawn: flat shading works out its own normals per pixel, and on triangles this huge
+  // that goes wrong (black stripes) on some graphics drivers.
+  const grass = mesh(new THREE.CircleGeometry(260, 48), new THREE.MeshLambertMaterial({ color: 0x7ed46b }), 0, GROUND_Y, 0);
   grass.rotation.x = -Math.PI / 2;
   const patio = mesh(new THREE.CylinderGeometry(11.5, 11.8, 0.2, 10), flat(0xe6d9bd), 0, GROUND_Y + 0.1, 0);
   patio.receiveShadow = true;
@@ -386,6 +388,8 @@ export function createView(canvas) {
     },
     setMenu(on) { menu = on; },
     confetti,
+    /** Stops the confetti (a new game is starting). */
+    calm() { party = 0; for (const b of bits) b.visible = false; },
 
     /** The free part of the screen (in CSS pixels) the board should fill. */
     resize(w, h, safeRect) {
@@ -398,19 +402,22 @@ export function createView(canvas) {
       placeCamera();
     },
 
-    /** The square under a point on the screen, or -1. Pieces are tall, so they are checked before the floor. */
+    /**
+     * What is under a point on the screen: { sq, floor }. `sq` is the piece that was hit (pieces are tall and
+     * cover the squares behind them), or else the square. `floor` is always the square on the board itself.
+     */
     pick(clientX, clientY) {
       ndc.set(clientX / size.w * 2 - 1, 1 - clientY / size.h * 2);
       ray.setFromCamera(ndc, camera);
-      const hits = ray.intersectObjects(pieces.children, true);
-      if (hits.length) {
-        let o = hits[0].object;
-        while (o && o.parent !== pieces) o = o.parent;
-        if (o) return o.userData.sq;
+      let floorSq = -1;
+      if (ray.ray.intersectPlane(floor, hit)) {
+        const f = Math.floor(hit.x + 4), r = Math.floor(4 - hit.z);
+        if (f >= 0 && f < 8 && r >= 0 && r < 8) floorSq = r * 8 + f;
       }
-      if (!ray.ray.intersectPlane(floor, hit)) return -1;
-      const f = Math.floor(hit.x + 4), r = Math.floor(4 - hit.z);
-      return f >= 0 && f < 8 && r >= 0 && r < 8 ? r * 8 + f : -1;
+      const hits = ray.intersectObjects(pieces.children, true);
+      let o = hits.length ? hits[0].object : null;
+      while (o && o.parent !== pieces) o = o.parent;
+      return { sq: o ? o.userData.sq : floorSq, floor: floorSq };
     },
     /** Where the middle of a square is on the screen. */
     squareXY(sq, y = 0) {

@@ -165,6 +165,7 @@ function show(next) {
   select(-1);
   view.setOrientation(bottomColor());
   view.setState(next, moved);
+  if (!sameGame) view.calm();
   if (!sameGame && !next.result) sounds.start();
   if (moved) { if (next.last.captured) sounds.capture(); else sounds.move(); }
   if (next.result && !(sameGame && prev.result)) {
@@ -191,14 +192,17 @@ function tryMove(from, to, promo) {
   return true;
 }
 
-function clickSquare(sq) {
+// `sq` is what was tapped. `floor` is the square behind a tapped piece: a tall piece in front can cover the
+// square you mean, so when the piece makes no sense as a target the square behind it is tried too.
+function clickSquare(sq, floor = sq) {
   if (promoAsk) return closePromo();
-  if (!canMove() || sq < 0) return select(-1);
+  if (!canMove()) return select(-1);
   if (selected >= 0) {
-    const m = selMoves.find(x => x.to === sq);
-    if (m && m.promo) return askPromo(selected, sq);
-    if (m) return void tryMove(selected, sq);
+    const m = selMoves.find(x => x.to === sq) || (colorOf(S.board[sq]) !== S.turn && selMoves.find(x => x.to === floor));
+    if (m && m.promo) return askPromo(selected, m.to);
+    if (m) return void tryMove(selected, m.to);
   }
+  if (sq < 0) return select(-1);
   const p = S.board[sq];
   if (p && colorOf(p) === S.turn && sq !== selected) { select(sq); sounds.select(); }
   else { if (selected >= 0 && sq !== selected) sounds.nope(); select(-1); }
@@ -206,7 +210,7 @@ function clickSquare(sq) {
 
 function askPromo(from, to) {
   promoAsk = { from, to };
-  for (const b of ui.promo.querySelectorAll('button')) b.textContent = { q: '♛', r: '♜', b: '♝', n: '♞' }[b.dataset.p];
+  for (const b of ui.promo.querySelectorAll('button')) b.replaceChildren(pieceIcon(S.turn === 'w' ? b.dataset.p.toUpperCase() : b.dataset.p));
   ui.promo.classList.remove('hidden');
 }
 function closePromo() { promoAsk = null; ui.promo.classList.add('hidden'); }
@@ -274,7 +278,20 @@ function toast(text) {
 }
 
 // ---------- the cards and banners ----------
-const GLYPH = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛' }, VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+// Little piece pictures, drawn here so they look the same on every device (chess letters are missing from many fonts).
+const ICON = {
+  p: '<circle cx="12" cy="7.5" r="4"/><path d="M9.6 11h4.8l1.8 8.5H7.8z"/>',
+  n: '<path d="M7.5 19.5c0-6 2-7.500 2-10l-3 1-1.300-2.200L10 3.200h1.800V1.500l2.400 2c3 2 4 6 3.500 16z"/>',
+  b: '<circle cx="12" cy="2.600" r="1.400"/><ellipse cx="12" cy="8.500" rx="3.700" ry="5"/><path d="M9.300 13h5.400l1.500 6.500H7.800z"/>',
+  r: '<path d="M6.500 3h2.600v2h1.700V3h2.400v2h1.700V3h2.600v5l-1.800 2v9.500H8.300V10L6.500 8z"/>',
+  q: '<path d="M3.800 6.500l3.700 4.500L9 4l3 6 3-6 1.500 7 3.700-4.500L17.500 19.500h-11z"/>',
+};
+function pieceIcon(code) {
+  const span = el('span', 'pc ' + colorOf(code));
+  span.innerHTML = `<svg viewBox="0 0 24 24">${ICON[code.toLowerCase()] || ''}<rect x="5.500" y="19" width="13" height="3.500" rx="1.200"/></svg>`;
+  return span;
+}
+const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 function drawCard(card, color) {
   const info = playerInfo(color === 'w' ? S.white : S.black);
   const turn = !S.result && S.turn === color;
@@ -283,7 +300,7 @@ function drawCard(card, color) {
   const you = mode === 'online' && info.id === myId() ? ' (you)' : '';
   sub.append(el('span', 'chip ' + color), color === 'w' ? 'White' : 'Black', el('span', 'wins', '🏆 ' + (S.tally[info.id] || 0)));
   for (const p of [...S.captured[color]].sort((x, y) => VALUE[y.toLowerCase()] - VALUE[x.toLowerCase()])) {
-    taken.append(el('span', colorOf(p), GLYPH[p.toLowerCase()] || ''));
+    taken.append(pieceIcon(p));
   }
   let lead = 0;
   for (const p of S.board) if (p) lead += (colorOf(p) === color ? 1 : -1) * VALUE[p.toLowerCase()];
@@ -378,11 +395,15 @@ addEventListener('resize', layout);
 
 // ---------- input ----------
 const canvas = $('c');
-canvas.addEventListener('pointerdown', e => { if (mode && e.isPrimary !== false && e.button <= 0) clickSquare(view.pick(e.clientX, e.clientY)); });
+canvas.addEventListener('pointerdown', e => {
+  if (!mode || e.isPrimary === false || e.button > 0) return;
+  const hit = view.pick(e.clientX, e.clientY);
+  clickSquare(hit.sq, hit.floor);
+});
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType !== 'mouse' || !mode) return;
-  const sq = canMove() ? view.pick(e.clientX, e.clientY) : -1;
-  const hot = sq >= 0 && (selMoves.some(m => m.to === sq) || colorOf(S.board[sq]) === S.turn);
+  const hit = canMove() ? view.pick(e.clientX, e.clientY) : { sq: -1, floor: -1 };
+  const hot = hit.sq >= 0 && (selMoves.some(m => m.to === hit.sq || m.to === hit.floor) || colorOf(S.board[hit.sq]) === S.turn);
   canvas.style.cursor = hot ? 'pointer' : '';
 });
 $('playOnline').addEventListener('click', () => { sounds.click(); openLobby(); });
@@ -429,9 +450,15 @@ window.__chess = {
   net, lobby, view,
   move: (from, to, promo) => tryMove(from, to, promo),
   click: sq => clickSquare(sqIndex(sq)),
-  xy: sq => view.squareXY(sqIndex(sq)),
+  xy: (sq, height = 0) => view.squareXY(sqIndex(sq), height),
   fen: () => (S ? toFen(S) : null),
   legal: () => (S ? legalMoves(S).map(m => sqName(m.from) + sqName(m.to) + (m.promo || '')) : []),
   start: kind => (kind === 'online' ? openLobby() : startLocal(kind)),
   menu: () => toMenu(),
+  /** Set up any position in a robot or two-player game, e.g. __chess.load('8/P6k/8/8/8/8/8/K7 w - - 0 1'). */
+  load: fen => {
+    if (!S || mode === 'online' || !mode) return false;
+    show(newGame({ white: S.white, black: S.black, names: S.names, tally: S.tally, draws: S.draws, game: S.game + 1, seq: S.seq + 1, fen }));
+    return true;
+  },
 };

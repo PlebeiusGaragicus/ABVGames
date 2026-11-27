@@ -49,10 +49,13 @@
   .pcard .chip { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; box-sizing: border-box; display: inline-block; }
   .chip.w { background: #fffaf0; } .chip.b { background: #343963; }
   .pcard .wins { margin-left: auto; font-weight: 800; color: #ffd23f; }
-  .pcard .taken { min-height: 24px; font-size: 19px; line-height: 24px; white-space: nowrap; overflow: hidden; }
-  .taken .w { color: #fffaf0; text-shadow: 0 0 2px #000; margin-right: -3px; }
-  .taken .b { color: #8d95e8; text-shadow: 0 0 2px #000; margin-right: -3px; }
-  .taken .plus { font-size: 14px; font-weight: 800; margin-left: 8px; color: #9dffb9; }
+  .pcard .taken { height: 24px; display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
+  .pc { display: inline-block; width: 21px; height: 21px; flex: none; }
+  .pc svg { width: 100%; height: 100%; display: block; stroke-width: 1.3; stroke-linejoin: round; paint-order: stroke; }
+  .pc.w svg { fill: #fffaf0; stroke: #171a38; }
+  .pc.b svg { fill: #4a5190; stroke: #c9cdff; }
+  .taken .pc { margin-right: -6px; }
+  .taken .plus { font-size: 14px; font-weight: 800; margin-left: 12px; color: #9dffb9; }
 
   #status { position: absolute; top: 10px; left: var(--cx); transform: translateX(-50%); background: #0b1030d0; border-radius: 16px;
     padding: 5px 18px; font-size: 22px; font-weight: 800; white-space: nowrap; }
@@ -81,7 +84,8 @@
     padding: 12px 18px 16px; text-align: center; box-shadow: 0 8px 0 #0006; }
   #promo h3 { margin: 0 0 8px; font-size: 20px; }
   #promo button { width: 66px; height: 66px; margin: 0 4px; border-radius: 16px; background: #4b6cff; font-size: 42px; line-height: 1;
-    box-shadow: 0 5px 0 #0006; }
+    box-shadow: 0 5px 0 #0006; padding: 9px; vertical-align: top; }
+  #promo button .pc { width: 100%; height: 100%; }
   #promo button:first-of-type { background: linear-gradient(160deg, #3ddc84, #18a85a); }
   #resume { position: fixed; z-index: 1100; top: 14px; left: 50%; transform: translateX(-50%); }
   #toast { position: fixed; z-index: 1200; left: 50%; bottom: 26px; transform: translateX(-50%); background: #0b1030f2; border: 2px solid #ffd23f;
@@ -95,7 +99,8 @@
     .pcard .who { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
     .pcard .name { font-size: 17px; }
     .pcard .sub { flex: 1; }
-    .pcard .taken { width: 100%; min-height: 20px; font-size: 16px; line-height: 20px; }
+    .pcard .taken { width: 100%; height: 20px; }
+    .pcard .pc { width: 18px; height: 18px; }
     #cardTop { top: 52px; } #cardBot { bottom: 34px; }
     #status { left: 8px; transform: none; font-size: 17px; top: 8px; padding: 6px 12px; max-width: calc(100vw - 190px); overflow: hidden; text-overflow: ellipsis; }
     #tools { top: 8px; right: 8px; gap: 6px; }
@@ -130,7 +135,7 @@
   </div>
   <div id="promo" class="hidden">
     <h3>Your pawn made it! Pick a piece:</h3>
-    <button data-p="q">♛</button><button data-p="r">♜</button><button data-p="b">♝</button><button data-p="n">♞</button>
+    <button data-p="q" title="Queen"></button><button data-p="r" title="Rook"></button><button data-p="b" title="Bishop"></button><button data-p="n" title="Knight"></button>
   </div>
 </div>
 
