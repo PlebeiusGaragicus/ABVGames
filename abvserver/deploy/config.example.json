@@ -1,0 +1,9 @@
+{
+  "name": "ABV Games",
+  "open": false,
+  "trustProxy": true,
+  "admins": [],
+  "games": ["pocketchess", "crazyeights"],
+  "origins": ["https://example.com", "https://api.example.com"],
+  "passkey": { "rpId": "example.com" }
+}

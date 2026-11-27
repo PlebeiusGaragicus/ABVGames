@@ -1,0 +1,25 @@
+#!/bin/sh
+# The launcher every ABV multiplayer web game uses. A game's own bin/<game>
+# is a two-line script that calls this one (see demo/bin/demo).
+#
+#   play <game folder> <game id> [extra chromium flags]
+#
+# It gives the game this computer's player key and the server address, starts
+# the local server when that is the one in use, and opens the game in its own
+# window. ABV_PLAYER=2 opens the game as a second player, for testing.
+set -eu
+GAME_DIR="$1"; GAME_ID="$2"; shift 2
+HERE="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/abvgames"
+N="${ABV_PLAYER:-1}"
+if [ "$N" = 1 ]; then KEYFILE="$CONF/player.key"; SUFFIX=""; else KEYFILE="$CONF/player$N.key"; SUFFIX="$N"; fi
+mkdir -p "$CONF"
+if [ ! -s "$KEYFILE" ]; then (umask 077; head -c 32 /dev/urandom | xxd -p -c 64 > "$KEYFILE"); fi
+SERVER="${ABV_SERVER:-$(cat "$CONF/server" 2>/dev/null || echo ws://127.0.0.1:4790/ws)}"
+# (XDG_DATA_HOME is cleared for the server: ABVGames points it somewhere else when it plays an old version.)
+case "$SERVER" in ws://127.0.0.1:*|ws://localhost:*) env -u XDG_DATA_HOME "$HERE/bin/abvserver" local || true ;; esac
+PROFILE="${XDG_DATA_HOME:-$HOME/.local/share}/$GAME_ID/browser$SUFFIX"
+mkdir -p "$PROFILE"
+exec chromium --user-data-dir="$PROFILE" \
+  --allow-file-access-from-files --disable-extensions --no-first-run --no-default-browser-check \
+  --app="file://$GAME_DIR/index.html#abvkey=$(cat "$KEYFILE")&abvserver=$SERVER" "$@"

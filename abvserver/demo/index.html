@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tap Race</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #151836; color: #fff; user-select: none;
+    font-family: "Baloo 2", "Fredoka", "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif; }
+  main { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; }
+  #tap { font: inherit; font-size: 40px; font-weight: 900; color: #fff; border: 0; border-radius: 30px; padding: 30px 60px;
+    background: linear-gradient(160deg, #ff8a3d, #e6452f); box-shadow: 0 10px 0 #0006; cursor: pointer; }
+  #tap:active { transform: translateY(6px); box-shadow: 0 4px 0 #0006; }
+  .bar { width: min(560px, 90vw); background: #ffffff22; border-radius: 14px; overflow: hidden; font-size: 20px; font-weight: 800; }
+  .bar div { background: #3ddc84; padding: 6px 12px; white-space: nowrap; transition: width .1s; min-width: 190px; box-sizing: border-box; }
+  #note { font-size: 26px; font-weight: 800; min-height: 36px; }
+</style>
+</head>
+<body>
+<main>
+  <div id="note"></div>
+  <div id="bars"></div>
+  <button id="tap">TAP!</button>
+  <small>First to 30 taps wins. Esc goes back to the room.</small>
+</main>
+<script type="module">
+// The smallest possible ABV multiplayer game. The host keeps the score:
+// everyone sends their taps to the host, and the host sends the scores back.
+import { AbvNet } from './vendor/abv-net.js';
+import { AbvLobby } from './vendor/abv-lobby.js';
+
+const GOAL = 30;
+const net = new AbvNet({ game: 'abvdemo' });
+const lobby = new AbvLobby(net, { title: 'Tap Race', min: 2, max: 4, onStart: start, onBack: () => lobby.open() });
+let scores = {}, winner = null;
+
+function start() { scores = {}; winner = null; draw(); }
+function tap(id) {                       // only the host runs this
+  if (winner) return;
+  scores[id] = (scores[id] || 0) + 1;
+  if (scores[id] >= GOAL) winner = id;
+  net.send({ scores, winner });
+  draw();
+}
+net.on('msg', (d, from) => {
+  if (d.tap && net.isHost) tap(from);
+  if (d.scores) { scores = d.scores; winner = d.winner; draw(); }
+});
+net.on('room', (room, why) => { if (room && net.isHost && why !== 'join') net.send({ scores, winner }); draw(); });
+document.getElementById('tap').onclick = () => net.isHost ? tap(net.me.id) : net.send({ tap: 1 }, net.room.host);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !lobby.isOpen) lobby.open(); });
+
+function draw() {
+  const bars = document.getElementById('bars');
+  bars.replaceChildren(...net.players.map(p => {
+    const bar = document.createElement('div'), fill = document.createElement('div');
+    bar.className = 'bar';
+    fill.style.width = Math.min(100, (scores[p.id] || 0) / GOAL * 100) + '%';
+    fill.textContent = `${p.avatar} ${p.name}  ${scores[p.id] || 0}`;
+    bar.append(fill);
+    return bar;
+  }));
+  const w = net.players.find(p => p.id === winner);
+  document.getElementById('note').textContent = w ? `${w.avatar} ${w.name} wins! Press Esc to play again.` : '';
+}
+lobby.open();
+</script>
+</body>
+</html>
