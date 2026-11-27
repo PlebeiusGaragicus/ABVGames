@@ -30,6 +30,13 @@ changes old ones by handing your words to Claude Code.
 - **Add icon to Apps**: a switch on each game's page that puts the game in the
   Apps menu, or takes it out again.
 - **Make ABVGames better** (top right): the app can change itself.
+- **Pick the model**: under the ask box, choose which Claude model builds the
+  request. *Auto* uses Fable 5.2 and switches to Opus 5.5 by itself when Fable
+  is used up. The bars below it show how much Claude usage is left this
+  5-hour window and this week (*Check now* asks Claude Code).
+- **Put it on the website**: each game's page has an *On the website* panel.
+  It sends the version you pick to the web server (or a preview at `/site/`
+  until `~/.config/abvgames/website.json` is set up; see `server/website.js`).
 
 ## Install and run
 
@@ -81,9 +88,8 @@ first, and a desktop notification tells you when it is done.
   in all).
 - Each request starts one headless Claude Code session
   (`claude -p … --output-format stream-json --permission-mode auto`) in the
-  game's folder. The builder is hard-coded to Fable 5.2 at high effort
-  (`--model claude-fable-5-2 --effort high` in `startJob`), whatever the
-  global Claude Code settings say. The prompt wraps the kid's words with the house rules (see
+  game's folder. The model comes from the picker (`MODELS` and `pickModel` in the server),
+  always at high effort, whatever the global Claude Code settings say. The prompt wraps the kid's words with the house rules (see
   `buildPrompt` in the server).
 - Up to three builders run at once (`ABV_MAX_BUILDERS` changes that), each on
   a different game. A second request for the same game waits for the first,

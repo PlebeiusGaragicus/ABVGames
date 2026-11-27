@@ -180,12 +180,14 @@ function composerHtml(target, title, sub, placeholder, ideas) {
     <div class="chips">${ideas.map(([label, text]) => `<button class="chip" data-fill="${esc(text)}">${label}</button>`).join('')}</div>
     <div class="send">
       <button class="btn magic" id="send" data-target="${esc(target)}" disabled>✨ Build it</button>
+      <label class="model" title="Which Claude model builds this"><span>🤖</span><select id="model"></select></label>
       <span id="snapslot"></span>
       <span class="grow"></span>
       <span class="hint" id="count"></span>
       <span class="hint" id="sendhint"></span>
     </div>
     <div class="oops" id="oops"></div>
+    <div class="usage" id="usage"></div>
   </div>
   <div id="builder"></div>
   <div id="queue"></div>
@@ -393,7 +395,43 @@ function update() {
   loadVersions();
 }
 
+// Which model builds the next request, and how much Claude usage is left.
+const WINDOW_NAMES = { five_hour: 'Next 5 hours', seven_day: 'This week', seven_day_opus: 'Opus this week', seven_day_sonnet: 'Sonnet this week' };
+function soon(ms) {
+  const d = new Date(ms), today = new Date();
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === today.toDateString() ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+}
+function drawUsage() {
+  const u = state.usage;
+  const sel = $('#model');
+  if (!u || !sel) return;
+  if (!sel.dataset.ready) {
+    const label = (c) => c === 'auto' ? 'Auto: Fable, then Opus' : u.models[c].name;
+    sel.innerHTML = u.choices.map((c) => `<option value="${c}">${esc(label(c))}</option>`).join('');
+    sel.value = u.choice;
+    sel.dataset.ready = '1';
+  }
+  for (const o of sel.options) {
+    const m = u.models[o.value];
+    o.textContent = o.value === 'auto' ? (u.models.fable.outUntil ? 'Auto: Opus (Fable is used up)' : 'Auto: Fable, then Opus')
+      : m.name + (m.outUntil ? ` (used up until ${soon(m.outUntil)})` : '');
+  }
+  const bars = u.windows.filter((w) => WINDOW_NAMES[w.name] || w.status === 'rejected').map((w) => {
+    const pct = Math.round(w.utilization * 100);
+    const name = WINDOW_NAMES[w.name] || (w.name.includes('overage') ? 'Fable this week' : w.name.replace(/_/g, ' '));
+    return `<div class="ubar${pct >= 90 ? ' hot' : ''}" title="Resets ${esc(soon(w.resetsAt))}"><span>${esc(name)}</span>
+      <i style="--p:${Math.min(100, pct)}%"></i><b>${pct}% used</b><small>resets ${esc(soon(w.resetsAt))}</small></div>`;
+  }).join('');
+  const outs = Object.values(u.models).filter((m) => m.outUntil).map((m) => `🔋 ${esc(m.name)} is used up until ${esc(soon(m.outUntil))}.`).join(' ');
+  setHtml($('#usage'), `<div class="uhead"><b>Claude usage</b>
+      <button class="btn small" data-do="usage-check" ${u.checking ? 'disabled' : ''}>${u.checking ? 'Checking…' : '↻ Check now'}</button>
+      <span class="hint">${u.at ? 'Last checked ' + ago(u.at) : 'Not checked yet'}</span></div>
+    ${outs ? `<p class="uout">${outs}</p>` : ''}${bars}`);
+}
+
 function drawTop() {
+  drawUsage();
   const list = state.jobs.filter(active).sort((a, b) => isRunning(b) - isRunning(a));
   const pills = list.slice(0, 3).map((j) => `<a class="busy-pill${isRunning(j) ? '' : ' wait'}" href="${jobLink(j)}" title="${isRunning(j) ? 'Building' : 'Waiting in line'}">
     ${isRunning(j) ? '<div class="spin"></div>' : '<i>⏳</i>'}<span>${esc(jobName(j))}</span></a>`).join('');
@@ -629,7 +667,7 @@ async function sendRequest() {
   sending = true;
   syncComposer();
   try {
-    await api('jobs', { target: t, prompt: ask.value, shot: (drafts.get(t) || {}).shot || null });
+    await api('jobs', { target: t, prompt: ask.value, shot: (drafts.get(t) || {}).shot || null, model: $('#model') ? $('#model').value : undefined });
     drafts.delete(t);
     if (target() === t) { ask.value = ''; drawThumb(); }
     blip([523, 784]);
@@ -674,6 +712,7 @@ document.addEventListener('click', async (e) => {
         case 'stop': await api(`games/${id}/stop`, {}); break;
         case 'restart': await api(`games/${id}/restart`, {}); break;
         case 'icon': await api(`games/${id}/icon`, { on: act.dataset.on === '1' }); break;
+        case 'usage-check': await api('usage/check', {}); break;
         case 'web-on': await api(`games/${id}/website`, { on: true, sha: act.dataset.sha || null }); break;
         case 'web-off': await api(`games/${id}/website`, { on: false }); break;
         case 'cancel': await api(`jobs/${id}/cancel`, {}); break;

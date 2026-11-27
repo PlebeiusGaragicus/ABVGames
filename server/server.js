@@ -406,6 +406,7 @@ function jobView(j) {
     summary: j.summary || '', createdAt: j.createdAt, startedAt: j.startedAt || null,
     finishedAt: j.finishedAt || null, steps: j.steps || 0, lastStep: j.lastStep || '',
     wait: j.status === 'queued' ? waitReason(j) : null,
+    model: j.model ? MODELS[j.model].name : null,
   };
 }
 
@@ -518,6 +519,72 @@ function describeTool(name, input = {}) {
   }
 }
 
+// ---------------------------------------------------------- models and usage
+// The grown-up picks the model for each request. "auto" means Fable, and Opus
+// whenever Fable is used up. Usage comes from the rate_limit_event lines that
+// Claude Code prints while it works (and from "Check now", a tiny request).
+const MODELS = {
+  fable: { id: 'claude-fable-5-2', name: 'Fable 5.2' },
+  opus: { id: 'claude-opus-5-5', name: 'Opus 5.5' },
+  sonnet: { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5' },
+};
+const CHOICES = ['auto', ...Object.keys(MODELS)];
+const SETTINGS_FILE = path.join(DATA, 'settings.json');
+const settings = { model: 'auto', ...readJson(SETTINGS_FILE, {}) };
+const USAGE_FILE = path.join(DATA, 'usage.json');
+const usage = { windows: {}, out: {}, at: 0, ...readJson(USAGE_FILE, {}) };
+let checkingUsage = false;
+
+const outUntil = (key) => (usage.out[key] && usage.out[key] > Date.now() ? usage.out[key] : 0);
+function noteUsage(key, info) {
+  if (!info || typeof info !== 'object') return;
+  for (const [name, w] of Object.entries(info.unifiedWindows || {})) {
+    if (w && typeof w === 'object') usage.windows[name] = { utilization: Number(w.utilization) || 0, resetsAt: Number(w.resetsAt) * 1000 || 0, status: String(w.status || '') };
+  }
+  if (info.status === 'rejected') usage.out[key] = (Number(info.resetsAt) * 1000) || Date.now() + 3600e3;
+  else if (info.status === 'allowed' && usage.out[key] && !info.unifiedWindows?.[info.rateLimitType]?.surpassedThreshold) delete usage.out[key];
+  usage.at = Date.now();
+  writeJson(USAGE_FILE, usage);
+  pushStateSoon();
+}
+function usageView() {
+  const now = Date.now();
+  const windows = Object.entries(usage.windows).filter(([, w]) => !w.resetsAt || w.resetsAt > now)
+    .map(([name, w]) => ({ name, ...w }));
+  const models = Object.fromEntries(Object.entries(MODELS).map(([k, m]) => [k, { name: m.name, outUntil: outUntil(k) || null }]));
+  return { windows, models, at: usage.at || null, checking: checkingUsage, choice: settings.model, choices: CHOICES };
+}
+// Pick the model for a job: the request's choice, or "auto".
+function pickModel(choice) {
+  if (MODELS[choice]) return choice;
+  return outUntil('fable') ? 'opus' : 'fable';
+}
+const when = (ms) => new Date(ms).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+
+// A tiny request to Fable, just to read the usage numbers. When Fable is used
+// up it costs nothing; otherwise it costs one very short answer.
+function checkUsage() {
+  const claude = findClaude();
+  if (!claude || checkingUsage) return;
+  checkingUsage = true;
+  pushState();
+  const child = spawn(claude, ['-p', 'Reply with the single word: ok', '--model', MODELS.fable.id, '--effort', 'low',
+    '--max-turns', '1', '--output-format', 'stream-json', '--verbose', '--tools', ''], { cwd: DATA, env: claudeEnv(), stdio: ['ignore', 'pipe', 'ignore'] });
+  let buf = '';
+  child.stdout.on('data', (c) => {
+    buf += c;
+    let nl;
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
+      try { const m = JSON.parse(line); if (m.type === 'rate_limit_event') noteUsage('fable', m.rate_limit_info); } catch {}
+    }
+  });
+  const done = () => { checkingUsage = false; usage.at = Date.now(); writeJson(USAGE_FILE, usage); pushState(); };
+  child.on('close', done);
+  child.on('error', done);
+  setTimeout(() => { try { child.kill(); } catch {} }, 90000).unref();
+}
+
 function startJob(job) {
   const claude = findClaude();
   job.status = 'running';
@@ -530,12 +597,17 @@ function startJob(job) {
   if (job.kind === 'edit' && !g) return finishJob(job, 'failed', 'That game is not here any more.');
   const cwd = job.kind === 'new' ? WORK : job.kind === 'app' ? ROOT : g.dir;
   const title = job.kind === 'new' ? 'new game' : job.kind === 'app' ? 'the app' : g.name;
+  if (!job.model) {
+    job.model = pickModel(job.choice);
+    if (job.choice === 'auto' && job.model !== 'fable') addJobEvent(job, { t: 'step', icon: '🔋', text: `Fable is used up until ${when(outUntil('fable'))}, so ${MODELS[job.model].name} is building this` });
+  }
+  job.limitHit = false;
   const args = ['-p', buildPrompt(job), '--output-format', 'stream-json', '--verbose',
     '--permission-mode', 'auto', '--name', `ABVGames: ${title}`,
-    '--model', 'claude-fable-5-2', '--effort', 'high'];
+    '--model', MODELS[job.model].id, '--effort', 'high'];
   const child = spawn(claude, args, { cwd, env: claudeEnv(), detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   jobProcs.set(job.id, child);
-  addJobEvent(job, { t: 'step', icon: '🚀', text: 'The builder is waking up' });
+  addJobEvent(job, { t: 'step', icon: '🚀', text: `The builder is waking up (${MODELS[job.model].name})` });
   pushState();
   log('job', job.id, job.kind, job.gameId || '', 'pid', child.pid);
 
@@ -548,6 +620,10 @@ function startJob(job) {
       if (!line.trim()) continue;
       let msg; try { msg = JSON.parse(line); } catch { continue; }
       if (msg.type === 'system' && msg.subtype === 'init') { job.sessionId = msg.session_id; }
+      else if (msg.type === 'rate_limit_event') {
+        noteUsage(job.model, msg.rate_limit_info);
+        if (msg.rate_limit_info && msg.rate_limit_info.status === 'rejected') job.limitHit = true;
+      }
       else if (msg.type === 'assistant' && msg.message && Array.isArray(msg.message.content)) {
         for (const block of msg.message.content) {
           if (block.type === 'text' && block.text && block.text.trim() && !msg.parent_tool_use_id) {
@@ -566,6 +642,17 @@ function startJob(job) {
   child.on('close', (code) => {
     jobProcs.delete(job.id);
     if (job.status === 'cancelled') return finishJob(job, 'cancelled', 'Stopped. Nothing else will change.');
+    const text = String((result && result.result) || lastText || '');
+    if (job.limitHit || /hit your .{0,30}limit/i.test(text)) {
+      const name = MODELS[job.model].name, until = outUntil(job.model);
+      if (!until) usage.out[job.model] = Date.now() + 3600e3;
+      if (job.choice === 'auto' && job.model === 'fable') {   // try again with Opus
+        addJobEvent(job, { t: 'step', icon: '🔋', text: `Fable is used up until ${when(outUntil('fable'))}. Opus takes over.` });
+        job.model = 'opus';
+        return startJob(job);
+      }
+      return finishJob(job, 'failed', `${name} is used up until ${when(outUntil(job.model))}. Pick another model under the ask box and send it again.`);
+    }
     if (result && !result.is_error) {
       job.cost = result.total_cost_usd;
       return finishJob(job, 'done', String(result.result || lastText || 'All done!').trim());
@@ -639,7 +726,7 @@ function waitReason(job) {
   return ahead.some((j) => (j.status === 'running' || j.status === 'queued') && lane(j) === lane(job)) ? 'same' : 'full';
 }
 
-function createJob({ target, prompt, shot }) {
+function createJob({ target, prompt, shot, model }) {
   prompt = String(prompt || '').trim().slice(0, 4000);
   if (prompt.length < 3) throw new Error('Tell me a bit more about what you want.');
   let kind = 'edit', gameId = null;
@@ -651,7 +738,9 @@ function createJob({ target, prompt, shot }) {
   if (shot && !fs.existsSync(path.join(DATA, 'shots', shot))) shot = null;
   const mine = kind === 'edit' ? gameId : `@${kind}`;
   if (jobs.filter((j) => j.status === 'queued' && lane(j) === mine).length >= 5) throw new Error('That is a lot of ideas waiting already! Let one finish first.');
-  const job = { id: crypto.randomBytes(5).toString('hex'), kind, gameId, prompt, shot: shot || null, status: 'queued', createdAt: Date.now() };
+  const choice = CHOICES.includes(model) ? model : settings.model;
+  if (choice !== settings.model) { settings.model = choice; writeJson(SETTINGS_FILE, settings); }   // remember it for next time
+  const job = { id: crypto.randomBytes(5).toString('hex'), kind, gameId, prompt, shot: shot || null, status: 'queued', createdAt: Date.now(), choice };
   jobs.push(job);
   saveJobs();
   pushState();
@@ -729,7 +818,7 @@ function broadcast(event, data) {
 function stateView() {
   return {
     games: [...games.values()].sort((a, b) => a.name.localeCompare(b.name)).map(gameView),
-    jobs: jobs.slice(-60).map(jobView), maxBuilders: MAX_BUILDERS, website: site ? site.view() : null,
+    jobs: jobs.slice(-60).map(jobView), maxBuilders: MAX_BUILDERS, website: site ? site.view() : null, usage: usageView(),
     app: { version: appNow.version, newVersion: !!(appStart.head && appNow.head && appStart.head !== appNow.head) && !jobs.some((j) => j.kind === 'app' && (j.status === 'running' || j.status === 'queued')) },
   };
 }
@@ -836,6 +925,7 @@ async function api(req, res, url) {
   }
   if (parts[0] === 'jobs' && !parts[1]) return send(res, 200, { job: jobView(createJob(body)) });
   if (parts[0] === 'jobs' && parts[2] === 'cancel') { cancelJob(parts[1]); return send(res, 200, { ok: true }); }
+  if (parts[0] === 'usage' && parts[1] === 'check') { checkUsage(); return send(res, 200, { ok: true }); }
   if (parts[0] === 'website' && parts[1] === 'publish') { site.publish(); return send(res, 200, { ok: true }); }
   if (parts[0] === 'app' && parts[1] === 'restart') { await restartApp(); return send(res, 200, { ok: true }); }
   return send(res, 404, { error: 'Not found' });
