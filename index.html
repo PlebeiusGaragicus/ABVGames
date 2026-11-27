@@ -264,6 +264,31 @@
   .edRow button.on { background: #ffd23f; color: #3a2a00; }
   .edRow button.danger { background: #c9413a; }
   .edRow button:disabled { opacity: .35; cursor: default; }
+  /* the Level Maker on phones: upright, the top bar wraps; on its side, the button rows scroll sideways */
+  @media (max-width: 700px) {
+    #editor { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; box-sizing: border-box; }
+    #edTop { position: static; flex-wrap: wrap; justify-content: center; align-self: stretch; gap: 6px; }
+    #edName { flex: 1 1 100%; font-size: 17px; padding: 4px 10px; }
+    #edTop .mini { font-size: 14px; padding: 6px 9px; }
+    #edTop #edTest { font-size: 18px; padding: 4px 16px; }
+    #edStatus { position: static; transform: none; font-size: 13px; padding: 4px 10px; }
+    #edHelp { font-size: 12px; }
+    .edRow button { font-size: 14px; padding: 5px 9px; }
+  }
+  @media (max-height: 500px) {
+    #edTop { top: 6px; }
+    #edTop .mini { font-size: 15px; padding: 5px 11px; }
+    #edTest { font-size: 19px; padding: 3px 18px; }
+    #edName { font-size: 17px; padding: 3px 10px; }
+    #edStatus { top: 50px; font-size: 13px; padding: 3px 12px; }
+    #edBottom { bottom: 6px; gap: 4px; }
+    #edHelp { font-size: 11px; }
+    #edPanel { padding: 5px 8px; gap: 4px; }
+    .edRow { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; touch-action: pan-x; font-size: 13px; scrollbar-width: none; }
+    .edRow > :first-child { margin-left: auto; }
+    .edRow > :last-child { margin-right: auto; }
+    .edRow button { font-size: 13px; padding: 4px 9px; flex: none; white-space: nowrap; }
+  }
   #dialog { position: fixed; inset: 0; z-index: 30; background: #0b1c4ab0; display: flex; align-items: center; justify-content: center; padding: 16px;
     overflow-y: auto; touch-action: pan-y; box-sizing: border-box; }
   #dialog > div { margin: auto; background: #17306e; border: 4px solid #ffd23f; border-radius: 22px; padding: 16px 20px; width: min(520px, 100%); text-align: center; box-sizing: border-box; }
