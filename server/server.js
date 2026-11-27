@@ -427,7 +427,14 @@ const MEMBER = {
   },
   join(conn, m) {
     const room = rooms.get(String(m.code || '').trim().toUpperCase());
-    if (!room || (m.game && room.game !== m.game)) return fail(conn, 'no-room', "Can't find that room. Check the code.", m.n);
+    if (!room || (m.game && room.game !== m.game)) {
+      // Guessing codes to walk into strangers' rooms gets slow very quickly.
+      const now = Date.now();
+      conn.misses = (conn.misses || []).filter(t => t > now - 60_000);
+      if (conn.misses.length >= 8) return fail(conn, 'slow', 'Too many wrong codes. Wait a minute and try again.', m.n);
+      conn.misses.push(now);
+      return fail(conn, 'no-room', "Can't find that room. Check the code.", m.n);
+    }
     if (conn.room !== room) {
       if (room.locked) return fail(conn, 'locked', 'That game has already started.', m.n);
       if (room.players.size >= room.max) return fail(conn, 'full', 'That room is full.', m.n);
@@ -529,6 +536,7 @@ function serve() {
       conn.alive = false;
       raw(conn, frame(9, Buffer.alloc(0)));
     }
+    for (const [ip, times] of requestTimes) if (times.every(t => t < now - 3600_000)) requestTimes.delete(ip);
     for (const room of rooms.values()) {
       if (now - room.last < IDLE_ROOM_MS) continue;
       for (const id of [...room.players.keys()]) removePlayer(room, id, 'closed');

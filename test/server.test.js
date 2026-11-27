@@ -57,6 +57,8 @@ try {
   const room = await A.create({ max: 2 });
   assert.match(room.code, /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/);
   await assert.rejects(B.join('QQQQ'), /find that room/);
+  for (let i = 0; i < 8; i++) await assert.rejects(C.join('QQQQ'), /find that room/);
+  await assert.rejects(C.join('QQQQ'), /Too many wrong codes/);
   await B.join(room.code.toLowerCase());
   await until(() => A.players.length === 2, 'both in the room');
   assert.ok(A.isHost && !B.isHost);
