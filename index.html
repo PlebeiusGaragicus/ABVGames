@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Crazy Eights</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1838; color: #fff; touch-action: none;
+    font-family: "Baloo 2", "Fredoka", "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, #0000 55%, #0b0a2099 100%); z-index: 1; }
+  .hidden { display: none !important; }
+  button { font: inherit; color: #fff; border: 0; cursor: pointer; }
+  kbd { display: inline-block; background: #fff2; border-radius: 7px; padding: 0 8px; font: inherit; font-size: .85em; font-weight: 700; }
+
+  /* ---------- menu ---------- */
+  #menu { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; padding: 16px; box-sizing: border-box; overflow: auto;
+    background: radial-gradient(circle at 50% 18%, #5a4bffb8 0%, #2a2f7ac4 55%, #151836e6 100%); }
+  #menu h1 { margin: 0; font-size: clamp(40px, 8.5vw, 92px); line-height: 1; letter-spacing: 2px; text-shadow: 0 6px 0 #0005; text-align: center; }
+  #menu h1 span { color: #ffd23f; }
+  #menu h1 i { font-style: normal; display: inline-block; color: #ff5a5a; transform: rotate(-10deg) scale(1.25); margin: 0 .12em; text-shadow: 0 6px 0 #0005, 0 0 26px #ff5a5a88; }
+  #menu p { margin: 0; opacity: .9; font-size: clamp(15px, 2.2vw, 20px); text-align: center; }
+  .choices { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+  .choice { width: 240px; padding: 18px 16px 16px; border-radius: 22px; text-align: center; box-shadow: 0 10px 0 #0005;
+    transition: transform .12s, box-shadow .12s; }
+  .choice:hover, .choice:focus-visible { transform: translateY(-6px); box-shadow: 0 16px 0 #0005; outline: none; }
+  .choice:active { transform: translateY(4px); box-shadow: 0 4px 0 #0005; }
+  .choice .icon { font-size: 54px; line-height: 1.1; }
+  .choice h2 { margin: 6px 0 2px; font-size: 27px; }
+  .choice small { font-size: 15px; opacity: .92; }
+  .c1 { background: linear-gradient(160deg, #3ddc84, #18a85a); }
+  .c2 { background: linear-gradient(160deg, #ff8a3d, #e6452f); }
+  .c3 { background: linear-gradient(160deg, #4b8bff, #5a4bff); }
+  #robots { display: flex; gap: 8px; align-items: center; justify-content: center; font-size: 17px; background: #0b103080; border-radius: 16px; padding: 8px 14px; }
+  #robots button { width: 42px; height: 42px; border-radius: 12px; background: #ffffff22; font-size: 20px; font-weight: 800; }
+  #robots button.on { background: #ffd23f; color: #1b1838; }
+  #menuNote { color: #ffd9a8; font-weight: 700; min-height: 24px; }
+  .keys { display: flex; gap: 8px 20px; flex-wrap: wrap; justify-content: center; max-width: 760px; font-size: 15px; opacity: .92; }
+
+  /* ---------- in-game HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  #hud button { pointer-events: auto; }
+  .panel { background: #0b1030cc; border-radius: 16px; box-shadow: 0 5px 0 #0004; }
+  #scores { position: absolute; left: 12px; top: 12px; padding: 8px 12px; font-size: 16px; min-width: 190px; }
+  #scores h3 { margin: 0 0 4px; font-size: 14px; letter-spacing: 1px; opacity: .75; text-transform: uppercase; }
+  #scores .row { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 10px; font-weight: 700; white-space: nowrap; }
+  #scores .row.turn { background: #ffd23f33; outline: 2px solid #ffd23f; }
+  #scores .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  #scores .nm { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+  #scores .pts { margin-left: auto; padding-left: 14px; color: #ffd23f; font-weight: 900; }
+  #scores .cnt { opacity: .8; font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 4px; }
+  #scores .cnt i { width: 9px; height: 13px; border-radius: 2px; background: #6a5bff; border: 1.5px solid #fff; display: inline-block; }
+  #topright { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  #topright .btns { display: flex; gap: 8px; }
+  #topright button { background: #0b1030cc; border-radius: 14px; padding: 8px 14px; font-size: 17px; font-weight: 800; box-shadow: 0 5px 0 #0004; }
+  #topright button:active { transform: translateY(3px); box-shadow: 0 2px 0 #0004; }
+  #help { padding: 8px 12px; font-size: 14px; line-height: 1.55; max-width: 230px; }
+  #help b { color: #ffd23f; }
+  .seat { position: absolute; transform: translate(-50%, -100%); display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 8px;
+    background: #0b1030d9; border-radius: 16px; border: 3px solid #fff3; white-space: nowrap; transition: transform .2s, box-shadow .2s; }
+  .seat .av { font-size: 30px; line-height: 1; }
+  .seat b { display: block; font-size: 17px; line-height: 1.15; }
+  .seat small { display: block; font-size: 14px; opacity: .9; line-height: 1.2; }
+  .seat.turn { border-color: #ffd23f !important; box-shadow: 0 0 0 4px #ffd23f55, 0 0 26px #ffd23f; transform: translate(-50%, -100%) scale(1.1); }
+  .seat.away { opacity: .7; }
+  .seat.side { transform: translate(0, -50%); }
+  .seat.side.turn { transform: translate(0, -50%) scale(1.1); }
+  .chip { position: absolute; transform: translate(-50%, 0); display: flex; align-items: center; gap: 6px; padding: 4px 12px; font-size: 17px; font-weight: 800; white-space: nowrap; }
+  .chip small { font-size: 12px; font-weight: 700; opacity: .8; text-transform: uppercase; letter-spacing: 1px; }
+  #suitChip { background: #fffdf4; color: #1b2233; border-radius: 14px; box-shadow: 0 4px 0 #0005; }
+  #suitChip.wild { outline: 4px solid #ffd23f; box-shadow: 0 4px 0 #0005, 0 0 28px #ffd23f; animation: pop .5s; }
+  #drawChip.go { outline: 3px solid #ffd23f; color: #ffd23f; animation: nudge 1s infinite; }
+  #pill { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 7px 18px; font-size: clamp(16px, 2.2vw, 21px); font-weight: 800;
+    white-space: nowrap; text-align: center; max-width: 94vw; box-sizing: border-box; }
+  #pill.mine { background: #ffd23f; color: #1b1838; }
+  #pill small { display: block; font-size: .72em; font-weight: 700; opacity: .85; }
+  @media (max-width: 900px) {
+    #help { display: none; }
+    #pill { top: auto; bottom: 36%; white-space: normal; }
+  }
+  #passBtn { position: absolute; right: 4%; bottom: 35%; background: linear-gradient(160deg, #ff8a3d, #e6452f); border-radius: 18px; padding: 12px 24px;
+    font-size: 24px; font-weight: 900; box-shadow: 0 7px 0 #0006; }
+  #passBtn:active { transform: translateY(4px); box-shadow: 0 3px 0 #0006; }
+  #passBtn small { display: block; font-size: 13px; font-weight: 700; opacity: .9; }
+  #pop { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-size: clamp(44px, 9vw, 104px); font-weight: 900; letter-spacing: 2px;
+    color: #ffd23f; text-shadow: 0 6px 0 #000a, 0 0 30px #0008; opacity: 0; }
+  #pop.show { animation: popup 1.5s ease-out; }
+  #netChip { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); background: #e6452f; border-radius: 14px; padding: 8px 18px; font-size: 19px; font-weight: 800; box-shadow: 0 5px 0 #0005; }
+  #toast { position: absolute; left: 50%; bottom: 43%; transform: translateX(-50%); background: #0b1030e6; border-radius: 14px; padding: 8px 16px; font-size: 18px; font-weight: 700;
+    opacity: 0; transition: opacity .25s; white-space: nowrap; }
+  #toast.show { opacity: 1; }
+  @keyframes pop { 0% { transform: translate(-50%, 0) scale(1.5); } 100% { transform: translate(-50%, 0) scale(1); } }
+  @keyframes nudge { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -5px); } }
+  @keyframes popup { 0% { opacity: 0; transform: scale(.4); } 18% { opacity: 1; transform: scale(1.12); } 30% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: scale(1.05); } }
+
+  /* ---------- pop-up boxes ---------- */
+  .overlay { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 14px; box-sizing: border-box; background: #0b0a2088; }
+  .overlay.soft { background: none; pointer-events: none; }
+  .overlay.soft .box { pointer-events: auto; }
+  .box { background: #141a44f2; border-radius: 26px; padding: 20px 24px; box-shadow: 0 12px 0 #0006; text-align: center; max-width: min(620px, 100%); max-height: 100%; overflow: auto; box-sizing: border-box; }
+  .box h2 { margin: 0 0 8px; font-size: clamp(26px, 5vw, 40px); }
+  .box p { margin: 6px 0; font-size: 18px; }
+  .box .btnrow { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+  .btn { border-radius: 16px; padding: 12px 22px; font-size: 21px; font-weight: 800; background: #4b6cff; box-shadow: 0 6px 0 #0006; }
+  .btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #0006; }
+  .btn.go { background: linear-gradient(160deg, #3ddc84, #18a85a); }
+  .btn.plain { background: #ffffff22; }
+  #picker .suits { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 10px; }
+  #picker .suits button { background: #fffdf4; color: #1b2233; border-radius: 18px; padding: 10px 20px 8px; font-size: 21px; font-weight: 800; box-shadow: 0 6px 0 #0006; }
+  #picker .suits button:hover { outline: 4px solid #ffd23f; }
+  #picker .suits button:active { transform: translateY(4px); box-shadow: 0 2px 0 #0006; }
+  #picker .suits canvas { display: block; margin: 0 auto; }
+  #over table { border-collapse: collapse; margin: 8px auto 0; font-size: 18px; }
+  #over td, #over th { padding: 4px 12px; text-align: left; }
+  #over th { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; opacity: .7; }
+  #over td.n, #over th.n { text-align: right; }
+  #over tr.win td { color: #ffd23f; font-weight: 900; }
+  #howto .box { text-align: left; }
+  #howto h2 { text-align: center; }
+  #howto li { font-size: 17px; margin: 5px 0; line-height: 1.35; }
+  #howto ul { padding-left: 22px; margin: 6px 0; }
+  #howto b { color: #ffd23f; }
+  #rejoin { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 1001; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vignette"></div>
+
+<div id="hud" class="hidden">
+  <div id="scores" class="panel"></div>
+  <div id="topright">
+    <div class="btns">
+      <button id="soundBtn" title="Sound on or off">🔊</button>
+      <button id="menuBtn">☰ Menu <kbd>Esc</kbd></button>
+    </div>
+    <div id="help" class="panel">
+      <b>Tap a glowing card</b> to play it.<br>
+      <b>Tap the draw pile</b> if nothing fits.<br>
+      An <b>8</b> is wild: you pick the suit!<br>
+      <kbd>D</kbd> draw &nbsp; <kbd>Space</kbd> pass
+    </div>
+  </div>
+  <div id="labels"></div>
+  <div id="suitChip" class="chip"></div>
+  <div id="drawChip" class="chip panel"></div>
+  <div id="pill" class="panel"></div>
+  <button id="passBtn" class="hidden">Pass ➜<small>keep the card</small></button>
+  <div id="pop"></div>
+  <div id="toast"></div>
+  <div id="netChip" class="hidden">📡 Reconnecting…</div>
+</div>
+
+<div id="picker" class="overlay hidden">
+  <div class="box">
+    <h2>Wild 8! Pick the next suit</h2>
+    <div class="suits"></div>
+    <div class="btnrow"><button class="btn plain" id="pickCancel">← Not this card</button></div>
+  </div>
+</div>
+
+<div id="over" class="overlay soft hidden"><div class="box"></div></div>
+<div id="ask" class="overlay hidden"><div class="box"></div></div>
+
+<div id="menu">
+  <h1>CRAZY <i>8</i><span>EIGHTS</span></h1>
+  <p>Match the suit or the number. Eights are wild. First one out of cards wins!</p>
+  <div class="choices">
+    <button class="choice c1" id="playOnline"><div class="icon">🌍</div><h2>Play online</h2><small>2 to 4 friends, each on their own device</small></button>
+    <button class="choice c2" id="playRobots"><div class="icon">🤖</div><h2>Play the robots</h2><small>Just you against the robots</small></button>
+    <button class="choice c3" id="showHow"><div class="icon">📖</div><h2>How to play</h2><small>The rules, short and simple</small></button>
+  </div>
+  <div id="robots">Robots to play against:
+    <button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button>
+  </div>
+  <div id="menuNote"></div>
+  <div class="keys">
+    <span><kbd>Click</kbd> or <kbd>tap</kbd> a card to play it</span>
+    <span><kbd>Click</kbd> the pile to draw</span>
+    <span><kbd>Space</kbd> pass</span>
+    <span><kbd>Esc</kbd> back here</span>
+  </div>
+</div>
+
+<div id="howto" class="overlay hidden">
+  <div class="box">
+    <h2>📖 How to play</h2>
+    <ul>
+      <li><b>Goal:</b> be the first to get rid of all your cards.</li>
+      <li>2 players get <b>7 cards</b> each. 3 or 4 players get <b>5 cards</b> each. One card is flipped over to start the pile.</li>
+      <li><b>On your turn</b>, play one card that matches the top card's <b>suit</b> (♥ ♦ ♣ ♠) or its <b>number</b>.</li>
+      <li><b>Eights are wild!</b> Play an 8 any time, then pick the suit the next player has to match.</li>
+      <li><b>Nothing fits?</b> (Or you don't want to play?) Tap the draw pile to take one card. If it fits you may play it, or press <b>Pass</b> to keep it. If it doesn't fit, your turn is over.</li>
+      <li>When the draw pile runs out, the played cards are shuffled and used again.</li>
+      <li><b>Scoring:</b> the winner gets points for the cards the others are still holding. An 8 = <b>50</b>, J Q K = <b>10</b>, an ace = <b>1</b>, other cards = their number.</li>
+      <li>If nobody can play and no cards are left to draw, the player holding the fewest points wins the round.</li>
+    </ul>
+    <div class="btnrow"><button class="btn go" id="howClose">Got it!</button></div>
+  </div>
+</div>
+
+<button id="rejoin" class="btn go hidden">🃏 Back to the table</button>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
