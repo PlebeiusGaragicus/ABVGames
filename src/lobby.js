@@ -1,4 +1,4 @@
-import { THREE, rand, clamp, sfx, mulberry } from './common.js';
+import { THREE, TOUCH_DEVICE, rand, clamp, sfx, mulberry } from './common.js';
 import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makeRainbow, makeSky, makeCrate, SKY_LOW } from './models.js';
 import { Particles, makeCoins } from './game.js';
 
@@ -18,7 +18,7 @@ export function createLobby() {
   const sun = new THREE.DirectionalLight(0xfffaf0, 1.9);
   sun.position.set(-7, 14, 9);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(TOUCH_DEVICE ? 1024 : 2048);   // iPads and phones get a lighter shadow
   Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 50 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.0006;

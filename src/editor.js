@@ -1,4 +1,4 @@
-import { THREE, keys, clamp, mulberry, typing } from './common.js';
+import { THREE, TOUCH_DEVICE, keys, clamp, mulberry, typing, fromTouch } from './common.js';
 import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makePistol, makeBread, makeNest, makeFlag, makeTrampoline, makeSpeedPad, makeSky, SKY_LOW } from './models.js';
 import { LIMITS, KIND_NAMES, CROW_UP, hop, reach } from './levels.js';
 
@@ -16,7 +16,7 @@ export function createEditor({ canvas, onChange, onSelect }) {
   scene.add(new THREE.HemisphereLight(0xffffff, 0x7fa2e0, 1.4));
   const sun = new THREE.DirectionalLight(0xfffaf0, 1.9);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(TOUCH_DEVICE ? 1024 : 2048);   // iPads and phones get a lighter shadow
   Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 320 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.0008;
@@ -234,7 +234,7 @@ export function createEditor({ canvas, onChange, onSelect }) {
     get selectedCrow() { return level?.crows[selCrow] ?? null; },
     get note() { return note; },
     get canUndo() { return undo.length > 0; },
-    set active(v) { active = v; drag = pan = null; },
+    set active(v) { active = v; drag = pan = null; fingers.clear(); tap = pinch = null; },
     open(lv) {
       level = lv; sel = selCrow = -1; buildY = 0; undo.length = 0; note = '';
       const s = lv.clouds[0];
@@ -326,7 +326,7 @@ export function createEditor({ canvas, onChange, onSelect }) {
     },
   };
 
-  // ---------- mouse ----------
+  // ---------- pointing at things ----------
   function aim(e) {
     ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     ray.setFromCamera(ndc, camera);
@@ -335,15 +335,13 @@ export function createEditor({ canvas, onChange, onSelect }) {
     plane.set(new THREE.Vector3(0, 1, 0), -y);
     return ray.ray.intersectPlane(plane, hit);
   }
-  canvas.addEventListener('mousedown', e => {
-    if (!active || !level) return;
-    if (e.button !== 0) { pan = { x: e.clientX, y: e.clientY }; return; }
+  // Pick the crow or cloud under the pointer and start dragging it. False if there is only sky.
+  function grab(e) {
     aim(e);
     // if the pointer is over a few crows at once, take the one it is nearest the middle of
     const near = o => ray.ray.distanceSqToPoint(o.object.parent.position);
     const bird = ray.intersectObjects(crowNodes.map(n => n.grab), false).sort((a, b) => near(a) - near(b))[0];
     const found = bird ? null : ray.intersectObjects(nodes.map(n => n.mesh), false)[0];
-    note = '';
     if (bird) {
       const i = bird.object.userData.index, k = level.crows[i];
       selectCrow(i);
@@ -352,7 +350,12 @@ export function createEditor({ canvas, onChange, onSelect }) {
       const i = found.object.userData.index, c = level.clouds[i];
       select(i);
       if (onPlane(c.y)) drag = { i, ox: c.x - hit.x, oz: c.z - hit.z, moved: false, before: snapshot() };
-    } else if (level.clouds.length >= LIMITS.clouds) {
+    }
+    return !!(bird || found);
+  }
+  // Drop a new cloud where the pointer is. With follow, it keeps moving with the mouse until you let go.
+  function placeCloud(follow) {
+    if (level.clouds.length >= LIMITS.clouds) {
       note = `That's the most clouds a level can have (${LIMITS.clouds}).`;
       onSelect?.();
     } else if (onPlane(buildY)) {
@@ -364,28 +367,26 @@ export function createEditor({ canvas, onChange, onSelect }) {
       level.won = false;
       refresh();
       onChange?.();
-      drag = { i, ox: 0, oz: 0, moved: true, before: null };
+      if (follow) drag = { i, ox: 0, oz: 0, moved: true, before: null };
     }
-  });
-  addEventListener('mousemove', e => {
-    if (!active || !level) return;
-    if (pan) {
-      const k = view.dist / innerHeight * 1.15;
-      view.x += (e.clientX - pan.x) * k; view.z += (e.clientY - pan.y) * k * 1.3;
-      pan.x = e.clientX; pan.y = e.clientY;
-    } else if (drag) {
-      aim(e);
-      const c = (drag.crow ? level.crows : level.clouds)[drag.i];
-      if (!onPlane(c.y)) return;
-      const x = Math.round(clamp(hit.x + drag.ox, -LIMITS.far, LIMITS.far) * 10) / 10;
-      const z = Math.round(clamp(hit.z + drag.oz, -LIMITS.far, LIMITS.far) * 10) / 10;
-      if (x === c.x && z === c.z) return;
-      c.x = x; c.z = z; drag.moved = true;
-      (drag.crow ? crowNodes : nodes)[drag.i].group.position.set(c.x, c.y, c.z);
-      if (drag.crow) showPick(); else refresh();
-    }
-  });
-  addEventListener('mouseup', () => {
+  }
+  function panTo(x, y) {
+    const k = view.dist / innerHeight * 1.15;
+    view.x += (x - pan.x) * k; view.z += (y - pan.y) * k * 1.3;
+    pan.x = x; pan.y = y;
+  }
+  function dragTo(e) {
+    aim(e);
+    const c = (drag.crow ? level.crows : level.clouds)[drag.i];
+    if (!onPlane(c.y)) return;
+    const x = Math.round(clamp(hit.x + drag.ox, -LIMITS.far, LIMITS.far) * 10) / 10;
+    const z = Math.round(clamp(hit.z + drag.oz, -LIMITS.far, LIMITS.far) * 10) / 10;
+    if (x === c.x && z === c.z) return;
+    c.x = x; c.z = z; drag.moved = true;
+    (drag.crow ? crowNodes : nodes)[drag.i].group.position.set(c.x, c.y, c.z);
+    if (drag.crow) showPick(); else refresh();
+  }
+  function letGo() {
     if (drag?.moved) {
       if (drag.before) remember(drag.before);
       level.won = false;
@@ -393,7 +394,65 @@ export function createEditor({ canvas, onChange, onSelect }) {
       onSelect?.();
     }
     drag = pan = null;
+  }
+
+  // ---------- mouse ----------
+  canvas.addEventListener('mousedown', e => {
+    if (!active || !level || fromTouch()) return;
+    if (e.button !== 0) { pan = { x: e.clientX, y: e.clientY }; return; }
+    note = '';
+    if (!grab(e)) placeCloud(true);
   });
+  addEventListener('mousemove', e => {
+    if (!active || !level || fromTouch()) return;
+    if (pan) panTo(e.clientX, e.clientY);
+    else if (drag) dragTo(e);
+  });
+  addEventListener('mouseup', () => { if (!fromTouch()) letGo(); });
+
+  // ---------- fingers ----------
+  // One finger: tap empty sky for a new cloud, drag a cloud or crow to move it,
+  // drag the sky to move the view. Two fingers: pinch to zoom, and move the view.
+  const fingers = new Map();
+  let tap = null, pinch = null;
+  const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+  const middle = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  canvas.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch' || !active || !level) return;
+    e.preventDefault();
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 1) {
+      note = '';
+      tap = null;
+      if (!grab(e)) { tap = { id: e.pointerId, x: e.clientX, y: e.clientY }; onSelect?.(); }
+    } else if (fingers.size === 2) {
+      letGo(); tap = null;
+      const m = middle();
+      pinch = { d: spread(), dist: view.dist, x: m.x, y: m.y };
+    }
+  });
+  addEventListener('pointermove', e => {
+    const f = fingers.get(e.pointerId);
+    if (!f || !active) return;
+    f.x = e.clientX; f.y = e.clientY;
+    if (pinch && fingers.size >= 2) {
+      view.dist = clamp(pinch.dist * pinch.d / spread(), 16, 150);
+      const m = middle();
+      pan = { x: pinch.x, y: pinch.y }; panTo(m.x, m.y); pan = null;
+      pinch.x = m.x; pinch.y = m.y;
+    } else if (tap?.id === e.pointerId) {
+      if (!pan && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 12) pan = { x: tap.x, y: tap.y };
+      if (pan) panTo(e.clientX, e.clientY);
+    } else if (drag && !pinch) dragTo(e);
+  });
+  const lift = e => {
+    if (!fingers.delete(e.pointerId)) return;
+    if (active && level && e.type === 'pointerup' && tap?.id === e.pointerId && !pan) { aim(e); placeCloud(false); }
+    if (tap?.id === e.pointerId) tap = null;
+    if (!fingers.size) { letGo(); tap = pinch = null; }
+  };
+  addEventListener('pointerup', lift);
+  addEventListener('pointercancel', lift);
   canvas.addEventListener('wheel', e => {
     if (!active) return;
     e.preventDefault();
