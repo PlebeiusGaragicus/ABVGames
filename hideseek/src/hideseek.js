@@ -243,7 +243,9 @@ export function createHideSeek(ctx, mode) {
 
   function end(win, msg) {
     state = 'over';
-    banner(`${msg}<small>Press R to play again · Esc for menu</small>`, 1e9, win ? '#ffd23f' : '#ff7a7a');
+    banner(`${msg}<small class="kb">Press R to play again · Esc for menu</small>`
+      + '<span class="tp endbtns"><button data-key="KeyR">🔄 Play again</button><button data-key="Escape">🏠 Menu</button></span>',
+      1e9, win ? '#ffd23f' : '#ff7a7a');
     jingle(win ? [523, 659, 784, 1047] : [400, 300, 220]);
   }
 
@@ -360,7 +362,7 @@ export function createHideSeek(ctx, mode) {
     if (state !== 'over' && player.state !== 'caught') {
       const ix = axisX(), iz = -axisY(), l = Math.hypot(ix, iz);
       if (l > 0) {
-        const sp = 6.5 * dt / l;
+        const sp = 6.5 * dt * Math.min(1, l) / l;   // keys: full speed; thumb stick: gentle push walks slower
         move(player, ix * sp, iz * sp);
         player.yawT = Math.atan2(ix, iz); player.moving = 1;
       }
