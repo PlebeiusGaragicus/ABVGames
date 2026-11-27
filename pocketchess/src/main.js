@@ -242,13 +242,14 @@ function giveUp(sure = false) {
 
 function askPromo(from, to) {
   promoAsk = { from, to };
-  for (const b of ui.promo.querySelectorAll('button')) b.replaceChildren(pieceIcon(S.turn === 'w' ? b.dataset.p.toUpperCase() : b.dataset.p));
+  for (const b of ui.promo.querySelectorAll('button[data-p]')) b.replaceChildren(pieceIcon(S.turn === 'w' ? b.dataset.p.toUpperCase() : b.dataset.p));
   ui.promo.classList.remove('hidden');
 }
 function closePromo() { promoAsk = null; ui.promo.classList.add('hidden'); }
-for (const b of ui.promo.querySelectorAll('button')) {
+for (const b of ui.promo.querySelectorAll('button[data-p]')) {
   b.addEventListener('click', () => { const ask = promoAsk; closePromo(); if (ask) tryMove(ask.from, ask.to, b.dataset.p); });
 }
+$('promoNo').addEventListener('click', () => { sounds.click(); closePromo(); select(-1); });   // the Esc of the picker
 
 function scheduleBot() {
   clearTimeout(botTimer);
@@ -413,22 +414,48 @@ function refresh() {
 }
 
 // ---------- screen layout ----------
+const NARROW = '(max-width: 600px), (max-aspect-ratio: 1/1)';   // must match the CSS
+/**
+ * Stacks the top of the screen on phones held upright: the buttons, then the turn (on its own row when the
+ * buttons leave too little room beside them), then the other player's card, then the game-over banner.
+ * In landscape it keeps the turn text from running under the buttons.
+ */
+function placeHud(narrow, hud) {
+  for (const e of [ui.status, ui.top, ui.over]) e.style.top = '';
+  ui.status.style.maxWidth = '';
+  const tools = $('tools').getBoundingClientRect();
+  if (!narrow) {
+    if (innerWidth <= 1240) ui.status.style.maxWidth = Math.max(80, tools.left - ui.status.getBoundingClientRect().left - 10) + 'px';
+    ui.status.classList.remove('below');
+    return;
+  }
+  const below = hud.width - tools.width - 24 < 250;
+  ui.status.classList.toggle('below', below);
+  let y = tools.bottom - hud.top + 6;
+  if (below) { ui.status.style.top = y + 'px'; y += 44; }
+  else ui.status.style.maxWidth = Math.max(80, tools.left - hud.left - 18) + 'px';
+  ui.top.style.top = y + 'px';
+  ui.over.style.top = y + (ui.top.offsetHeight || 0) + 6 + 'px';
+}
 let lastLayout = '';
 function layout() {
   const W = innerWidth, H = innerHeight;
   let safe = { x: 0, y: 0, w: W, h: H };
   if (mode) {
-    const narrow = matchMedia('(max-width: 860px), (max-aspect-ratio: 1/1)').matches;
+    const narrow = matchMedia(NARROW).matches, hud = ui.hud.getBoundingClientRect();
+    placeHud(narrow, hud);
     const overBox = ui.over.classList.contains('hidden') ? null : ui.over.getBoundingClientRect();
     const topBox = ui.top.getBoundingClientRect(), botBox = ui.bot.getBoundingClientRect();
     if (narrow) {
-      const y0 = Math.max(topBox.bottom || 100, overBox ? overBox.bottom : 0) + 6, y1 = (botBox.top || H - 90) - 6;
-      safe = { x: 4, y: y0, w: W - 8, h: y1 - y0 };
+      const y0 = Math.max(topBox.bottom || 100, overBox ? overBox.bottom : 0) + 6, y1 = (botBox.top || hud.bottom - 90) - 6;
+      safe = { x: hud.left + 4, y: y0, w: hud.width - 8, h: y1 - y0 };
     } else {
-      const x0 = 260, y0 = overBox ? overBox.bottom + 6 : ui.notice.textContent ? 98 : 54;
-      safe = { x: x0, y: y0, w: W - x0 - 14, h: H - y0 - 10 };
+      const tools = $('tools').getBoundingClientRect(), noticeBox = ui.notice.textContent ? ui.notice.getBoundingClientRect() : null;
+      const x0 = Math.max(topBox.right || hud.left + 248, botBox.right || 0) + 12;
+      const y0 = Math.max(tools.bottom, overBox ? overBox.bottom : 0, noticeBox ? noticeBox.bottom : 0) + 6;
+      safe = { x: x0, y: y0, w: hud.right - x0 - 14, h: hud.bottom - y0 - 10 };
     }
-    ui.hud.style.setProperty('--cx', narrow ? '50%' : `${safe.x + safe.w / 2}px`);
+    ui.hud.style.setProperty('--cx', narrow ? '50%' : `${safe.x + safe.w / 2 - hud.left}px`);
   }
   const key = [W, H, safe.x, safe.y, safe.w, safe.h].map(Math.round).join();
   if (key === lastLayout) return;
@@ -491,6 +518,7 @@ window.__chess = {
   get mode() { return mode; },
   get myColor() { return myColor(); },
   get bottom() { return bottomColor(); },
+  get selected() { return selected; },
   get online() { return online; },
   net, lobby, view,
   move: (from, to, promo) => tryMove(from, to, promo),

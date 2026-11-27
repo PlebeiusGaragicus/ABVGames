@@ -1,6 +1,6 @@
 // Everything you can see: the garden, the table, the board and the pieces.
 // The view only draws a game state it is given; it knows no chess rules.
-import { THREE, rand, pick, lerp, ease, clamp } from './common.js';
+import { THREE, rand, pick, lerp, ease, clamp, isPhone } from './common.js';
 import { kingSquare } from './chess.js';
 
 const LIGHT_SQ = 0xf3e6c0, DARK_SQ = 0x58a06b;
@@ -85,7 +85,7 @@ function labelTexture(ch) {
 
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, isPhone() ? 1.5 : 2));   // phones: fewer pixels, cooler battery
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -107,7 +107,7 @@ export function createView(canvas) {
   const sun = new THREE.DirectionalLight(0xfff1d0, 2.3);
   sun.position.set(7, 17, 8);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(isPhone() ? 1024 : 2048);
   Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 60 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;

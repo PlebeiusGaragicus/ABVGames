@@ -14,6 +14,7 @@
   "players": "1-2",
   "online": true,
   "sameScreen": true,
-  "controls": "Mouse or touch",
+  "controls": "Touch, mouse or keyboard",
+  "touch": true,
   "screenshots": ["shots/checkmate.png"]
 }
