@@ -163,7 +163,14 @@
   }
   @media (max-width: 500px) {
     #over table { font-size: 15px; }
-    #over td, #over th { padding: 3px 6px; }
+    #over td, #over th { padding: 3px 5px; }
+    #over th { font-size: 10px; letter-spacing: 0; }
+    #over td:first-child { max-width: 124px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #over td:nth-child(3), #over th:nth-child(3) { display: none; }   /* "worth": the points are in the sentence above */
+    #scores { max-width: calc(100% - 190px); box-sizing: border-box; }
+    #scores .nm { max-width: none; min-width: 0; flex: 1; }
+    #scores .row { overflow: hidden; }
+    #scores .pts { padding-left: 6px; }
     .box { padding: 16px 14px; }
   }
   #picker .suits button:active { transform: translateY(4px); box-shadow: 0 2px 0 #0006; }
