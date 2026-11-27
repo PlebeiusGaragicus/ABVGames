@@ -30,5 +30,8 @@
     "arena",
     "knight",
     "fight"
-  ]
+  ],
+  "description": "Live in the little village of Lindendijk in the year 1500. Pick one of five villagers and do their job for the day. Everybody you don't pick is played by a bot.\n\nFill all 5 stars to become a Master of your trade. Then try your luck with a sword in the tournament.",
+  "genre": "Life sim",
+  "players": "1"
 }
