@@ -1,0 +1,8 @@
+{
+  "name": "ABV Games",
+  "open": false,
+  "trustProxy": true,
+  "admins": ["npub1...your own npub..."],
+  "games": ["pocketchess", "crazyeights"],
+  "origins": ["https://example.com", "https://www.example.com"]
+}

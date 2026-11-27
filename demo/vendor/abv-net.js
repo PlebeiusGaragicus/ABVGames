@@ -50,9 +50,14 @@ export class AbvNet {
     if (hash.abvserver) store.set('abv.server', hash.abvserver);
     this.signer = opts.signer || null;
     if (!this.signer) {
-      let key = opts.key || hash.abvkey || store.get('abv.key');
-      try { key = key && decodeKey(key).hex; } catch { key = null; }
-      if (!key) key = generateSecretKey();
+      let key = null;
+      if (opts.key) {   // a key handed in must be right; never quietly swap it for a new one
+        const k = decodeKey(opts.key);
+        if (k.type === 'npub') throw new Error('That is a public key. Sign in with the secret one, which starts with nsec.');
+        getPublicKey(key = k.hex);
+      } else {
+        try { key = decodeKey(hash.abvkey || store.get('abv.key')).hex; getPublicKey(key); } catch { key = generateSecretKey(); }
+      }
       if (!opts.key) store.set('abv.key', key);
       this._key = key;
     }

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Copies the server to a VPS and restarts it there.
+#   bin/deploy root@your-vps
+# First time only, on the VPS (as root):
+#   useradd --system --home /var/lib/abvserver --shell /usr/sbin/nologin abv
+#   mkdir -p /opt/abvserver /var/lib/abvserver && chown abv: /var/lib/abvserver
+#   then copy deploy/abvserver.service to /etc/systemd/system/ and
+#   deploy/config.example.json to /var/lib/abvserver/config.json (edit it first).
+# The VPS needs Node 20 or newer. Nothing is installed with npm.
+set -eu
+HOST="${1:?Usage: bin/deploy user@host}"
+ROOT="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
+node "$ROOT/test/core.test.js"
+node "$ROOT/test/server.test.js"
+rsync -az --delete "$ROOT/server" "$ROOT/client" "$ROOT/web" "$ROOT/package.json" "$HOST:/opt/abvserver/"
+ssh "$HOST" 'systemctl restart abvserver && sleep 1 && systemctl --no-pager --lines=5 status abvserver && curl -fsS http://127.0.0.1:4790/'
