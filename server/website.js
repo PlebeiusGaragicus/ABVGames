@@ -9,7 +9,7 @@
 //
 //   ~/.config/abvgames/website.json
 //   {
-//     "ssh": "abv@games.abvstudio.net",         where to copy the files (rsync over SSH)
+//     "ssh": "abv@games.abvstudio.net",         where to copy the files (rsync over SSH; "local" for a folder on this computer)
 //     "dir": "/srv/abvgames",                    folder on the server: games/ and play/ go inside
 //     "games": "https://games.abvstudio.net/",   the gallery's address
 //     "play": "https://play.abvstudio.net/",     where the games are served from
@@ -139,9 +139,10 @@ module.exports = function website({ ROOT, DATA, PORT, games, run, log, readJson,
     const count = `${list.length} game${list.length === 1 ? '' : 's'}`;
     if (!c.live) return { ok: !problems.length, at: Date.now(), message: `Built the preview with ${count}.${problems.length ? ' Problems: ' + problems.join('; ') : ''}` };
 
-    const ssh = 'ssh -o BatchMode=yes -o ConnectTimeout=20';
-    const r = await run('rsync', ['-rlz', '--delete', '--delay-updates', '--chmod=D755,F644', '-e', ssh,
-      OUT + '/', `${c.ssh}:${c.dir}/`], { timeout: 600000 });
+    const local = c.ssh === 'local';
+    const r = await run('rsync', ['-rlz', '--delete', '--delay-updates', '--chmod=D755,F644',
+      ...(local ? [] : ['-e', 'ssh -o BatchMode=yes -o ConnectTimeout=20']),
+      OUT + '/', local ? `${c.dir}/` : `${c.ssh}:${c.dir}/`], { timeout: 600000 });
     if (!r.ok) {
       const why = (r.stderr || r.stdout).trim().split('\n').slice(-3).join(' ');
       return { ok: false, at: Date.now(), message: `Could not send the website to ${c.ssh}: ${why || 'rsync failed'}` };
