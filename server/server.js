@@ -156,7 +156,11 @@ async function scanGames() {
       kind: m.kind === 'native' ? 'native' : 'web',
       launch: m.launch.map(String), icon: m.icon ? String(m.icon) : null,
       screenshot: shotStamp ? String(m.screenshot) : null, shotStamp,
-      wmClass: m.wmClass ? String(m.wmClass) : null,
+      // A web game's window class comes from where its index.html is (Chromium names --app windows that way),
+      // so a copy of the workshop in another folder still works. Native games say theirs in the manifest.
+      wmClass: (m.kind !== 'native' && fs.existsSync(path.join(dir, 'index.html')))
+        ? 'chrome-_' + path.join(dir, 'index.html').replace(/\//g, '_') + '-Default' : m.wmClass ? String(m.wmClass) : null,
+      touch: m.touch === true,
       keywords: Array.isArray(m.keywords) ? m.keywords.map(String) : [],
       head: git.head, version: git.version, manifestStamp: Math.floor(mstat.mtimeMs),
       appsIcon: appsIconState(e.name),
@@ -192,6 +196,7 @@ function gameView(g) {
   return {
     id: g.id, name: g.name, tagline: g.tagline, emoji: g.emoji, color: g.color, kind: g.kind,
     version: g.version, hasScreenshot: !!g.screenshot, hasIcon: !!g.icon, stamp: g.shotStamp,
+    website: site ? site.gameView(g.id) : null, touch: g.touch,
     description: g.description, genre: g.genre, players: g.players, controls: g.controls, online: g.online, sameScreen: g.sameScreen,
     shots: g.shots.map((s) => s.stamp),   // one entry per picture on the game's page
     appsIcon: g.appsIcon, running, busy, build: gameBuild(g.id),
@@ -668,6 +673,8 @@ function cancelJob(id) {
 
 let appStart = { head: null, version: 0 };
 let appNow = { head: null, version: 0 };
+// The public website (see website.js). Made once the functions it needs exist.
+let site = null;
 async function checkAppVersion() { appNow = await gitInfo(ROOT); }
 
 let windowProc = null;
@@ -722,7 +729,7 @@ function broadcast(event, data) {
 function stateView() {
   return {
     games: [...games.values()].sort((a, b) => a.name.localeCompare(b.name)).map(gameView),
-    jobs: jobs.slice(-60).map(jobView), maxBuilders: MAX_BUILDERS,
+    jobs: jobs.slice(-60).map(jobView), maxBuilders: MAX_BUILDERS, website: site ? site.view() : null,
     app: { version: appNow.version, newVersion: !!(appStart.head && appNow.head && appStart.head !== appNow.head) && !jobs.some((j) => j.kind === 'app' && (j.status === 'running' || j.status === 'queued')) },
   };
 }
@@ -755,7 +762,8 @@ async function tick() {
 // ------------------------------------------------------------------- http
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json' };
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json',
+  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.gif': 'image/gif', '.ico': 'image/x-icon' };
 
 function send(res, code, body, type = 'application/json') {
   const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
@@ -820,6 +828,7 @@ async function api(req, res, url) {
     else if (parts[2] === 'stop') await stopGame(id);
     else if (parts[2] === 'restart') { await stopGame(id); await scanGames(); launchGame(id); }
     else if (parts[2] === 'icon') await setAppsIcon(id, !!body.on);
+    else if (parts[2] === 'website') await site.setGame(id, !!body.on, body.sha ? String(body.sha) : null);
     else if (parts[2] === 'snap') return send(res, 200, { shot: await snapGame(id) });
     else return send(res, 404, { error: 'Not found' });
     pushState();
@@ -827,9 +836,12 @@ async function api(req, res, url) {
   }
   if (parts[0] === 'jobs' && !parts[1]) return send(res, 200, { job: jobView(createJob(body)) });
   if (parts[0] === 'jobs' && parts[2] === 'cancel') { cancelJob(parts[1]); return send(res, 200, { ok: true }); }
+  if (parts[0] === 'website' && parts[1] === 'publish') { site.publish(); return send(res, 200, { ok: true }); }
   if (parts[0] === 'app' && parts[1] === 'restart') { await restartApp(); return send(res, 200, { ok: true }); }
   return send(res, 404, { error: 'Not found' });
 }
+
+site = require('./website.js')({ ROOT, DATA, PORT, games, run, log, readJson, writeJson, gameVersions, pushState });
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -846,6 +858,12 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, html, MIME['.html']);
     }
     if (p === '/app-icon.svg') return sendFile(res, path.join(ROOT, 'app/abvgames.svg'));
+    const pre = site.previewFile(p);   // the website preview: /site/ and /site-play/
+    if (pre) {
+      if (pre.status) return send(res, pre.status, { error: 'Not allowed' });
+      if (pre.redirect) { res.writeHead(302, { Location: pre.redirect }); return res.end(); }
+      return sendFile(res, pre.file);
+    }
     if (p.startsWith('/static/')) {
       const file = path.join(WEB, p.slice('/static/'.length));
       if (!file.startsWith(WEB + path.sep)) return send(res, 403, { error: 'Not allowed' });

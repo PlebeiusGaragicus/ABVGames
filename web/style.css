@@ -134,7 +134,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 26px 22px 90px; }
 .back { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); font-weight: 800; margin-bottom: 14px; }
 .back:hover { color: var(--text); }
 .cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; align-items: start; }
-@media (max-width: 860px) { .cols { grid-template-columns: 1fr; } #tune span { display: none; } }
+@media (max-width: 860px) { .cols { grid-template-columns: 1fr; } #tune span, #site span { display: none; } }
 .hero { border-radius: var(--r); overflow: hidden; box-shadow: 0 8px 0 #0004; }
 .side h1 { font-size: 34px; font-weight: 800; letter-spacing: -1px; margin-top: 18px; }
 .side .tag { color: var(--dim); font-size: 17px; margin: 6px 0 16px; }
@@ -289,3 +289,7 @@ textarea::placeholder { color: #8e88c4; }
 .badge.dim { background: none; box-shadow: none; color: var(--dim); font-weight: 700; }
 .about p { margin: 8px 0 0; font-size: 17px; color: #e6e2ff; max-width: 70ch; }
 .show .note { margin: 0; }
+
+#site .ghost { margin-right: 8px; }
+.webpanel .actions { margin-top: 4px; }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
