@@ -206,11 +206,13 @@ function tryMove(from, to, promo) {
 
 // `sq` is what was tapped. `floor` is the square behind a tapped piece: a tall piece in front can cover the
 // square you mean, so when the piece makes no sense as a target the square behind it is tried too.
-function clickSquare(sq, floor = sq) {
+// A tap right on a move dot also counts when a tall piece of your own stands in front of it (often the very
+// piece you picked up, when it moves one square straight back from the screen).
+function clickSquare(sq, floor = sq, middle = false) {
   if (promoAsk) return closePromo();
   if (!canMove()) return select(-1);
   if (selected >= 0) {
-    const m = selMoves.find(x => x.to === sq) || (colorOf(S.board[sq]) !== S.turn && selMoves.find(x => x.to === floor));
+    const m = selMoves.find(x => x.to === sq) || ((colorOf(S.board[sq]) !== S.turn || middle) && selMoves.find(x => x.to === floor));
     if (m && m.promo) return askPromo(selected, m.to);
     if (m) return void tryMove(selected, m.to);
   }
@@ -469,7 +471,7 @@ const canvas = $('c');
 canvas.addEventListener('pointerdown', e => {
   if (!mode || e.isPrimary === false || e.button > 0) return;
   const hit = view.pick(e.clientX, e.clientY);
-  clickSquare(hit.sq, hit.floor);
+  clickSquare(hit.sq, hit.floor, hit.middle);
 });
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType !== 'mouse' || !mode) return;

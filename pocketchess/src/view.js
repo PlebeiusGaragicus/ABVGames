@@ -404,20 +404,22 @@ export function createView(canvas) {
 
     /**
      * What is under a point on the screen: { sq, floor }. `sq` is the piece that was hit (pieces are tall and
-     * cover the squares behind them), or else the square. `floor` is always the square on the board itself.
+     * cover the squares behind them), or else the square. `floor` is always the square on the board itself, and
+     * `middle` says the point is near the middle of that square (where its move dot is).
      */
     pick(clientX, clientY) {
       ndc.set(clientX / size.w * 2 - 1, 1 - clientY / size.h * 2);
       ray.setFromCamera(ndc, camera);
-      let floorSq = -1;
+      let floorSq = -1, middle = false;
       if (ray.ray.intersectPlane(floor, hit)) {
         const f = Math.floor(hit.x + 4), r = Math.floor(4 - hit.z);
         if (f >= 0 && f < 8 && r >= 0 && r < 8) floorSq = r * 8 + f;
+        middle = Math.abs(hit.x + 4 - f - 0.5) < 0.38 && Math.abs(4 - hit.z - r - 0.5) < 0.38;
       }
       const hits = ray.intersectObjects(pieces.children, true);
       let o = hits.length ? hits[0].object : null;
       while (o && o.parent !== pieces) o = o.parent;
-      return { sq: o ? o.userData.sq : floorSq, floor: floorSq };
+      return { sq: o ? o.userData.sq : floorSq, floor: floorSq, middle };
     },
     /** Where the middle of a square is on the screen. */
     squareXY(sq, y = 0) {
