@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="14" fill="#FFD60A"/>
+  <!-- A robot head with a visor, wearing the king's crown. -->
+  <g fill="#1a1407">
+    <path d="M18 24 21 12l6 7 5-10 5 10 6-7 3 12Z"/>
+    <rect x="17" y="26" width="30" height="24" rx="3"/>
+    <rect x="29" y="50" width="6" height="5"/>
+    <rect x="20" y="56" width="24" height="3" rx="1.5"/>
+  </g>
+  <rect x="21" y="33" width="22" height="6" rx="1.5" fill="#FFD60A"/>
+  <rect x="14" y="33" width="3" height="8" fill="#1a1407"/>
+  <rect x="47" y="33" width="3" height="8" fill="#1a1407"/>
+</svg>

@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Hat Trick Chess
+Comment=Chess with robots in hats, where every capture is a firefight
+Comment[da]=Skak med robotter i hatte, hvor hvert slag er en ildkamp
+Comment[de]=Schach mit Robotern in Hüten, bei dem jedes Schlagen ein Feuergefecht ist
+Comment[es]=Ajedrez con robots con sombrero, donde cada captura es un tiroteo
+Comment[fr]=Des échecs avec des robots à chapeau, où chaque prise est une fusillade
+Comment[ja]=帽子をかぶったロボットのチェス。駒を取るたびに撃ち合い
+Exec=hattrick
+Icon=hattrick
+Terminal=false
+Categories=Game;BoardGame;
+Keywords=chess;robots;3D;board game;
+StartupWMClass=hattrick
