@@ -29,9 +29,18 @@
     "tournament",
     "arena",
     "knight",
-    "fight"
+    "fight",
+    "villagers",
+    "farm",
+    "animals",
+    "cows",
+    "sheep"
   ],
-  "description": "Live in the little village of Lindendijk in the year 1500. Pick one of five villagers and do their job for the day. Everybody you don't pick is played by a bot.\n\nFill all 5 stars to become a Master of your trade. Then try your luck with a sword in the tournament.",
+  "description": "Live in the little village of Lindendijk in the year 1500. Pick one of five villagers and do their job for the day. Everybody you don't pick is played by a bot.\n\nMore than twenty villagers go about their own day, and each one has a job and a temper. Talk to them to make friends, and listen to their funny gibberish. Walk out past the village to farms and pastures full of animals.\n\nFill all 5 stars to become a Master of your trade. Then try your luck with a sword in the tournament.",
   "genre": "Life sim",
-  "players": "1"
+  "players": "1",
+  "online": false,
+  "sameScreen": false,
+  "controls": "Keyboard and mouse, or touch: thumb stick to walk, tap the ground to walk there, big buttons to use, run and swing",
+  "touch": true
 }

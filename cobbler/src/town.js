@@ -1,7 +1,8 @@
 // The Dutch village around the cobbler: gabled houses, the canal and its bridge, the church,
 // the windmill, the market, the fields, and everybody who lives and works there.
 import { THREE, box, cyl, put, mat, makePerson, animPerson, rand, pick, LOOKS, sfx, noise } from './common.js';
-import { textTex, plane, prism, gable, roofSlabs, tree, willow, bake, tmat, MARKET, BRIDGE, CANAL, groundY, C } from './kit.js';
+import { textTex, plane, prism, gable, roofSlabs, tree, willow, bake, tmat, MARKET, BRIDGE, CANAL, PLANK, groundY, C } from './kit.js';
+import { FARMS, MILLS } from './country.js';
 
 const { PLASTER, BEAM, WOOD, DARK, STONE, IRON } = C;
 
@@ -53,7 +54,7 @@ export function animal(kind, coat) {
 }
 export const trot = (g, ph, amt = 0.6) => g.userData.legs.forEach((l, i) => { l.rotation.x = Math.sin(ph + (i % 3 ? Math.PI : 0)) * amt; });
 
-export function buildTown(scene, W, col, colAt) {
+export function buildTown(scene, W, col, colAt, round) {
   const town = new THREE.Group(); scene.add(town);
   const winMat = new THREE.MeshLambertMaterial({ color: 0x3a4658, emissive: 0xffc96b, emissiveIntensity: 0 });
   W.winMat = winMat; W.houses = [];
@@ -166,11 +167,10 @@ export function buildTown(scene, W, col, colAt) {
   [[38, 8, { style: 'brick', two: true }], [46.6, 8.6, { two: true, luifel: [0x9a6a3a, 0xe8e0c8, 0x55585e] }], [55.4, 8.4, { style: 'brick', two: true, hoist: true }]]
     .forEach(([x, w, o]) => house(x, 23.7 + 5, Math.PI, w, 10, o));
   [[-0.5, 8, { style: 'brick', two: true }], [7.8, 8, { style: 'wood', two: true, plank: 0x5a3a2a }], [16, 7.8, { style: 'brick', two: true, hoist: true }], [23.9, 7.4, { two: true }]]
-    .forEach(([z, w, o]) => house(64.3 + 5, z, -Math.PI / 2, w, 10, { ...o, nocol: true }));
+    .forEach(([z, w, o]) => house(64.3 + 5, z, -Math.PI / 2, w, 10, o));
   house(59.5, -11, 0, 7.5, 9, { roof: 'thatch' });
-  // A big thatched farmhouse and barn out in the fields
-  house(-52, 34, Math.PI, 12, 17, { roof: 'thatch', pitch: 0.6, nocol: true, door: -3.5 });
-  house(-64, -30, 0.4, 11, 15, { roof: 'thatch', pitch: 0.6, nocol: true, nochim: true, door: 3 });
+  // Two big thatched farmhouses out in the fields (country.js says where)
+  for (const [x, z, rot, w, d, o] of FARMS) house(x, z, rot, w, d, o);
 
   // ---- the canal, its brick quay walls, and the bridge ----
   const waterTex = (() => {
@@ -182,10 +182,11 @@ export function buildTown(scene, W, col, colAt) {
   scene.add(plane(383.5, CANAL.z2 - CANAL.z1, new THREE.MeshLambertMaterial({ map: waterTex }), CANAL.x2 - 191.75, -0.55, (CANAL.z1 + CANAL.z2) / 2));
   for (const z of [CANAL.z1, CANAL.z2]) {
     put(town, box(160, 1.5, 0.4, BRICK), CANAL.x2 - 80, -0.72, z); put(town, box(160, 0.12, 0.6, SAND), CANAL.x2 - 80, 0.06, z);
-    put(town, box(230, 1.6, 2, 0x5f9d43), CANAL.x2 - 275, -0.8, z + (z === CANAL.z1 ? -0.8 : 0.8));
+    put(town, box(230, 1.6, 2, 0x5f9d43), CANAL.x2 - 275, -0.84, z + (z === CANAL.z1 ? -0.8 : 0.8));
   }
   put(town, box(0.4, 1.5, 6.8, BRICK), CANAL.x2, -0.72, 17.5); put(town, box(0.6, 0.12, 6.8, SAND), CANAL.x2, 0.06, 17.5);
-  col(-130, CANAL.z1 - 0.1, BRIDGE.x - BRIDGE.w / 2, CANAL.z2 + 0.1); col(BRIDGE.x + BRIDGE.w / 2, CANAL.z1 - 0.1, CANAL.x2 + 0.3, CANAL.z2 + 0.1);
+  col(-130, CANAL.z1 - 0.1, PLANK.x - PLANK.w / 2, CANAL.z2 + 0.1); col(PLANK.x + PLANK.w / 2, CANAL.z1 - 0.1, BRIDGE.x - BRIDGE.w / 2, CANAL.z2 + 0.1);
+  col(BRIDGE.x + BRIDGE.w / 2, CANAL.z1 - 0.1, CANAL.x2 + 0.3, CANAL.z2 + 0.1);
   for (let x = -38; x < 33; x += 6) if (Math.abs(x - BRIDGE.x) > 3) put(town, cyl(0.14, 0.7, 0x3a3632, 6), x, 0.35, CANAL.z1 - 0.45);
   {
     const { x: bx, z: bz, half, h, w } = BRIDGE, r = 1.75, ext = { depth: w, bevelEnabled: false };
@@ -236,7 +237,8 @@ export function buildTown(scene, W, col, colAt) {
     put(ch, box(0.1, 1.2, 0.1, IRON), 0, 28.5, 10.6); put(ch, box(0.5, 0.36, 0.08, 0xf2c94c), 0.1, 29.2, 10.6); put(ch, box(0.2, 0.2, 0.08, 0xf2c94c), 0.36, 29.45, 10.6);
     put(ch, box(1.8, 2.6, 0.2, DARK), 0, 1.3, 13.42); put(ch, prism(1.8, 1.1, 0.2, DARK), 0, 2.6, 13.42); put(ch, box(2.3, 0.3, 0.6, SAND), 0, 0.15, 13.7);
     put(ch, box(0.9, 2.2, 0.12, winMat), 0, 8.5, 13.42); put(ch, prism(0.9, 0.7, 0.12, winMat), 0, 9.6, 13.42);
-    bake(ch); col(41, -27, 51, -2.4);
+    bake(ch); col(41, -27, 51, -2.4); col(42.4, -31, 49.6, -27);
+    W.solids.push([41, -27, 51, -8.2, 12], [42.2, -31, 49.8, -27, 8], [43.2, -8.2, 48.8, -2.6, 22]);
   }
   // ---- the post mill: the whole wooden body turns on one great post to face the wind ----
   W.mills = [];
@@ -259,8 +261,9 @@ export function buildTown(scene, W, col, colAt) {
       for (let k = 0; k < 6; k++) put(arm, box(1.3, 0.06, 0.08, DARK), 0.72, 1.3 + k * 0.96, 0);
     }
     bake(sp); W.mills.push(sp);
+    round(x, z, 6.1 * s); W.solids.push([x - 2.4 * s, z - 2.4 * s, x + 2.4 * s, z + 2.4 * s, 11 * s]);
   };
-  mill(-56, -2, 1.1); mill(96, -62, -0.5, 0.9); mill(20, 96, 2.6, 0.9);
+  for (const [x, z, rot, s] of MILLS) mill(x, z, rot, s);
 
   // ---- the market square: the town well, the stalls and the peddler ----
   {
@@ -293,7 +296,8 @@ export function buildTown(scene, W, col, colAt) {
     const at = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
     const [ax, az] = at(-1.6, -0.1), [bx, bz] = at(1.6, 0.95);
     col(ax, az, bx, bz);
-    const st = { key, name, pos: at(0, 1.7), keeper, cover, wares, open: true };
+    const st = { key, name, pos: at(0, 1.7), keeper, cover, wares, open: true, kpos: at(0, -0.5) };
+    W.solids.push([Math.min(ax, bx) - 0.4, Math.min(az, bz) - 1.2, Math.max(ax, bx) + 0.4, Math.max(az, bz) + 0.6, 3.1]);
     st.setOpen = v => { st.open = v; keeper.visible = wares.visible = v; cover.visible = !v; };
     W.stalls.push(st);
   }
@@ -311,34 +315,21 @@ export function buildTown(scene, W, col, colAt) {
     bake(g);
     const keeper = makePerson(LOOKS[1]); keeper.position.set(1.9, 0, 0); keeper.rotation.y = Math.PI; g.add(keeper);
     colAt(15, 12.3, 2.5, 1.3);
-    const st = { key: 'peddler', name: 'PEDDLER', pos: [15, 10.8], open: true };
+    const st = { key: 'peddler', name: 'PEDDLER', pos: [15, 10.8], open: true, keeper, kpos: [16.9, 12.3], cart: g };
     st.setOpen = v => { st.open = v; g.visible = v; };
     W.stalls.push(st);
   }
   W.setMarket = isWeekend => W.stalls.forEach(s => s.setOpen(s.key === 'peddler' ? !isWeekend : s.key === 'baker' ? true : isWeekend));
 
-  // ---- polders: long narrow fields with ditches between them, willows, cows and sheep ----
-  const FIELD = [0x7fb04f, 0x8fbf5a, 0xb9b85a, 0x9ab86a, 0x6f9f4a, 0xc9c27a, 0x86b85a];
-  const strips = (z1, z2, flip) => {
-    for (let i = 0; i < 16; i++) {
-      const x = -112 + i * 14, c = FIELD[(i * 3 + (flip ? 2 : 0)) % FIELD.length];
-      const f = plane(13, z2 - z1, mat(c), x, 0.012, (z1 + z2) / 2); town.add(f);
-      const d = plane(1, z2 - z1, mat(0x4a7f8a), x + 7, 0.014, (z1 + z2) / 2); town.add(d);
-      if (i % 2) for (let k = 0; k < 3; k++) town.add(willow(x + 7.9, z1 + 8 + k * rand(18, 26) + rand(0, 6), rand(0.8, 1.1)));
-      if (c === 0xc9c27a || c === 0xb9b85a) for (let k = 0; k < 4; k++) { const m = new THREE.Mesh(new THREE.ConeGeometry(1.1, 1.9, 7), mat(0xd9c36a)); m.castShadow = true; put(town, m, x + rand(-4, 4), 0.95, z1 + 10 + k * 16 + rand(-3, 3)); }
-      else if (i % 3 === 0) for (let k = 0; k < 3; k++) put(town, animal(i % 2 ? 'sheep' : 'cow'), x + rand(-4, 4), 0, z1 + rand(6, z2 - z1 - 6)).rotation.y = rand(0, 6);
-      else if (i % 3 === 1) for (let k = 0; k < 4; k++) put(town, animal('sheep'), x + rand(-4, 4), 0, z1 + rand(6, 40)).rotation.y = rand(0, 6);
-    }
-  };
-  strips(-112, -30, false); strips(44, 126, true);
+  // (The fields, pastures and woods all around are built in country.js.)
   put(town, box(420, 5, 16, 0x5c9a48), 0, 1.5, -128);           // the sea dike, with ships sailing behind it
   for (const [x, s] of [[-40, 1], [55, 0.8]]) { put(town, box(0.3 * s, 14 * s, 0.3 * s, DARK), x, 8, -142); put(town, box(7 * s, 7 * s, 0.1, 0xe8dcc0), x, 10 * s, -142); put(town, box(0.8 * s, 0.8 * s, 0.1, 0xd0342c), x + 0.5, 15.2 * s, -142); }
   // trees: limes along the canal, and a few in the gardens
   for (const x of [-34, -27, -20, -4, 21, 27.5]) { town.add(tree(x, 13.4, 0.85)); colAt(x, 13.4, 0.6, 0.6); }
-  for (const [x, z, s] of [[-14, -16, 1], [63, -6, 1.1], [-23.6, -17.5, 1.2], [15, -25, 1.3], [-4, -24, 1.1], [34.4, -19.4, 1], [54, -16, 1.1], [37.6, -18, 1], [-22, -12, 1.1], [8, -24, 1]]) {
+  for (const [x, z, s] of [[-14, -16, 1], [66.5, -9.6, 1.1], [-23.6, -17.5, 1.2], [15, -25, 1.3], [-4, -24, 1.1], [34.4, -19.4, 1], [54, -16, 1.1], [37.6, -18, 1], [-22, -12, 1.1], [8, -24, 1]]) {
     town.add(tree(x, z, s)); colAt(x, z, 0.7, 0.7);
   }
-  for (const [x, z] of [[-45, 12.8], [-52, 22.2], [-60, 12.6], [-70, 22.4], [-84, 12.7], [-47, 22.3]]) town.add(willow(x, z));
+  for (const [x, z] of [[-45, 13.0], [-52, 24.6], [-60, 13.0], [-67.6, 25.4], [-84, 13.0], [-47, 24.5], [-92, 22.6], [-98, 13.0], [-82, 22.5]]) { town.add(willow(x, z)); round(x, z, 0.42); }
   // street furniture: barrels, crates, a handcart, a bench outside the inn
   for (const [x, z] of [[18.3, 6.3], [-26.2, 6.4], [36, 21.5], [36.8, 21.9]]) { put(town, cyl(0.36, 0.8, 0x7a5230, 10, 0.4), x, 0.4, z); put(town, cyl(0.42, 0.06, IRON, 10), x, 0.55, z); colAt(x, z, 0.7, 0.7); }
   for (const [x, z] of [[-17.5, 6.3], [26.2, 6.4], [56, 21.6]]) { put(town, box(0.7, 0.6, 0.7, WOOD), x, 0.3, z).rotation.y = rand(0, 1); colAt(x, z, 0.7, 0.7); }
@@ -349,103 +340,13 @@ export function buildTown(scene, W, col, colAt) {
   // ================= village life =================
   const person = (look, x, z, rot = 0, s = 1) => { const g = makePerson(look); g.position.set(x, 0, z); g.rotation.y = rot; g.scale.setScalar(s); return g; };
   const sit = (g, y = -0.25) => { g.position.y = y; g.userData.legL.rotation.x = g.userData.legR.rotation.x = -1.5; };
-  // props that walkers carry
-  const giveBasket = g => { put(g, box(0.36, 0.22, 0.28, 0xc9a56a), 0.47, 0.72, 0.1); put(g, box(0.3, 0.1, 0.22, pick([0xd0342c, 0x6fbf4a, 0xe9c46a, 0xf4efe2])), 0.47, 0.86, 0.1); };
-  const giveYoke = g => { put(g, box(1.5, 0.07, 0.12, WOOD), 0, 1.42, 0); for (const s of [-1, 1]) { put(g, box(0.02, 0.6, 0.02, 0xd9c9a0), s * 0.7, 1.1, 0); put(g, cyl(0.16, 0.26, WOOD, 8, 0.19), s * 0.7, 0.7, 0); } };
-  const giveSack = g => put(g, box(0.4, 0.5, 0.34, 0xd9c9a0), 0.12, 1.5, -0.26).rotation.z = 0.3;
-
-  // Townsfolk who stroll along the street and around the market.
-  const folk = [];
-  const gate = () => [34.8, rand(8, 12.4)];
-  const spot = zone => zone ? [rand(36, 56.5), rand(2.5, 21.5)] : [rand(-37, 32), rand(7.2, 13)];
-  for (let i = 0; i < 16; i++) {
-    const g = makePerson(LOOKS[i % LOOKS.length]); scene.add(g);
-    if (i % 4 === 0) giveBasket(g); else if (i % 4 === 1 && i % 8 === 1) giveYoke(g); else if (i % 5 === 2) giveSack(g);
-    const market = i >= 7, f = { g, market, zone: market ? 1 : 0, x: 0, z: 0, tx: 0, tz: 0, wait: 0, phase: rand(0, 6), sp: rand(1.2, 1.7) };
-    [f.x, f.z] = spot(f.zone); [f.tx, f.tz] = spot(f.zone); folk.push(f);
-  }
-  const pose = (g, ph, amt) => { const u = g.userData, s = Math.sin(ph) * 0.7 * amt; u.legL.rotation.x = s; u.legR.rotation.x = -s; u.armL.rotation.x = -s; u.armR.rotation.x = s; };
-  function stepFolk(f, dt, c) {
-    f.g.visible = c.day && (!f.market || c.we) && Math.hypot(f.x - c.px, f.z - c.pz) < 85;
-    if (!f.g.visible) return;
-    if (f.wait > 0) { f.wait -= dt; pose(f.g, 0, 0); return; }
-    const dx = f.tx - f.x, dz = f.tz - f.z, d = Math.hypot(dx, dz);
-    if (d < 0.3) {
-      if (f.via) { f.via = false; f.zone = 1 - f.zone; [f.tx, f.tz] = spot(f.zone); return; }
-      f.wait = rand(0.5, 5);
-      const want = f.market ? (Math.random() < 0.85 ? 1 : 0) : (Math.random() < 0.25 ? 1 : 0);
-      if (want !== f.zone) { f.via = true; [f.tx, f.tz] = gate(); } else [f.tx, f.tz] = spot(f.zone);
-      return;
-    }
-    f.x += dx / d * dt * f.sp; f.z += dz / d * dt * f.sp;
-    const fx = f.x - MARKET.x, fz = f.z - MARKET.z, fd = Math.hypot(fx, fz);   // walk around the well
-    if (fd < 2.8) { f.x = MARKET.x + fx / fd * 2.8; f.z = MARKET.z + fz / fd * 2.8; }
-    f.phase += dt * f.sp * 4.6; f.g.position.set(f.x, 0, f.z); f.g.rotation.y = Math.atan2(dx, dz); pose(f.g, f.phase, 1);
-  }
-  // People who follow a set path, back and forth: over the bridge, along the far quay.
-  const walker = (g, nodes, sp, when = daytime) => {
-    const a = { x: nodes[0][0], z: nodes[0][1], i: 1, dir: 1, ph: rand(0, 6), wait: rand(0, 4) };
-    g.position.set(a.x, 0, a.z);
-    act(g, when, dt => {
-      if (a.wait > 0) { a.wait -= dt; pose(g, 0, 0); return; }
-      const [tx, tz] = nodes[a.i], dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz);
-      if (d < 0.2) { a.i += a.dir; if (a.i >= nodes.length || a.i < 0) { a.dir *= -1; a.i += a.dir * 2; a.wait = rand(2, 7); } return; }
-      a.x += dx / d * sp * dt; a.z += dz / d * sp * dt; a.ph += dt * sp * 4.6;
-      g.position.set(a.x, groundY(a.x, a.z), a.z); g.rotation.y = Math.atan2(dx, dz); pose(g, a.ph, 0.9);
-    });
-    return g;
-  };
-  const bx = BRIDGE.x;
-  { const g = makePerson(LOOKS[2]); giveBasket(g); walker(g, [[-30, 22.6], [bx, 22.4], [bx, 12.6], [8, 11.5], [30, 11]], 1.5); }
-  { const g = makePerson(LOOKS[0]); giveSack(g); walker(g, [[26, 22.5], [bx + 0.6, 22.3], [bx + 0.6, 12.8], [-30, 11.8]], 1.35); }
-  { const g = makePerson({ tunic: 0x4a3a2a, legs: 0x2a2a2a, hair: 0x888888, hat: 'hood', hatColor: 0x4a3a2a }); walker(g, [[40, 2.5], [44, 0.8], [51, 2], [56, 22], [38, 21.5]], 1.1); }
-  // The night watchman walks the street with his lantern.
-  {
-    const g = makePerson({ tunic: 0x2f3e6b, legs: 0x2a2a2a, hair: 0x3b2413, hat: 'cap', hatColor: 0x2a2a2a });
-    put(g, box(0.05, 2.2, 0.05, DARK), 0.45, 1.1, 0.3); put(g, box(0.2, 0.26, 0.2, new THREE.MeshBasicMaterial({ color: 0xffd98a })), 0.45, 2.2, 0.3);
-    walker(g, [[-34, 10], [-12, 9], [10, 10.5], [31, 9.5]], 1.0, c => !c.day);
-  }
-  // Children chase each other up the street, with the dog running after them.
-  {
-    const kids = [person(LOOKS[3], 0, 0, 0, 0.62), person({ tunic: 0xc98a2b, legs: 0x4a3b2a, hair: 0xd9a441 }, 0, 0, 0, 0.6)], dog = animal('dog');
-    const at = (t, lag) => { const a = t * 0.55 - lag; return [-27 + Math.sin(a) * 6.5, 9.6 + Math.sin(a * 2) * 1.5]; };
-    kids.forEach((k, i) => act(k, daytime, (dt, t) => {
-      const [x, z] = at(t, i * 0.5), [x2, z2] = at(t + 0.05, i * 0.5);
-      k.position.set(x, 0, z); k.rotation.y = Math.atan2(x2 - x, z2 - z); animPerson(k, t * 13 + i, 1.2);
-    }));
-    act(dog, daytime, (dt, t) => {
-      const [x, z] = at(t, 1.25), [x2, z2] = at(t + 0.05, 1.25);
-      dog.position.set(x, Math.abs(Math.sin(t * 11)) * 0.08, z); dog.rotation.y = Math.atan2(x2 - x, z2 - z); trot(dog, t * 16, 0.9);
-    });
-  }
-  // A goodwife sweeps her doorstep.
-  {
-    const g = person(LOOKS[4], -23.6, 6.9, 0.4);
-    const broom = new THREE.Group(); put(broom, box(0.04, 1.5, 0.04, WOOD), 0, -0.5, 0.25); put(broom, box(0.3, 0.26, 0.1, 0xc9a56a), 0, -1.3, 0.25); g.userData.armR.add(broom);
-    act(g, daytime, (dt, t) => { g.userData.armR.rotation.x = -0.5 + Math.sin(t * 3.2) * 0.35; g.userData.armL.rotation.x = -0.4; g.rotation.y = 0.4 + Math.sin(t * 0.4) * 0.5; });
-  }
-  // Two friends sit on the bench outside the inn.
-  [[16.0, LOOKS[5]], [17.1, LOOKS[1]]].forEach(([x, look], i) => {
-    const g = person(look, x, 6.25, 0); sit(g); put(g.userData.armR, cyl(0.07, 0.14, 0xb8bcc2, 7), 0, -0.6, 0.12);
-    act(g, c => c.hour > 10 && c.hour < 21.5, (dt, t) => { g.userData.armR.rotation.x = -0.9 - Math.max(0, Math.sin(t * 0.7 + i * 2.2)) * 1.3; g.userData.armL.rotation.x = -0.5; });
-  });
-  // A washerwoman scrubs linen at the water's edge.
-  {
-    const g = person(LOOKS[6], 21.5, CANAL.z1 + 0.75, 0);
-    g.position.y = -0.92; g.userData.legL.rotation.x = g.userData.legR.rotation.x = 1.5;
-    const cloth = box(0.5, 0.04, 0.4, 0xf4efe2); cloth.position.set(21.5, -0.5, CANAL.z1 + 1.75); cloth.castShadow = false; scene.add(cloth);
-    act(g, c => c.hour > 7.5 && c.hour < 17, (dt, t) => { g.rotation.x = 0.5 + Math.sin(t * 4) * 0.12; g.userData.armL.rotation.x = g.userData.armR.rotation.x = -1.2 + Math.sin(t * 4) * 0.3; cloth.position.z = CANAL.z1 + 1.75 + Math.sin(t * 4) * 0.12; cloth.visible = true; });
-  }
-  // A fisherman sits on the quay with his cat.
-  {
-    const g = person({ tunic: 0x5a6a4a, legs: 0x3a3028, hair: 0x888888, hat: 'straw' }, -26, CANAL.z1 + 0.42, 0); g.position.y = -0.62;
-    const rod = new THREE.Group(); put(rod, box(0.03, 0.03, 3.0, WOOD), 0, 0, 1.5); put(rod, box(0.01, 1.7, 0.01, 0xf4efe2), 0, -0.85, 3.0); rod.position.set(0.2, 1.0, 0.3); rod.rotation.x = -0.45; g.add(rod);
-    act(g, daytime, (dt, t) => { g.userData.armL.rotation.x = g.userData.armR.rotation.x = -1.1; rod.rotation.x = -0.45 + Math.sin(t * 0.9) * 0.04; });
-    const cat = animal('cat'); cat.position.set(-24.9, 0.12, CANAL.z1); cat.rotation.y = 0.5; act(cat, daytime, (dt, t) => { cat.children[4].rotation.y = Math.sin(t * 2) * 0.4; });
-  }
+  // (Everybody who walks, works and plays in the village lives in people.js.)
+  // Where the line of geese is at time t. Aagje the goose girl walks behind them.
+  W.gooseAt = (t, lag) => { const a = t * 0.22 - lag; return [6 + Math.sin(a) * 5.5, 13.3 + Math.cos(a) * 0.45]; };
+  W.geese = [];
   // Geese waddle along the quay in a line, and ducks paddle in the canal.
   for (let i = 0; i < 4; i++) {
-    const gs = animal('goose');
+    const gs = animal('goose'); W.geese.push(gs);
     act(gs, daytime, (dt, t) => {
       const a = t * 0.22 - i * 0.23, x = 6 + Math.sin(a) * 5.5, z = 13.3 + Math.cos(a) * 0.45, x2 = 6 + Math.sin(a + 0.02) * 5.5, z2 = 13.3 + Math.cos(a + 0.02) * 0.45;
       gs.position.set(x, 0, z); gs.rotation.y = Math.atan2(x2 - x, z2 - z); gs.rotation.z = Math.sin(t * 7 + i) * 0.12; trot(gs, t * 9 + i, 0.5);
@@ -493,22 +394,14 @@ export function buildTown(scene, W, col, colAt) {
       else if (K.st === 'west') { K.x -= 2.3 * dt; g.rotation.y = -Math.PI / 2; if (K.x < -100) { K.st = 'away'; K.t = rand(20, 50); } }
       else { moving = false; K.t -= dt; if (K.t <= 0) K.st = 'east'; }
       g.position.x = K.x;
+      W.cart = { x: K.x, z: g.position.z, rot: g.rotation.y, on: g.visible, moving };
       if (moving) { trot(horse, t * 7, 0.5); horse.position.y = Math.abs(Math.sin(t * 7)) * 0.05; for (const w of wheels) w.rotation.x += dt * 3.2; } else trot(horse, 0, 0);
       // nudge the cobbler out of the way
       if (c.me) for (const off of [2.4, -0.6]) {
         const hx = K.x + Math.sin(g.rotation.y) * off, hz = g.position.z + Math.cos(g.rotation.y) * off, dx = c.me.x - hx, dz = c.me.z - hz, d = Math.hypot(dx, dz);
-        if (d < 1.5 && d > 0.01) { c.me.x = hx + dx / d * 1.5; c.me.z = hz + dz / d * 1.5; }
+        if (d < 1.5 && d > 0.01) { c.me.x = hx + dx / d * 1.5; c.me.z = hz + dz / d * 1.5; if (moving) W.cartHit?.(hx, hz); }
       }
     }, true);
-  }
-  // On market days a juggler shows off by the well.
-  {
-    const g = person({ tunic: 0xd0342c, legs: 0x2f5fa8, hair: 0x2a1a10, hat: 'cap', hatColor: 0xf2c94c }, 43.2, 14.2, -0.6);
-    const balls = [0xf2c94c, 0x3f7d3a, 0xf4efe2].map(c => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), mat(c)); g.add(m); return m; });
-    act(g, c => c.day && c.we, (dt, t) => {
-      g.userData.armL.rotation.x = -1.1 + Math.sin(t * 7) * 0.25; g.userData.armR.rotation.x = -1.1 - Math.sin(t * 7) * 0.25;
-      balls.forEach((b, i) => { const p = (t * 1.1 + i / 3) % 1; b.position.set(-0.4 + p * 0.8, 1.3 + Math.sin(p * Math.PI) * 1.3, 0.45); });
-    });
   }
   // Gulls wheel over the water.
   const gullM = mat(0xf4f4f0);
@@ -535,7 +428,6 @@ export function buildTown(scene, W, col, colAt) {
         if (on || a.always) a.fn(dt, t, c);
         a.g.visible = on && (a.g.position.x - c.px) ** 2 + (a.g.position.z - c.pz) ** 2 < 95 * 95;
       }
-      for (const f of folk) stepFolk(f, dt, c);
       W.mills.forEach((m, i) => { m.rotation.z -= dt * (0.5 + i * 0.07); });
       waterT += dt; waterTex.offset.x = waterT * 0.012; waterTex.offset.y = Math.sin(waterT * 0.4) * 0.02;
       smokes.forEach((s, i) => {

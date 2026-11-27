@@ -1,9 +1,10 @@
 // Builds the cobbler's house and yard, the ground and the sky. The rest of the village is in town.js.
 import { THREE, box, cyl, put, mat, rand, pick, lerp, smooth, clamp } from './common.js';
-import { canvasTex, speckle, textTex, plane, prism, gable, roofSlabs, tree, bake, tmat, wallKit, MARKET, BRIDGE, CANAL, C } from './kit.js';
+import { canvasTex, speckle, textTex, plane, prism, gable, roofSlabs, tree, bake, tmat, wallKit, growForest, MARKET, BRIDGE, CANAL, C } from './kit.js';
 import { P, HOUSE, DYES } from './jobs.js';
 import { buildShops } from './shops.js';
 import { buildTown } from './town.js';
+import { buildCountry } from './country.js';
 export { MARKET, P, HOUSE, DYES };
 
 const { PLASTER, BEAM, WOOD, DARK, STONE, IRON } = C;
@@ -25,10 +26,13 @@ export function makeShoe(kind, color, scale = 1.5) {
 
 export function buildWorld(scene) {
   // interiors: buildings you can walk into. Their upper parts lift away while you are inside.
-  const W = { colliders: [], doors: [], stalls: [], interiors: [] };
+  // rounds: round things you cannot walk through (tree trunks, ponds, haystacks), as [x, z, radius].
+  // solids: big things the camera must stay out of, as [x1, z1, x2, z2, height].
+  const W = { colliders: [], rounds: [], solids: [], doors: [], stalls: [], interiors: [] };
   // A collider is a box you cannot walk through. `level` 0 or 1 makes it count on one floor only.
   const col = (x1, z1, x2, z2, level) => W.colliders.push([Math.min(x1, x2), Math.min(z1, z2), Math.max(x1, x2), Math.max(z1, z2), level]);
   const colAt = (x, z, w, d) => col(x - w / 2, z - d / 2, x + w / 2, z + d / 2);
+  const round = (x, z, r) => W.rounds.push([x, z, r]);
 
   // ---------- ground ----------
   const grass = canvasTex(256, (g, s) => speckle(g, s, '#6aa84a', ['#5f9d43', '#74b354', '#63a147', '#7dba5a'], 500, 5));
@@ -58,7 +62,7 @@ export function buildWorld(scene) {
     const t = cobble.clone(); t.repeat.set(w / 2, d / 2); t.needsUpdate = true;
     ground.add(plane(w, d, new THREE.MeshLambertMaterial({ map: t }), x, 0.02, z));
   };
-  cob(143.5, 8.0, -38.25, 10.25);   // the street along the canal
+  cob(79.5, 8.0, -6.25, 10.25);     // the street along the canal. West of the village it turns into a dirt road.
   cob(27, 27, MARKET.x, MARKET.z);  // the market square
   cob(73.5, 3.1, -3.25, 22.3);      // the quay on the far side of the canal
   ground.add(plane(18, 11, new THREE.MeshLambertMaterial({ map: dirt }), 0, 0.015, -13.5));
@@ -83,7 +87,7 @@ export function buildWorld(scene) {
     put(lowS, box(0.4, 1.1, 0.4, BEAM), x, 0.55, z); put(up, box(0.4, 1.9, 0.4, BEAM), x, 2.05, z);
   }
   // Steep tiled roof, a wooden front gable that leans out over the street, and the chimney.
-  roofSlabs(up, 10.7, 15, 6.5, 3.0, tmat('tile', 0xb5532f), 0.2, 0.45, BEAM);
+  { const rg = new THREE.Group(); rg.position.z = -1; up.add(rg); roofSlabs(rg, 10.7, 15, 6.5, 3.0, tmat('tile', 0xb5532f), 0.2, 0.45, BEAM); }   // centred on the house, so it covers both gables
   put(up, prism(10.3, 6.2, 0.3, tmat('planks', 0x6a4a32)), 0, 3.0, 6.2);
   put(up, box(10.6, 0.26, 0.6, BEAM), 0, 3.02, 6.2);
   put(up, box(0.9, 1.2, 0.08, 0x2f5a3a), 0, 4.7, 6.38); put(up, box(1.1, 0.1, 0.14, BEAM), 0, 4.05, 6.38);
@@ -325,10 +329,14 @@ export function buildWorld(scene) {
   yard.add(tree(-7.4, -4, 0.8)); colAt(-7.4, -4, 0.6, 0.6);
 
   // ---------- the rest of the village ----------
-  const town = buildTown(scene, W, col, colAt);
+  const town = buildTown(scene, W, col, colAt, round);
   const shops = buildShops(scene, W, col, colAt);
+  const country = buildCountry(scene, W, col, colAt, round);
   bake(lowS); bake(up); bake(yard); bake(ground);
+  growForest(scene);               // every tree that was written down while building, all at once
+  for (const h of W.houses) W.solids.push([h.box[0] + 0.1, h.box[1] + 0.1, h.box[2] - 0.1, h.box[3] - 0.1, h.box[4]]);
   W.interiors.push({ box: [HOUSE.x1, HOUSE.z1, HOUSE.x2, HOUSE.z2], groups: [up], top: 8.5 });
+  for (const b of W.interiors) W.solids.push([b.box[0] - 0.2, b.box[1] - 0.2, b.box[2] + 0.2, b.box[3] + 0.2, b.top - 1.2, b]);
   const segBox = (a, b, x1, y1, z1, x2, y2, z2) => {
     let t0 = 0, t1 = 0.96;
     for (const [p, q, lo, hi] of [[a.x, b.x, x1, x2], [a.y, b.y, y1, y2], [a.z, b.z, z1, z2]]) {
@@ -436,7 +444,9 @@ export function buildWorld(scene) {
     }
     town.update(dt, t, hour, isWeekend, me, fireOn);
     shops.update(dt, t, hour);
+    country.update(dt, t, hour, me, W.playerSpeed ?? 0);
   };
+  W.pig = pig;
   W.shops = shops;
   return W;
 }

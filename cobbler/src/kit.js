@@ -1,12 +1,17 @@
 // Building kit: textures, roofs, trees, and a "bake" that melts many little boxes into a few big meshes.
-import { THREE, box, cyl, put, mat, rand, pick } from './common.js';
+import { THREE, box, cyl, put, mat, rand, pick, clamp } from './common.js';
 
 export const MARKET = { x: 47, z: 9.5 };
 // The humpback bridge over the canal.
 export const BRIDGE = { x: -12, z: 17.5, half: 4.2, h: 1.2, w: 3.2 };
 export const CANAL = { z1: 14.3, z2: 20.7, x2: 33.5 };
+// A flat wooden bridge out in the fields, west of the village.
+export const PLANK = { x: -72, w: 3.6 };
+// How far you can walk. A fence runs all the way round, with fields and woods beyond it.
+export const WORLD = { x1: -104, x2: 108, z1: -100, z2: 100 };
 export function groundY(x, z) {
   const k = (z - BRIDGE.z) / BRIDGE.half;
+  if (Math.abs(x - PLANK.x) < PLANK.w / 2 && z > CANAL.z1 - 0.5 && z < CANAL.z2 + 0.5) return 0.14;
   return Math.abs(x - BRIDGE.x) < BRIDGE.w / 2 && Math.abs(k) < 1 ? BRIDGE.h * (1 - k * k) : 0;
 }
 export const C = { PLASTER: 0xf0e4c8, BEAM: 0x4a2f1b, WOOD: 0x8a5a33, DARK: 0x5e3d22, STONE: 0x9a968c, IRON: 0x55585e };
@@ -36,6 +41,18 @@ export function textTex(text, bg, fg, w = 256, h = 96, font = 'bold 54px Georgia
   g.fillText(text, w / 2, h / 2 + 3);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+// Flat things that lie on the grass (fields, paths, sand). `layer` says which lies on top, and the graphics
+// card is told to keep them apart, so two layers never flicker through each other, however far away they are.
+const decals = new Map();
+export function decalMat(color, layer = 1, map = null) {
+  const k = color + ':' + layer + ':' + (map?.uuid ?? '');
+  if (!decals.has(k)) decals.set(k, new THREE.MeshLambertMaterial({ color, map, polygonOffset: true, polygonOffsetFactor: -layer, polygonOffsetUnits: -layer * 4 }));
+  return decals.get(k);
+}
+export function decal(w, d, material, x, z, layer = 1, rot = 0) {
+  const m = plane(w, d, material, x, 0.012 + layer * 0.012, z); m.rotation.z = rot;
+  return m;
 }
 export function plane(w, d, material, x, y, z) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
@@ -166,34 +183,105 @@ export function roofSlabs(parent, span, len, h, y, material, thick = 0.2, over =
   put(parent, box(0.36, 0.16, len + 0.04, material), 0, y + h + thick + 0.02, 0);
 }
 
-// Every tree, so the game can see through the leaves of one that gets between you and the camera.
-export const TREES = [];
-export function tree(x, z, s = 1) {
-  const g = new THREE.Group();
-  put(g, cyl(0.28 * s, 2.2 * s, 0x6b4426, 7), 0, 1.1 * s, 0);
-  const leaf = new THREE.MeshLambertMaterial({ color: pick([0x3f8f3a, 0x4a9a3f, 0x357f38]), flatShading: true });
-  for (const [dx, dy, dz, r] of [[0, 3.1, 0, 1.6], [0.9, 2.6, 0.3, 1.1], [-0.8, 2.7, -0.4, 1.2], [0.1, 4.0, -0.2, 1.1]]) {
-    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r * s, 0), leaf);
-    m.castShadow = true; put(g, m, dx * s, dy * s, dz * s);
+// ---------- trees ----------
+// Every tree in the land is drawn in one go per kind (the graphics card copies one tree many times), so a
+// whole forest costs about as much as a single house. `plant` only writes a tree down; `growForest` builds them.
+function mergeGeos(list) {        // [{ geo, at: [x, y, z], rot: [x, y, z], color }]
+  const P = [], N = [], K = [], m = new THREE.Matrix4(), nm = new THREE.Matrix3(), e = new THREE.Euler(), q = new THREE.Quaternion();
+  const v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
+  for (const { geo, at = [0, 0, 0], rot = [0, 0, 0], color = 0xffffff, raw } of list) {
+    const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, n = g.attributes.normal;
+    m.compose(v.set(...at), q.setFromEuler(e.set(...rot)), one); nm.getNormalMatrix(m);
+    if (raw) c.setRGB(...raw); else c.set(color);
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(m); P.push(v.x, v.y, v.z);
+      v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z); K.push(c.r, c.g, c.b);
+    }
   }
-  g.position.set(x, 0, z); g.rotation.y = rand(0, 6);
-  TREES.push({ x, z, s, leaf });
-  return g;
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(K, 3));
+  return out;
 }
-const willowLeaf = new THREE.MeshLambertMaterial({ color: 0x8fae5a, flatShading: true });
-// A pollard willow: a fat stump with a mop of thin shoots. They line every Dutch ditch.
-export function willow(x, z, s = 1) {
-  const g = new THREE.Group();
-  put(g, cyl(0.42 * s, 2.0 * s, 0x6e5a44, 7, 0.34 * s), 0, 1.0 * s, 0);
-  put(g, cyl(0.5 * s, 0.5 * s, 0x6e5a44, 7, 0.55 * s), 0, 2.2 * s, 0);
-  for (let i = 0; i < 9; i++) {
-    const a = i / 9 * Math.PI * 2, m = new THREE.Mesh(new THREE.ConeGeometry(0.34 * s, 2.6 * s, 5), willowLeaf);
-    m.castShadow = true; m.position.set(Math.cos(a) * 0.5 * s, 3.5 * s, Math.sin(a) * 0.5 * s);
-    m.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); g.add(m);
+const ico = r => new THREE.IcosahedronGeometry(r, 0), cone = (r, h, n = 6) => new THREE.ConeGeometry(r, h, n);
+const stem = (r, h, r2 = r, n = 6) => new THREE.CylinderGeometry(r2, r, h, n);
+const BARK = 0x6b4426;
+// cy and cr: where the middle of the leaves is, and how wide they are, for seeing through a tree that is in the way.
+const KINDS = {
+  oak: { cy: 3.2, cr: 2.7, colors: [0x3f8f3a, 0x4a9a3f, 0x357f38],
+    trunk: () => mergeGeos([{ geo: stem(0.28, 2.2, 0.22, 7), at: [0, 1.1, 0], color: BARK }]),
+    leaf: () => mergeGeos([[0, 3.1, 0, 1.6], [0.9, 2.6, 0.3, 1.1], [-0.8, 2.7, -0.4, 1.2], [0.1, 4.0, -0.2, 1.1]].map(([x, y, z, r]) => ({ geo: ico(r), at: [x, y, z] }))) },
+  pine: { cy: 3.4, cr: 2.0, colors: [0x2f6b3a, 0x2a6238, 0x347244],
+    trunk: () => mergeGeos([{ geo: stem(0.2, 1.7), at: [0, 0.85, 0], color: 0x5a3a22 }]),
+    leaf: () => mergeGeos([[1.5, 2.3, 2.4], [1.15, 2.0, 3.7], [0.75, 1.9, 4.9]].map(([r, h, y]) => ({ geo: cone(r, h, 7), at: [0, y, 0] }))) },
+  poplar: { cy: 5.0, cr: 2.2, colors: [0x4f9a45, 0x5aa54a, 0x468f40],
+    trunk: () => mergeGeos([{ geo: stem(0.22, 2.2), at: [0, 1.1, 0], color: 0x7a6a52 }]),
+    leaf: () => mergeGeos([{ geo: stem(0.95, 6.2, 0.4, 7), at: [0, 5.0, 0] }, { geo: cone(0.4, 1.0, 7), at: [0, 8.6, 0] }, { geo: cone(0.95, 0.9, 7), at: [0, 1.45, 0], rot: [Math.PI, 0, 0] }]) },
+  birch: { cy: 4.0, cr: 2.0, colors: [0x8fc45a, 0x9acb62, 0x84b852],
+    trunk: () => mergeGeos([{ geo: stem(0.15, 3.4, 0.1), at: [0, 1.7, 0], color: 0xe8e4d8 }, { geo: stem(0.16, 0.12), at: [0, 1.0, 0], color: 0x3a3632 }, { geo: stem(0.14, 0.1), at: [0, 2.1, 0], color: 0x3a3632 }]),
+    leaf: () => mergeGeos([[0, 3.9, 0, 1.15], [0.6, 3.2, 0.2, 0.8], [-0.5, 3.4, -0.3, 0.85], [0.1, 4.8, 0, 0.75]].map(([x, y, z, r]) => ({ geo: ico(r), at: [x, y, z] }))) },
+  // A pollard willow: a fat stump with a mop of thin shoots. They line every Dutch ditch.
+  willow: { cy: 3.5, cr: 2.0, colors: [0x8fae5a, 0x86a552, 0x98b660],
+    trunk: () => mergeGeos([{ geo: stem(0.42, 2.0, 0.34, 7), at: [0, 1.0, 0], color: 0x6e5a44 }, { geo: stem(0.5, 0.5, 0.55, 7), at: [0, 2.2, 0], color: 0x6e5a44 }]),
+    leaf: () => mergeGeos([...Array.from({ length: 9 }, (_, i) => { const a = i / 9 * Math.PI * 2; return { geo: cone(0.34, 2.6, 5), at: [Math.cos(a) * 0.5, 3.5, Math.sin(a) * 0.5], rot: [Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5] }; }),
+      { geo: cone(0.4, 2.8, 5), at: [0, 3.8, 0] }]) },
+  apple: { cy: 2.5, cr: 1.8, colors: [0x4a9a3f, 0x539f45],
+    trunk: () => mergeGeos([{ geo: stem(0.2, 1.7, 0.15), at: [0, 0.85, 0], color: BARK }]),
+    leaf: () => mergeGeos([...[[0, 2.5, 0, 1.25], [0.7, 2.2, 0.2, 0.85], [-0.6, 2.2, -0.3, 0.9]].map(([x, y, z, r]) => ({ geo: ico(r), at: [x, y, z] })),
+      ...[[0.9, 2.1, 0.7], [-0.3, 1.7, 0.95], [-1.1, 2.3, 0.1], [0.4, 3.3, 0.8], [1.2, 2.6, -0.3], [-0.5, 3.2, -0.8], [0.2, 1.6, -1.0], [-1.0, 1.9, -0.7]].map(at => ({ geo: new THREE.BoxGeometry(0.2, 0.2, 0.2), at, raw: [2.6, 0.12, 0.3] }))]) },
+  bush: { cy: 0, cr: 0, colors: [0x3f8a3f, 0x4f9a3a, 0x5a8f2f, 0x3a7a44],
+    leaf: () => mergeGeos([{ geo: ico(0.75), at: [0, 0.5, 0] }, { geo: ico(0.55), at: [0.6, 0.38, 0.2] }, { geo: ico(0.5), at: [-0.5, 0.35, -0.3] }]) },
+};
+const FOREST = [];
+export function plant(kind, x, z, s = 1, far = false) { FOREST.push({ kind, x, z, s, far, rot: rand(0, 6.28), fade: 1 }); }
+// These two used to build a tree each. Now they just write one down, and give back an empty group for the old callers.
+export function tree(x, z, s = 1) { plant('oak', x, z, s); return new THREE.Group(); }
+export function willow(x, z, s = 1) { plant('willow', x, z, s); return new THREE.Group(); }
+let nearTrees = [];
+export function growForest(scene) {
+  const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  // Leaves in the way are thinned out dot by dot, so you can see through them without any see-through sorting.
+  leafMat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aFade;\nvarying float vFade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = aFade;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;')
+      .replace('#include <clipping_planes_fragment>', 'if (vFade < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;\n#include <clipping_planes_fragment>');
+  };
+  const farMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), barkMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const dummy = new THREE.Object3D(), col = new THREE.Color();
+  for (const [kind, K] of Object.entries(KINDS)) for (const far of [false, true]) {
+    const items = FOREST.filter(t => t.kind === kind && t.far === far); if (!items.length) continue;
+    const leafGeo = K.leaf(), trunkGeo = K.trunk?.();
+    const leaves = new THREE.InstancedMesh(leafGeo, far ? farMat : leafMat, items.length), trunks = trunkGeo && new THREE.InstancedMesh(trunkGeo, barkMat, items.length);
+    items.forEach((t, i) => {
+      dummy.position.set(t.x, 0, t.z); dummy.rotation.y = t.rot; dummy.scale.setScalar(t.s); dummy.updateMatrix();
+      leaves.setMatrixAt(i, dummy.matrix); trunks?.setMatrixAt(i, dummy.matrix); leaves.setColorAt(i, col.set(pick(K.colors))); t.i = i;
+    });
+    if (!far) {
+      const f = new THREE.InstancedBufferAttribute(new Float32Array(items.length).fill(1), 1); f.setUsage(THREE.DynamicDrawUsage);
+      leafGeo.setAttribute('aFade', f);
+      if (K.cr) for (const t of items) { t.attr = f; t.cy = K.cy * t.s; t.cr = K.cr * t.s; nearTrees.push(t); }
+    }
+    for (const m of [leaves, trunks]) if (m) { m.castShadow = !far; m.receiveShadow = false; m.computeBoundingSphere(); scene.add(m); }
   }
-  put(g, new THREE.Mesh(new THREE.ConeGeometry(0.4 * s, 2.8 * s, 5), willowLeaf), 0, 3.8 * s, 0);
-  g.position.set(x, 0, z); g.rotation.y = rand(0, 6);
-  return g;
+}
+// Leaves that get between you and the camera thin out. Call with no camera to make every tree solid again.
+export function fadeForest(cam, focus, dt) {
+  const cx = cam ? cam.x - focus.x : 0, cy = cam ? cam.y - focus.y : 0, cz = cam ? cam.z - focus.z : 0, cl = cx * cx + cy * cy + cz * cz || 1;
+  for (const t of nearTrees) {
+    let near = false;
+    if (cam) {
+      const tx = t.x - focus.x, tz = t.z - focus.z;
+      if (tx * tx + tz * tz < 900) {
+        const ty = t.cy - focus.y, k = clamp((tx * cx + ty * cy + tz * cz) / cl, 0, 1);
+        near = Math.hypot(tx - cx * k, ty - cy * k, tz - cz * k) < t.cr || Math.hypot(tx - cx, ty - cy, tz - cz) < t.cr * 1.2;      // in the way, or right in front of the lens
+      }
+    }
+    const want = near ? 0.12 : 1;
+    if (t.fade === want) continue;
+    t.fade = cam ? t.fade + (want - t.fade) * Math.min(1, dt * (near ? 14 : 5)) : 1;
+    if (Math.abs(t.fade - want) < 0.01) t.fade = want;
+    t.attr.setX(t.i, t.fade); t.attr.needsUpdate = true;
+  }
 }
 
 // Melt every mesh inside a group into one mesh per material. The group must not move parts afterwards.
