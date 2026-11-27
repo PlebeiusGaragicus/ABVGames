@@ -1,11 +1,29 @@
-import { THREE, keys, wasPressed, axisX, axisY, clamp, wrapAngle, rand, sfx, jingle, box, addLights } from './common.js';
+// What a Car Soccer match looks and sounds like: the stadium, the cars, the
+// camera, the banners. The rules and physics are in sim.js. A "driver" says
+// what to draw each frame: the solo driver below steps the match itself, and
+// the online driver (online.js) plays it with friends through the ABV server.
+import { THREE, keys, wasPressed, axisX, axisY, clamp, rand, sfx, jingle, box, addLights } from './common.js';
+import { FX, FZ, GW, GH, GD, CEIL, BR, PAD_SPOTS, createSim } from './sim.js';
 
-const FX = 40, FZ = 25;          // field half-size
-const GW = 8, GH = 6, GD = 5;    // goal half-width, height, depth
-const CEIL = 15, BR = 2.2;       // ceiling height, ball radius (as big as a car!)
 const TEAM_COL = [0x2f7bff, 0xff7a1a];
 const TEAM_NAME = ['Blue', 'Orange'];
-const MATCH_SECONDS = 180;
+const TEAM_CSS = ['#6db6ff', '#ffa24d'];
+const GOLD = '#ffd23f';
+const esc = s => String(s).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
+
+/** The one-player game: you drive car 0 and robots drive the rest. */
+function soloDriver(ctx) {
+  const sim = createSim();
+  return {
+    online: false, me: 0, sim,
+    frame(dt) {
+      if (sim.w.state === 'over' && (wasPressed('Enter') || wasPressed('KeyR'))) { ctx.restart(); return null; }
+      sim.step(dt, [{ throttle: axisY(), steer: -axisX(), boost: keys.has('ShiftLeft') || keys.has('ShiftRight'), jump: wasPressed('Space') }, null, null, null]);
+      return sim.w;
+    },
+    takeEvents: () => sim.events.splice(0),
+  };
+}
 
 function makeCar(color, driverSkin) {
   const g = new THREE.Group();
@@ -57,6 +75,7 @@ function ballTexture() {
 
 export function createSoccer(ctx) {
   const { hud } = ctx;
+  const driver = ctx.driver || soloDriver(ctx);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8fd3ff);
   scene.fog = new THREE.Fog(0x8fd3ff, 110, 260);
@@ -111,10 +130,10 @@ export function createSoccer(ctx) {
   let excite = 0;
 
   // ----- boost pads -----
-  const pads = [[-28, -18], [-28, 18], [28, -18], [28, 18], [0, -20], [0, 20]].map(([x, z]) => {
+  const pads = PAD_SPOTS.map(([x, z]) => {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 0.25, 8), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
     m.position.set(x, 0.13, z); scene.add(m);
-    return { m, x, z, cool: 0 };
+    return m;
   });
 
   // ----- ball -----
@@ -122,17 +141,14 @@ export function createSoccer(ctx) {
   ballMesh.castShadow = true; scene.add(ballMesh);
   const ballRing = new THREE.Mesh(new THREE.RingGeometry(BR * 0.75, BR, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }));
   ballRing.rotation.x = -Math.PI / 2; scene.add(ballRing);
-  const ball = { pos: new THREE.Vector3(), vel: new THREE.Vector3() };
 
   // ----- cars -----
   const skins = [0xffcf9e, 0xc68e5e, 0xf3c9a0, 0x8d5a3b];
   const cars = [0, 0, 1, 1].map((team, i) => {
     const { mesh, flame } = makeCar(TEAM_COL[team], skins[i]);
     scene.add(mesh);
-    return { mesh, flame, team, isPlayer: i === 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0,
-      onGround: true, jumps: 0, boost: 34, seed: rand(0, 10), lean: 0, boosting: false };
+    return { mesh, flame };
   });
-  const player = cars[0];
   const arrowMark = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
   arrowMark.rotation.x = Math.PI; scene.add(arrowMark);
 
@@ -150,230 +166,76 @@ export function createSoccer(ctx) {
     conf.instanceColor.needsUpdate = true;
   }
 
-  // ----- match state -----
-  const score = [0, 0];
-  let clock = MATCH_SECONDS, state = 'countdown', stateT = 3, time = 0, bannerT = 0, topDown = false, lastTop = '', lastCount = 0;
+  // ----- name tags (online): who is driving each car -----
+  const tags = driver.online ? cars.map(() => { const d = document.createElement('div'); d.className = 'tag'; hud.tags.append(d); return d; }) : [];
+  const tagText = ['', '', '', ''];
+
+  // ----- what is on the screen -----
+  let time = 0, bannerT = 0, topDown = false, lastTop = '', lastCount = 0, lastState = null, camSet = false, lastW = null;
 
   function banner(html, secs, color = '#fff') { hud.banner.innerHTML = html; hud.banner.style.color = color; bannerT = secs; }
+  hud.banner.onclick = e => { if (e.target.closest('button')) driver.again?.(); };
 
-  function kickoff() {
-    const spots = [[-18, -5], [-30, 7], [18, 5], [30, -7]];
-    cars.forEach((c, i) => {
-      c.pos.set(spots[i][0], 0, spots[i][1]); c.vel.set(0, 0, 0);
-      c.yaw = c.team === 0 ? Math.PI / 2 : -Math.PI / 2;
-      c.onGround = true; c.jumps = 0; c.boost = Math.max(c.boost, 34);
-    });
-    ball.pos.set(0, BR + 4, 0); ball.vel.set(0, 0, 0);
-    ballMesh.visible = true;
-    state = 'countdown'; stateT = 3; lastCount = 0;
-  }
-  kickoff();
   camera.position.set(-40, 12, -5);
-
   hud.boost.style.display = 'block';
-  hud.help.innerHTML = '<b>W/S</b> drive · <b>A/D</b> steer · <b>Space</b> jump (x2) · <b>Shift</b> boost · <b>C</b> camera · <b>Esc</b> menu';
+  hud.help.innerHTML = '<b>W/S</b> drive · <b>A/D</b> steer · <b>Space</b> jump (x2) · <b>Shift</b> boost · <b>C</b> camera · <b>Esc</b> ' + (driver.online ? 'room' : 'menu');
 
-  // ----- AI -----
-  function aiInput(car) {
-    const dir = car.team === 0 ? 1 : -1;
-    const mate = cars.find(c => c.team === car.team && c !== car);
-    const dMe = car.pos.distanceTo(ball.pos), dMate = mate.pos.distanceTo(ball.pos);
-    const ownX = -dir * FX;
-    const danger = Math.abs(ball.pos.x - ownX) < 20;
-    const attacker = dMe <= dMate || danger;
-    const lead = Math.min(dMe / 35, 0.7);
-    const px = clamp(ball.pos.x + ball.vel.x * lead, -FX + 2, FX - 2), pz = clamp(ball.pos.z + ball.vel.z * lead, -FZ + 2, FZ - 2);
-    let tx, tz, stopNear = false;
-    if (attacker) {
-      let gx = dir * FX - px, gz = -pz; const gl = Math.hypot(gx, gz) || 1; gx /= gl; gz /= gl;
-      const bx = px - car.pos.x, bz = pz - car.pos.z, bl = Math.hypot(bx, bz) || 1;
-      const align = (bx * gx + bz * gz) / bl;
-      if (align > 0.5) { tx = px - gx * 1.2; tz = pz - gz * 1.2; }
-      else {
-        // wrong side of the ball: loop around behind it
-        const sx = -gz, sz = gx;
-        const side = ((car.pos.x - px) * sx + (car.pos.z - pz) * sz) >= 0 ? 1 : -1;
-        tx = px - gx * 8 + sx * side * 5; tz = pz - gz * 8 + sz * side * 5;
+  const axis = new THREE.Vector3(), camTarget = new THREE.Vector3(), look = new THREE.Vector3(), proj = new THREE.Vector3(), at = new THREE.Vector3();
+
+  // Banners, countdown beeps and one-shot sounds. They follow what is drawn, so they work the
+  // same whether the match runs here (solo, online host) or arrives in snapshots (online guest).
+  function present(w, mine, myTeam) {
+    if (w.state === 'countdown') {
+      if (lastState !== 'countdown') lastCount = 0;
+      const cnt = Math.ceil(w.stateT);
+      if (cnt !== lastCount && cnt > 0) {
+        lastCount = cnt;
+        const hint = driver.online && mine >= 0 ? `<small>You are ${TEAM_NAME[myTeam]}. Shoot at the ${TEAM_NAME[1 - myTeam].toLowerCase()} goal!</small>` : '';
+        banner(String(cnt) + hint, 1.2); sfx(440, 0.12, 'triangle', 0.08);
       }
-    } else {
-      tx = ownX + (ball.pos.x - ownX) * 0.35; tz = ball.pos.z * 0.4; stopNear = true;
-    }
-    tx = clamp(tx, -FX + 2, FX - 2); tz = clamp(tz, -FZ + 2, FZ - 2);
-    const dx = tx - car.pos.x, dz = tz - car.pos.z, dist = Math.hypot(dx, dz);
-    let diff = wrapAngle(Math.atan2(dx, dz) - car.yaw) + Math.sin(time * 1.3 + car.seed) * 0.1;
-    let steer = clamp(diff * 2.5, -1, 1), throttle = 1;
-    if (Math.abs(diff) > 2.2 && dist < 12) { throttle = -1; steer = -steer; }
-    if (stopNear && dist < 4) { throttle = 0; steer = 0; }
-    const hb = Math.hypot(ball.pos.x - car.pos.x, ball.pos.z - car.pos.z);
-    return {
-      throttle, steer,
-      boost: attacker && Math.abs(diff) < 0.25 && dist > 12,
-      jump: car.onGround && hb < 6 && ball.pos.y > 3.4 && ball.pos.y < 7.5 && Math.random() < 0.2,
-    };
-  }
+    } else if (w.state === 'play' && lastState === 'countdown') { banner('GO!', 0.7, GOLD); sfx(880, 0.3, 'triangle', 0.08); }
+    if (w.state === 'over' && lastState !== 'over') {
+      const us = w.score[myTeam], them = w.score[1 - myTeam];
+      const msg = us === them ? 'DRAW!' : us > them ? 'YOU WIN!' : `${TEAM_NAME[1 - myTeam].toUpperCase()} WINS!`;
+      const sub = driver.online
+        ? `<small>Blue ${w.score[0]} : ${w.score[1]} Orange</small><button>Play again</button><small>or press Enter</small>`
+        : '<small>Press Enter to play again</small>';
+      banner(msg + sub, 1e9, us >= them ? GOLD : TEAM_CSS[1 - myTeam]);
+      jingle(us >= them ? [523, 659, 784, 1047] : [400, 300, 220]);
+    } else if (lastState === 'over' && w.state !== 'over') banner('', 0);
+    lastState = w.state;
 
-  // ----- physics -----
-  function stepCar(c, inp, dt) {
-    const maxBase = c.isPlayer ? 27 : 23.5;
-    let fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
-    c.boosting = inp.boost && c.boost > 0;
-    if (c.boosting) c.boost = Math.max(0, c.boost - 28 * dt);
-    else c.boost = Math.min(100, c.boost + 4 * dt);
-
-    if (c.onGround) {
-      let fs = c.vel.x * fx + c.vel.z * fz;
-      let ls = c.vel.x * fz - c.vel.z * fx;
-      if (inp.throttle) fs += inp.throttle * (Math.sign(fs) === -Math.sign(inp.throttle) ? 60 : 32) * dt;
-      else fs *= Math.exp(-1.3 * dt);
-      if (c.boosting) fs += 45 * dt;
-      const max = c.boosting ? 44 : maxBase;
-      if (fs > max) fs = Math.max(max, fs - 35 * dt);
-      if (fs < -15) fs = -15;
-      ls *= Math.exp(-7 * dt);
-      c.yaw += inp.steer * 2.7 * clamp(fs / 9, -1, 1) * dt;
-      fx = Math.sin(c.yaw); fz = Math.cos(c.yaw);
-      c.vel.x = fx * fs + fz * ls; c.vel.z = fz * fs - fx * ls;
-      if (inp.jump) { c.vel.y = 12.5; c.onGround = false; c.jumps = 1; if (c.isPlayer) sfx(300, 0.15, 'square', 0.05, 300); }
-    } else {
-      c.vel.y -= 32 * dt;
-      c.yaw += inp.steer * 2.2 * dt;
-      if (c.boosting) {
-        c.vel.x += fx * 28 * dt; c.vel.z += fz * 28 * dt; c.vel.y += 9 * dt;
-        const h = Math.hypot(c.vel.x, c.vel.z); if (h > 46) { c.vel.x *= 46 / h; c.vel.z *= 46 / h; }
-      }
-      if (inp.jump && c.jumps < 2) {
-        c.jumps = 2; c.vel.y = 10.5; c.vel.x += fx * 7 * inp.throttle; c.vel.z += fz * 7 * inp.throttle;
-        if (c.isPlayer) sfx(420, 0.15, 'square', 0.05, 400);
-      }
-    }
-    c.pos.addScaledVector(c.vel, dt);
-    if (c.pos.y <= 0) { c.pos.y = 0; c.vel.y = 0; c.onGround = true; c.jumps = 0; }
-    if (c.pos.y > CEIL - 2) { c.pos.y = CEIL - 2; c.vel.y = Math.min(0, c.vel.y); }
-    const R = 1.4;
-    const inMouth = Math.abs(c.pos.z) < GW - R;
-    const xLim = inMouth ? FX + GD - R : FX - R;
-    if (Math.abs(c.pos.x) > xLim) { c.pos.x = Math.sign(c.pos.x) * xLim; c.vel.x *= -0.4; }
-    const zLim = Math.abs(c.pos.x) > FX - R ? GW - R : FZ - R;
-    if (Math.abs(c.pos.z) > zLim) { c.pos.z = Math.sign(c.pos.z) * zLim; c.vel.z *= -0.4; }
-
-    for (const p of pads) {
-      if (p.cool <= 0 && c.boost < 100 && c.pos.y < 1 && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 2.6) {
-        c.boost = 100; p.cool = 6; if (c.isPlayer) jingle([520, 780], 0.06, 'triangle');
-      }
+    for (const e of driver.takeEvents()) {
+      if (e[0] === 'g') {
+        const scorer = e[1] ? 1 : 0;
+        excite = 1;
+        burst(at.set(e[2], e[3], e[4]), TEAM_COL[scorer]);
+        banner(`GOAL!<small>${TEAM_NAME[scorer]} scores!</small>`, 2.6, TEAM_CSS[scorer]);
+        jingle(scorer === myTeam ? [523, 659, 784, 1047, 784, 1047] : [392, 330, 262]);
+      } else if (e[0] === 'h') sfx(120 + Math.min(200, e[1] * 4), 0.12, 'sine', Math.min(0.2, e[1] * 0.006), -60);
+      else if (e[0] === 'c') sfx(90, 0.1, 'sawtooth', 0.05);
+      else if (e[0] === 'j' && e[1] === mine) sfx(e[2] === 2 ? 420 : 300, 0.15, 'square', 0.05, e[2] === 2 ? 400 : 300);
+      else if (e[0] === 'p' && e[1] === mine) jingle([520, 780], 0.06, 'triangle');
     }
   }
-
-  const n = new THREE.Vector3(), rel = new THREE.Vector3();
-  function carBall(c) {
-    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
-    const dx = ball.pos.x - c.pos.x, dy = ball.pos.y - (c.pos.y + 0.8), dz = ball.pos.z - c.pos.z;
-    const lx = dx * fz - dz * fx, lz = dx * fx + dz * fz;
-    const qx = lx - clamp(lx, -1.15, 1.15), qy = dy - clamp(dy, -0.8, 0.8), qz = lz - clamp(lz, -2.05, 2.05);
-    let d = Math.hypot(qx, qy, qz);
-    if (d >= BR) return;
-    if (d < 0.001) { n.set(dx, dy + 0.5, dz).normalize(); d = 0; }
-    else n.set((qx * fz + qz * fx) / d, qy / d, (-qx * fx + qz * fz) / d);
-    ball.pos.addScaledVector(n, BR - d);
-    rel.subVectors(ball.vel, c.vel);
-    const vn = rel.dot(n);
-    if (vn < 0) {
-      ball.vel.addScaledVector(n, -1.75 * vn);
-      ball.vel.y += 1.5;
-      c.vel.multiplyScalar(0.96);
-      if (vn < -6) sfx(120 + Math.min(200, -vn * 4), 0.12, 'sine', Math.min(0.2, -vn * 0.006), -60);
-    }
-  }
-
-  function carCar(a, b) {
-    n.subVectors(b.pos, a.pos);
-    const d = n.length();
-    if (d >= 3.2 || d < 0.001) return;
-    n.multiplyScalar(1 / d);
-    const push = (3.2 - d) / 2;
-    a.pos.addScaledVector(n, -push); b.pos.addScaledVector(n, push);
-    a.pos.y = Math.max(0, a.pos.y); b.pos.y = Math.max(0, b.pos.y);
-    const vn = rel.subVectors(b.vel, a.vel).dot(n);
-    if (vn < 0) { a.vel.addScaledVector(n, vn * 0.75); b.vel.addScaledVector(n, -vn * 0.75); if (vn < -10) sfx(90, 0.1, 'sawtooth', 0.05); }
-  }
-
-  function stepBall(dt) {
-    const b = ball;
-    b.vel.y -= 22 * dt;
-    b.vel.multiplyScalar(Math.exp(-0.12 * dt));
-    b.pos.addScaledVector(b.vel, dt);
-    if (b.pos.y < BR) {
-      b.pos.y = BR;
-      if (b.vel.y < 0) b.vel.y = b.vel.y > -2 ? 0 : -b.vel.y * 0.68;
-      const f = Math.exp(-0.5 * dt); b.vel.x *= f; b.vel.z *= f;
-    }
-    if (b.pos.y > CEIL - BR) { b.pos.y = CEIL - BR; b.vel.y = -Math.abs(b.vel.y) * 0.7; }
-    const inMouth = Math.abs(b.pos.z) < GW - BR * 0.5 && b.pos.y < GH - BR * 0.5;
-    if (Math.abs(b.pos.x) > FX - BR) {
-      if (inMouth) {
-        if (Math.abs(b.pos.x) > FX + BR * 0.5) return b.pos.x > 0 ? 0 : 1;   // scoring team
-      } else { b.pos.x = Math.sign(b.pos.x) * (FX - BR); b.vel.x *= -0.75; }
-    }
-    const zLim = Math.abs(b.pos.x) > FX - BR * 0.5 ? GW - BR * 0.6 : FZ - BR;
-    if (Math.abs(b.pos.z) > zLim) { b.pos.z = Math.sign(b.pos.z) * zLim; b.vel.z *= -0.75; }
-    const sp = b.vel.length(); if (sp > 62) b.vel.multiplyScalar(62 / sp);
-    return -1;
-  }
-
-  const axis = new THREE.Vector3(), camTarget = new THREE.Vector3(), look = new THREE.Vector3(), proj = new THREE.Vector3();
-  const NO_INPUT = { throttle: 0, steer: 0, boost: false, jump: false };
 
   function update(dt) {
     time += dt;
     if (wasPressed('KeyC')) topDown = !topDown;
     if (bannerT > 0 && (bannerT -= dt) <= 0) hud.banner.innerHTML = '';
 
-    if (state === 'countdown') {
-      stateT -= dt;
-      const cnt = Math.ceil(stateT);
-      if (cnt !== lastCount && cnt > 0) { lastCount = cnt; banner(String(cnt), 1.2); sfx(440, 0.12, 'triangle', 0.08); }
-      if (stateT <= 0) { state = 'play'; banner('GO!', 0.7, '#ffd23f'); sfx(880, 0.3, 'triangle', 0.08); }
-    } else if (state === 'play') {
-      clock -= dt;
-      if (clock <= 0) {
-        clock = 0; state = 'over';
-        const msg = score[0] === score[1] ? 'DRAW!' : score[0] > score[1] ? 'YOU WIN!' : 'ORANGE WINS!';
-        banner(`${msg}<small>Press Enter to play again</small>`, 1e9, score[0] >= score[1] ? '#ffd23f' : '#ffa24d');
-        jingle(score[0] >= score[1] ? [523, 659, 784, 1047] : [400, 300, 220]);
-      }
-    } else if (state === 'goal') {
-      stateT -= dt;
-      if (stateT <= 0) kickoff();
-    } else if (state === 'over' && (wasPressed('Enter') || wasPressed('KeyR'))) { ctx.restart(); return; }
-
-    // cars
-    const live = state === 'play' || state === 'goal';
-    for (const c of cars) {
-      let inp = NO_INPUT;
-      if (live) {
-        inp = c.isPlayer
-          ? { throttle: axisY(), steer: -axisX(), boost: keys.has('ShiftLeft') || keys.has('ShiftRight'), jump: wasPressed('Space') }
-          : aiInput(c);
-      }
-      stepCar(c, inp, dt);
-      c.lean += (inp.steer * clamp(c.vel.length() / 25, 0, 1) - c.lean) * Math.min(1, 8 * dt);
-    }
-    for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) carCar(cars[i], cars[j]);
+    const w = driver.frame(dt);
+    if (!w) return;
+    lastW = w;
+    const mine = driver.me;                        // -1 while we do not know our car yet
+    const player = w.cars[mine >= 0 ? mine : 0];
+    const myTeam = player.team;
+    const ball = w.ball;
+    present(w, mine, myTeam);
 
     // ball
-    if (state !== 'goal') {
-      if (state === 'countdown') { ball.pos.set(0, BR + 4 + Math.sin(time * 3) * 0.3, 0); ball.vel.set(0, 0, 0); }
-      else {
-        const scorer = stepBall(dt);
-        for (const c of cars) carBall(c);
-        if (scorer >= 0 && state === 'play') {
-          score[scorer]++;
-          state = 'goal'; stateT = 3; excite = 1;
-          ballMesh.visible = false;
-          burst(ball.pos, TEAM_COL[scorer]);
-          banner(`GOAL!<small>${TEAM_NAME[scorer]} scores!</small>`, 2.6, scorer === 0 ? '#6db6ff' : '#ffa24d');
-          jingle(scorer === 0 ? [523, 659, 784, 1047, 784, 1047] : [392, 330, 262]);
-        }
-      }
+    ballMesh.visible = w.state !== 'goal';
+    if (w.state !== 'goal') {
       const sp = Math.hypot(ball.vel.x, ball.vel.z);
       if (sp > 0.1) { axis.set(ball.vel.z, 0, -ball.vel.x).normalize(); ballMesh.rotateOnWorldAxis(axis, sp / BR * dt); }
     }
@@ -383,25 +245,22 @@ export function createSoccer(ctx) {
     ballRing.scale.setScalar(clamp(1.15 - ball.pos.y / 30, 0.5, 1.1));
 
     // visuals
-    for (const c of cars) {
-      c.mesh.position.copy(c.pos);
-      c.mesh.rotation.set(c.onGround ? 0 : clamp(-c.vel.y * 0.02, -0.35, 0.35), c.yaw, -c.lean * 0.12, 'YXZ');
-      c.flame.visible = c.boosting;
-      if (c.boosting) c.flame.scale.set(1, rand(0.7, 1.3), 1);
-    }
+    w.cars.forEach((c, i) => {
+      const { mesh, flame } = cars[i];
+      mesh.position.copy(c.pos);
+      mesh.rotation.set(c.onGround ? 0 : clamp(-c.vel.y * 0.02, -0.35, 0.35), c.yaw, -c.lean * 0.12, 'YXZ');
+      flame.visible = c.boosting;
+      if (c.boosting) flame.scale.set(1, rand(0.7, 1.3), 1);
+    });
+    arrowMark.visible = mine >= 0;
     arrowMark.position.set(player.pos.x, player.pos.y + 3.4 + Math.sin(time * 5) * 0.15, player.pos.z);
     arrowMark.rotation.y = time * 2;
-    for (const p of pads) {
-      if (p.cool > 0) p.cool -= dt;
-      p.m.visible = p.cool <= 0; p.m.rotation.y = time;
-    }
-    let anyConf = false;
+    pads.forEach((m, i) => { m.visible = w.pads[i].cool <= 0; m.rotation.y = time; });
     confP.forEach((c, i) => {
       if (c.life > 0) {
         c.life -= dt; c.v.y -= 25 * dt; c.v.multiplyScalar(Math.exp(-1.2 * dt)); c.p.addScaledVector(c.v, dt);
         if (c.p.y < 0.1) { c.p.y = 0.1; c.v.set(0, 0, 0); }
         if (c.life <= 0) c.p.y = -50;
-        anyConf = true;
       }
       dummy.position.copy(c.p); dummy.rotation.set(c.r + time * 5, c.r * 2 + time * 3, 0); dummy.updateMatrix();
       conf.setMatrixAt(i, dummy.matrix);
@@ -414,6 +273,7 @@ export function createSoccer(ctx) {
     }
 
     // camera
+    if (!camSet && mine >= 0) { camSet = true; if (myTeam === 1) camera.position.set(40, 12, 5); }   // Orange starts at the other end
     if (topDown) {
       camTarget.set(player.pos.x * 0.35, 58, player.pos.z * 0.35 + 30);
       look.set(player.pos.x * 0.35, 0, player.pos.z * 0.35 + 2);
@@ -432,8 +292,22 @@ export function createSoccer(ctx) {
     camera.updateMatrixWorld();
 
     // HUD
-    const s = Math.ceil(clock);
-    const top = `<span class="blue">Blue ${score[0]}</span><span class="clock">${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span><span class="orange">${score[1]} Orange</span>`;
+    const s = Math.ceil(w.clock);
+    let top = `<span class="blue">Blue ${w.score[0]}</span><span class="clock">${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span><span class="orange">${w.score[1]} Orange</span>`;
+    if (driver.online) {
+      // who drives what: a line under the score, and a tag floating over every car
+      const who = driver.drivers();
+      const name = d => (d.you ? `<b>${esc(d.label)} (you)</b>` : esc(d.label));
+      top += `<div class="who"><span class="blue">${name(who[0])} + ${name(who[1])}</span> vs <span class="orange">${name(who[2])} + ${name(who[3])}</span></div>`;
+      w.cars.forEach((c, i) => {
+        const tag = tags[i], d = who[i], text = d.you ? 'YOU' : d.label;
+        if (tagText[i] !== text) { tagText[i] = text; tag.textContent = text; tag.className = `tag t${c.team}` + (d.you ? ' you' : ''); }
+        proj.set(c.pos.x, c.pos.y + (d.you ? 4.7 : 3.2), c.pos.z).project(camera);
+        const seen = proj.z < 1 && Math.abs(proj.x) < 1.05 && Math.abs(proj.y) < 1.05;
+        tag.style.display = seen ? 'block' : 'none';
+        if (seen) { tag.style.left = (proj.x * 50 + 50) + '%'; tag.style.top = (-proj.y * 50 + 50) + '%'; }
+      });
+    }
     if (top !== lastTop) hud.top.innerHTML = lastTop = top;
     hud.boostFill.style.width = player.boost + '%';
 
@@ -449,5 +323,5 @@ export function createSoccer(ctx) {
     }
   }
 
-  return { scene, camera, update, debug: { cars, ball, score } };
+  return { scene, camera, update, driver, debug: { get cars() { return lastW?.cars; }, get ball() { return lastW?.ball; }, get score() { return lastW?.score; } } };
 }

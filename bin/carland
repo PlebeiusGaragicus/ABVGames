@@ -1,12 +1,10 @@
 #!/bin/sh
-# Opens Car Soccer in its own app window. Chromium only runs ES modules from
-# file:// with --allow-file-access-from-files, and only honours that flag in
-# a fresh browser process, hence the private profile. Extensions are off so
-# a brand new profile does not pop up an extension welcome page.
+# Opens Car Soccer. ABV_PLAYER=2 bin/carland opens a second player.
 set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
-PROFILE="${XDG_DATA_HOME:-$HOME/.local/share}/carland/browser"
-mkdir -p "$PROFILE"
-exec chromium --user-data-dir="$PROFILE" \
-  --allow-file-access-from-files --disable-extensions --no-first-run --no-default-browser-check \
-  --app="file://$ROOT/index.html" "$@"
+# The shared launcher lives in abvserver, next to this game. (An old version
+# played from the ABVGames time machine sits elsewhere, so look in ~/Games too.)
+PLAY="$ROOT/../abvserver/bin/play"
+[ -x "$PLAY" ] || PLAY="${ABV_SERVER_DIR:-$HOME/Games/abvserver}/bin/play"
+# "carland" names the browser profile folder, so old saves stay where they are.
+exec "$PLAY" "$ROOT" carland "$@"

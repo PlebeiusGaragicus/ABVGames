@@ -5,7 +5,10 @@ export { THREE };
 export const keys = new Set();
 const pressed = new Set();
 const GAME_KEYS = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'];
+// While the online lobby is on top, the keyboard belongs to it (room codes, buttons), not to the game.
+const menuOnTop = () => !!document.querySelector('.abvl:not([hidden])');
 addEventListener('keydown', e => {
+  if (menuOnTop()) return;
   if (!e.repeat) pressed.add(e.code);
   keys.add(e.code);
   if (GAME_KEYS.includes(e.code)) e.preventDefault();
