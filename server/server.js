@@ -417,7 +417,7 @@ const COMMON_RULES = `How to work:
 - A kid asked for this through the ABVGames app. Nobody can answer questions during this session, so never ask one. Make every choice yourself and finish the job.
 - Follow ${path.join(WORK, 'CLAUDE.md')} (quality bar, tech choices, housekeeping), with one change: do NOT run bin/install and do NOT add the game to the Apps menu yourself. ABVGames is the launcher, and it has its own "Add icon to Apps" switch that builds the menu entry from abvgames.json.
 - Never use sudo. For a Qt/C++ game, rebuild with bin/build; ABVGames launches the binary straight from build/.
-- Test before you finish: launch the game, screenshot it with grim, look at the picture, and fix what is wrong. The kid may be using the laptop right now, so close every window and stop every process you started as soon as you have checked it. Never close windows you did not open.
+- Test before you finish: launch the game, screenshot it with grim, look at the picture, and fix what is wrong. The kid may be using the laptop right now, so close every window and stop every process you started as soon as you have checked it. Never close windows you did not open. Whenever you start chromium yourself, always pass --disable-extensions: without it a fresh browser profile installs the system's Claude extension, which pops up a claude.ai sign-in window on the kid's screen.
 - Other builders may be working on other games at the same moment. Only change files in your own game's folder. Stop only the exact processes you started (by their process id, never with a broad pkill or killall), and screenshot only your own game's window (find it with hyprctl clients -j and give grim its position and size), since other windows may be open next to it.
 - Keep abvgames.json correct. Update screenshot.png when the game looks clearly different.
 - Commit your work in the game's own git repo when it works (local only, never push).
@@ -666,7 +666,7 @@ function openWindow() {
   const profile = path.join(DATA, 'browser');
   fs.mkdirSync(profile, { recursive: true });
   windowProc = spawn('chromium', [`--user-data-dir=${profile}`, '--no-first-run',
-    '--no-default-browser-check', '--disable-features=Translate', `--app=http://127.0.0.1:${PORT}/`],
+    '--no-default-browser-check', '--disable-extensions', '--disable-features=Translate', `--app=http://127.0.0.1:${PORT}/`],
     { stdio: 'ignore' });
   windowProc.on('exit', () => { windowProc = null; maybeQuit(); });
   windowProc.on('error', (err) => { log('window failed', err.message); windowProc = null; });
