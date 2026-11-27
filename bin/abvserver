@@ -1,0 +1,44 @@
+#!/bin/sh
+# Runs and manages the ABV Games server on this computer.
+#   bin/abvserver start      run it in the background (invite only unless config.json says open)
+#   bin/abvserver local      what game launchers call: start it if needed, open to everyone
+#                            on this computer unless a config.json exists
+#   bin/abvserver stop | status | log
+#   bin/abvserver adminpage  open the admin page, signed in with this computer's player key
+#   bin/abvserver list | approve | invite | deny | remove | block | admin | whoami   (see: bin/abvserver help)
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
+DATA="${ABV_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/abvserver}"
+PORT="${ABV_PORT:-4790}"
+up() { curl -fsS -m 2 "http://127.0.0.1:$PORT/" >/dev/null 2>&1; }
+
+case "${1:-help}" in
+  start|local)
+    mkdir -p "$DATA"
+    if up; then [ "$1" = local ] || echo "Already running."; exit 0; fi
+    if [ "$1" = local ] && [ ! -f "$DATA/config.json" ]; then export ABV_OPEN=1; fi
+    setsid nohup node "$ROOT/server/server.js" serve >>"$DATA/server.log" 2>&1 </dev/null &
+    i=0; while ! up && [ $i -lt 40 ]; do sleep 0.1; i=$((i + 1)); done
+    up || { echo "The server did not start. See $DATA/server.log" >&2; exit 1; }
+    [ "$1" = local ] || echo "Running on port $PORT."
+    ;;
+  stop)
+    if [ -f "$DATA/server.pid" ] && kill "$(cat "$DATA/server.pid")" 2>/dev/null; then echo "Stopped."; else echo "Not running."; fi
+    ;;
+  status)
+    if up; then curl -fsS "http://127.0.0.1:$PORT/"; echo; else echo "Not running."; fi
+    ;;
+  log)
+    tail -n 60 "$DATA/server.log"
+    ;;
+  adminpage)
+    "$0" local
+    KEYFILE="${XDG_CONFIG_HOME:-$HOME/.config}/abvgames/player.key"
+    PROFILE="$DATA/browser"; mkdir -p "$PROFILE"
+    exec chromium --user-data-dir="$PROFILE" --disable-extensions --no-first-run --no-default-browser-check \
+      --app="http://127.0.0.1:$PORT/admin#abvkey=$(cat "$KEYFILE")"
+    ;;
+  *)
+    exec node "$ROOT/server/server.js" "$@"
+    ;;
+esac
