@@ -90,6 +90,7 @@ export function buildArena(scene, col) {
 
   let cheer = 0;
   return {
+    herald,
     cheer(v = 1) { cheer = Math.max(cheer, v); },
     update(dt, time, hour, px, pz) {
       const open = hour >= 8 && hour < 20, near = (px - cx) ** 2 + (pz - cz) ** 2 < 70 * 70;

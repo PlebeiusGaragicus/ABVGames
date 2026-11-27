@@ -74,6 +74,10 @@
   #busy .bar { height: 14px; margin: 6px 0 0; } #busy .bar i { background: #e0a92e; }
   #bubbles div { position: absolute; transform: translate(-50%, -100%); background: #fff; border: 3px solid var(--ink); border-radius: 14px; padding: 2px 10px;
     font-size: 20px; font-weight: 900; white-space: nowrap; }
+  #bubbles div.talk { font-size: 17px; font-weight: 800; padding: 1px 10px 2px; border-width: 2.5px; border-radius: 14px 14px 14px 4px; background: #fffdf4; animation: pop .18s; pointer-events: none; }
+  #dlg .who { font-size: 16px; font-weight: 700; opacity: .75; margin: -6px 0 6px; }
+  #dlg .gib { display: inline-block; font: italic 700 24px Georgia, serif; color: #7a3b1c; background: #fff8e6; border: 2px solid var(--edge); border-radius: 16px 16px 16px 4px; padding: 2px 16px; margin-bottom: 8px; }
+  #selftest { position: fixed; left: 0; top: 0; z-index: 99; margin: 0; padding: 8px; background: #000c; color: #dfd; font: 12px/1.3 monospace; max-height: 100%; overflow: auto; white-space: pre-wrap; }
   #dlgWrap { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: #1c141088; }
   #dlgWrap.on { display: flex; }
   #dlgWrap.low { align-items: flex-end; background: #1c141030; padding-bottom: 26px; box-sizing: border-box; }
@@ -104,7 +108,7 @@
   <div id="stats" class="panel"></div>
   <div id="orders"></div>
   <div id="stock" class="panel"></div>
-  <div id="help" class="panel"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; <kbd>M</kbd> music &nbsp; <kbd>Esc</kbd> menu</div>
+  <div id="help" class="panel"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use and talk &nbsp; <kbd>M</kbd> music &nbsp; <kbd>Esc</kbd> menu</div>
   <div id="way"><svg viewBox="0 0 40 52" width="40" height="52"><path d="M20 3 L37 25 H27 V49 H13 V25 H3 Z" fill="#ffd23f" stroke="#3b2716" stroke-width="3.5" stroke-linejoin="round"/></svg></div>
   <div id="toast"></div>
   <div id="prompt" class="panel"></div>
@@ -123,7 +127,8 @@
     <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp;·&nbsp; <kbd>Shift</kbd> run &nbsp;·&nbsp; <kbd>E</kbd> use things and talk &nbsp;·&nbsp; <kbd>Space</kbd> work with your tools<br>
     The camera follows you gently round the village, and stays still indoors &nbsp;·&nbsp; <kbd>M</kbd> music <span id="musicState">on</span> &nbsp;·&nbsp; <kbd>Esc</kbd> menu<br>
     Follow the bouncing yellow marker if you are not sure what to do next. Fill all 5 stars to become a <b>Master</b> of your trade!<br>
-    ⚔️ <b>New:</b> walk under the <b>ARENA</b> arch at the west end of the street, and win sword fights in the tournament for coins!
+    👋 <b>New:</b> every villager has a name, a job and a mood. Walk up and press <kbd>E</kbd> to make friends. Mind you don't bump into them!<br>
+    🐄 <b>New:</b> follow the dirt roads out of the village to farms, pastures, woods and ponds &nbsp;·&nbsp; ⚔️ the <b>ARENA</b> is at the west end of the street
   </div>
   <button class="btn plain small" id="btnNew">Start a new village</button>
 </div>

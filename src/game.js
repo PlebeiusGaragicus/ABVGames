@@ -3,11 +3,15 @@
 import { THREE, keys, wasPressed, endFrame, axisX, axisY, clamp, lerp, rand, pick, wrapAngle,
   sfx, noise, jingle, box, cyl, put, makePerson, animPerson, LOOKS } from './common.js';
 import { buildWorld, makeShoe, MARKET } from './world.js';
-import { groundY, TREES } from './kit.js';
+import { groundY, fadeForest, WORLD } from './kit.js';
 import { JOBS, JOB_KEYS, ITEM, FOOD, STALL, DYES, UP_Y } from './jobs.js';
 import { animal, trot } from './town.js';
 import { ARENA, buildArena } from './arena.js';
 import { initMini, startMini as mgStart, updateMini, stopMini, autoResult } from './minigames.js';
+import { buildPeople, adopt, unadopt, emote, customerVoice, MOODS, VOICES } from './people.js';
+import { ACTORS, addActor, dropActor } from './actors.js';
+import { voiceTest, animalSound } from './voice.js';
+import { NODES, EDGES, SPOT } from './nav.js';
 
 const $ = id => document.getElementById(id);
 const HOUR_SEC = 24;                 // one game hour lasts this many real seconds
@@ -30,8 +34,13 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(48, 1, 0.3, 900);
 const W = buildWorld(scene);
 const ARN = buildArena(scene, (...b) => W.colliders.push(b));
+W.solids.push([ARENA.box[0] + 0.3, ARENA.box[1] - 3.9, ARENA.box[2] - 0.3, ARENA.box[1] - 0.4, 4.6]);      // the stand
+// Everybody who lives here (people.js). `folkBook` remembers who likes you; it is saved with the village.
+let talkTo = null;
+const tmpBook = {};
+const PEOPLE = buildPeople(scene, W, { store: () => (V ? (V.folk ??= {}) : tmpBook), collide: (p, r) => collide(p, r), fx: (...a) => burst(...a), onCross: v => gotCross(v) });
 let player = makePerson(JOBS.cobbler.look); scene.add(player);
-const pl = { x: 0, z: 0, level: 0, rot: 0, phase: 0, moving: 0, swing: 0 };
+const pl = { x: 0, z: 0, level: 0, rot: 0, phase: 0, moving: 0, swing: 0, vx: 0, vz: 0 };
 // The camera. You never steer it yourself: W A S D walk you up, left, down and right on the screen, and the camera
 // looks after itself, the way it does in the big open-world games.
 //  - Out in the village it trails behind you. It only turns while you walk, slowly and with a soft start and
@@ -78,6 +87,10 @@ const patrons = [[1, LOOKS[5]], [2, LOOKS[1]]].map(([seat, look]) => {
   g.userData.legL.rotation.x = g.userData.legR.rotation.x = -1.5; put(g.userData.armR, cyl(0.07, 0.14, 0xb8bcc2, 7), 0, -0.6, 0.12); scene.add(g); return g;
 });
 const horses = new Map();
+const upstairs = g => (g.position.y > 2 ? 1 : 0), upright = g => Math.abs(g.rotation.x) < 0.6;
+const npcA = Object.fromEntries(JOB_KEYS.map(k => [k, adopt(npcs[k], { ...VOICES[k], give: 0.3, greets: true, level: () => upstairs(npcs[k]), on: () => upright(npcs[k]) })]));
+patrons.forEach((g, i) => adopt(g, { mood: i ? 'jolly' : 'proud', pitch: 120 + i * 15, mode: 'fixed' }));
+adopt(ARN.herald, { ...VOICES.herald, give: 0.2, greets: true });
 
 // ---------- state ----------
 // V is the whole village (saved every morning). S is the villager you are playing, J is their job.
@@ -91,7 +104,7 @@ const newChar = job => ({
   carry: null, nextCust: 0.3, market: false, won: false, served: 0, friends: {}, gifted: {}, room: 0, shoes: 0, stamp: 1, arena: { day: 0, titles: 0 },
   total: { earned: 0, made: 0 }, today: { earned: 0, done: 0, lost: 0 },
 });
-const newVillage = () => ({ v: 2, day: 1, hour: 6, who: null, chars: Object.fromEntries(JOB_KEYS.map(k => [k, newChar(k)])) });
+const newVillage = () => ({ v: 2, day: 1, hour: 6, who: null, folk: {}, chars: Object.fromEntries(JOB_KEYS.map(k => [k, newChar(k)])) });
 function fixChar(c, job) {
   const n = newChar(job);
   if (c.health === undefined && c.energy !== undefined) c.health = c.energy;     // saves from when health was called energy
@@ -108,6 +121,7 @@ function loadVillage() {
       v = newVillage(); v.day = s.day; v.who = 'cobbler'; v.chars.cobbler = { ...s, met: 1 };
     }
     for (const k of JOB_KEYS) v.chars[k] = fixChar(v.chars[k] ?? {}, k);
+    v.folk ??= {};
     return v;
   } catch { return null; }
 }
@@ -175,10 +189,13 @@ function sync() {
   const want = new Map();
   if (me === 'stable') for (const o of S.orders) want.set('o' + o.id, { coat: o.coat, slot: o.slot, follow: o.where === 'hand' });
   else { want.set('n0', { coat: COATS[0], slot: 0 }); want.set('n1', { coat: COATS[2], slot: 2 }); }
-  for (const [id, h] of horses) if (!want.has(id)) { scene.remove(h.g); horses.delete(id); }
+  for (const [id, h] of horses) if (!want.has(id)) { scene.remove(h.g); dropActor(h.actor); horses.delete(id); }
   for (const [id, w] of want) {
     let h = horses.get(id);
-    if (!h) { const [x, z] = W.shops.horseSpots[w.slot]; h = { g: animal('horse', w.coat), x, z, rot: 0, ph: 0 }; scene.add(h.g); horses.set(id, h); }
+    if (!h) {
+      const [x, z] = W.shops.horseSpots[w.slot]; h = { g: animal('horse', w.coat), x, z, rot: 0, ph: 0 }; scene.add(h.g); horses.set(id, h);
+      h.actor = addActor({ kind: 'animal', r: 0.75, x, z, bump() { if (time - (h.neigh ?? -9) > 2) { h.neigh = time; animalSound('horse', 0.3); } } });
+    }
     h.follow = w.follow; h.slot = w.slot;
   }
   const belt = player.userData.belt ??= player.add(new THREE.Group()).children.at(-1); belt.clear();
@@ -443,6 +460,8 @@ for (const k in FOLK) {
   f.t = thing('folk:' + k, [0, 0], f.r ?? 1.7, () => folkTalk(k), { level: -1 });
 }
 const healer = makePerson(LOOKS[4]); healer.visible = false; scene.add(healer);       // Old Mother Trijn nurses everybody who has no family
+for (const k in FOLK) { const f = FOLK[k]; f.actor = adopt(f.g, { ...VOICES[k], name: f.name, sc: f.s ?? 1, r: 0.3 * (f.s ?? 1), give: 0.5, greets: true, level: () => upstairs(f.g), on: () => upright(f.g) }); }
+adopt(healer, { ...VOICES.healer, give: 0.3, level: () => upstairs(healer) });
 const nurse = () => S.job === 'smith' ? 'Anneke' : 'Old Mother Trijn';
 // Where everybody is at this time of day. `me` is true when you are playing the blacksmith.
 function folkSpot(k, h, we, me) {
@@ -498,7 +517,7 @@ function folkTalk(k) {
 function chat(k) {
   const f = FOLK[k], me = S.job === 'smith', kid = k === 'jan' || k === 'lotte', bye = { label: 'Goodbye <kbd>E</kbd>', keys: ['KeyE', 'Enter', 'Escape'] };
   let text = pick(me ? f.sayMe : f.say), note = '';
-  sfx(kid ? 700 : 500, 0.08, 'triangle', 0.06); sfx(kid ? 880 : 640, 0.1, 'triangle', 0.05);
+  emote(f.actor, kid ? pick(['heyyooo', 'hoi']) : MOODS[f.actor.mood].hello, { force: 1 });
   if (k === 'wife' && me && S.care !== S.day) {       // once a day Anneke looks after you
     const pale = S.health < 50; S.care = S.day; S.health = Math.min(100, S.health + (pale ? 12 : 6)); hudT = 0;
     text = pale ? 'You look so pale, Bram! You work too hard. Sit down and drink this warm milk.' : 'There you are, my dear! Here is a kiss for luck. Do not work too hard today.';
@@ -507,6 +526,59 @@ function chat(k) {
   const toy = kid && me && have('toy') > 0 && S.toy !== S.day;
   openDlg(`<h2>${f.name}</h2>"${text}"${note}`, toy ? [{ label: '🎁 Give a wooden toy', keys: ['KeyG'], fn: () => {
     give('toy', -1); S.toy = S.day; S.health = Math.min(100, S.health + 5); jingle([660, 880, 1047]); toast(`${f.name} hugs you tight. "Thank you, Papa!" ❤️`, 1); sync(); } }, { ...bye, plain: 1 }] : [bye]);
+}
+
+// ---------- the villagers: say hello, make friends, pull faces ----------
+for (const v of PEOPLE.list) v.thing = thing('v:' + v.id, [0, 0], 2.1, () => ({ t: `Talk to ${v.name}, ${v.def.role}`, act: () => villagerDlg(v) }), { level: -1 });
+for (const g of W.gates) thing('gate:' + g.side, g.pos, 3.4, () => need(`The gate ${g.to.toLowerCase()} is shut. Old Wolter keeps it locked, so nobody wanders off and gets lost.`));
+const hearts = n => '❤️'.repeat(n) + '🤍'.repeat(5 - n);
+// One more heart. At 3 and at 5 hearts your friend gives you a little present.
+function addHeart(v) {
+  const f = v.friend; if (f.h >= 5) return '';
+  f.h++;
+  let note = `<br><b>${v.name} likes you a little more.</b>`;
+  if ((f.h === 3 || f.h === 5) && !(f.got & (f.h === 3 ? 1 : 2))) {
+    f.got |= f.h === 3 ? 1 : 2; give(v.def.gift, 1); jingle([660, 880, 1047]);
+    note = `<br><b>${f.h === 5 ? `You and ${v.name} are best friends now!` : `${v.name} is your friend now!`}</b> 🎁 A present for you: ${ITEM[v.def.gift].n.toLowerCase()}.`;
+    if (f.h === 5) addRep(2);
+    sync();
+  }
+  return note;
+}
+function gotCross(v) {
+  if (mode !== 'play' || !S) return;
+  const f = v.friend;
+  if (f.cday !== S.day) { f.cday = S.day; f.h = Math.max(0, f.h - 1); }
+  toast(`${v.name} is cross with you! Say sorry, or bring a gift.`);
+}
+const FACES = {
+  laugh: n => `${n} laughs and laughs, and has to hold on to a wall.`, hoho: n => `${n} throws back their head and roars with laughter.`,
+  grr: n => `${n} stamps a foot and goes red in the face. Oh dear.`, hmpf: n => `${n} sniffs, and looks the other way.`,
+  eek: n => `${n} jumps, and peeps at you between their fingers.`, hmm: n => `${n} blinks slowly. Then, very carefully, pulls a face right back at you.`,
+};
+// said: { word, text, note } when the talk is already going.
+function villagerDlg(v, said) {
+  const f = v.friend, m = MOODS[v.mood];
+  talkTo = v; pl.rot = Math.atan2(v.x - pl.x, v.z - pl.z);
+  let word, text, note = '';
+  if (said) ({ word, text, note = '' } = said);
+  else {
+    word = v.say(v.cross ? 'hmpf' : f.h >= 3 ? 'heyyooo' : m.hello, { force: 1 });
+    text = v.cross ? 'Hmpf! You keep walking right into me. Mind where you put your feet!' : v.line();
+    if (!v.cross && f.day !== S.day) { f.day = S.day; note = addHeart(v); }
+  }
+  const gift = f.gday !== S.day ? Object.keys(ITEM).find(k => ITEM[k].gift && have(k) > 0) : null;
+  const again = o => villagerDlg(v, o), bye = () => { talkTo = null; if (!v.cross) v.say(pick(['hoi', 'herro']), { force: 1 }); };
+  openDlg(`<h2>${v.name}</h2><div class="who">${v.def.role} · ${v.cross ? 'cross with you' : m.word}</div><div class="gib">“${word}”</div>${text.startsWith('<') ? text : `"${text}"`}${note}<br>${hearts(f.h)}`, [
+    { label: '💬 Chat <kbd>E</kbd>', keys: ['KeyE', 'Enter'], stay: 1, fn: () => again({ word: v.say(v.cross ? 'hmpf' : 'chat', { force: 1 }), text: v.cross ? 'Hmpf.' : v.line() }) },
+    ...(gift ? [{ label: `🎁 Give ${ITEM[gift].n.toLowerCase()} <kbd>G</kbd>`, keys: ['KeyG'], stay: 1, fn: () => {
+      give(gift, -1); f.gday = S.day; v.crossUntil = -1; sync();
+      again({ word: v.say('yay', { force: 1 }), text: 'For me? Oh! Thank you, thank you!', note: addHeart(v) }); } }] : []),
+    ...(v.cross ? [{ label: '🙏 Say sorry <kbd>S</kbd>', keys: ['KeyS'], stay: 1, fn: () => { v.crossUntil = -1; again({ word: v.say('thanks', { force: 1 }), text: 'Well… all right then. No harm done. Just look where you are going!' }); } }]
+      : [{ label: '😜 Pull a silly face <kbd>F</kbd>', keys: ['KeyF'], stay: 1, fn: () => {
+        const w = m.tease; if (w === 'grr') v.crossUntil = (S.day * 24 + S.hour) + 1.5;
+        again({ word: v.say(w, { force: 1 }), text: `<i>${FACES[w](v.name)}</i>` }); } }]),
+    { label: 'Goodbye <kbd>X</kbd>', plain: 1, keys: ['KeyX', 'Escape'], fn: bye }], 1);
 }
 
 // ---------- working too hard: sick in bed ----------
@@ -828,7 +900,7 @@ function shopDlg(def) {
 // Talking to a villager who is played by a bot.
 function npcDlg(k, who) {
   const Jk = JOBS[k];
-  sfx(500, 0.08, 'triangle', 0.06); sfx(640, 0.1, 'triangle', 0.05);
+  emote(who && FOLK.lijsbet.g.visible ? FOLK.lijsbet.actor : npcA[k], (S.friends[k] ?? 0) >= 3 ? 'heyyooo' : MOODS[npcA[k].mood].hello, { force: 1 });
   const make = () => ({ title: who?.title ?? `${Jk.name} the ${Jk.title}`, intro: `"${who?.hello ?? Jk.hello}"`, items: Jk.sells ?? [], npc: k, remake: make,
     extras: k === 'cobbler' ? [{ n: 'Walking shoes', p: 10, off: S.shoes >= S.day, note: S.shoes >= S.day ? 'you are wearing them' : 'run for 4 days without getting tired',
       fn: () => { S.shoes = S.day + 3; toast('New shoes! Now you can run and run.', 1); } }]
@@ -853,15 +925,17 @@ function spawnCust(type, data) {
   const b = document.createElement('div'); b.textContent = type === 'new' ? '❗' : J.icon; $('bubbles').append(b);
   const [x, z] = farEnd();
   const c = { g, b, type, ...data, x, z, path: [...J.path, J.P.queue[slot]], state: 'in', slot, patience: 3.2, phase: 0 };
+  c.actor = adopt(g, { ...customerVoice(data.look ?? 0), name: data.name, give: 0.6 });
   custs.push(c); return c;
 }
 function leave(c, happy) {
   const inQueue = c.state === 'in' || c.state === 'wait';
   c.state = 'out'; c.sit = false; c.b.textContent = happy === undefined ? '' : happy ? '😊' : '😠'; if (happy === undefined) c.b.style.display = 'none';
+  if (happy !== undefined && !AUTO) emote(c.actor, happy ? 'thanks' : 'grr');
   c.path = [...J.path].reverse().concat([farEnd()]);
   if (inQueue) for (const o of queue()) { o.slot--; if (o.path.length) o.path[o.path.length - 1] = J.P.queue[o.slot]; else { o.path = [J.P.queue[o.slot]]; if (o.state === 'wait') o.state = 'in'; } }
 }
-function removeCust(c) { scene.remove(c.g); c.b.remove(); custs = custs.filter(x => x !== c); }
+function removeCust(c) { scene.remove(c.g); c.b.remove(); unadopt(c.actor); custs = custs.filter(x => x !== c); }
 // What customers may ask for. Guests at the inn only order what is in the pantry.
 function offerPool() {
   const can = k => !J.seated || J.kinds[k].steps.every(s => !lacks(J.steps[s].mats?.({ kind: k }) ?? {}).length);
@@ -889,7 +963,7 @@ function serve(c, o) {
   toast(`${c.name}: "${q > 0.85 ? 'Wonderful!' : q > 0.55 ? 'Thank you!' : 'Hmm. It will do.'}" +${o.price + tip} 🪙`, q > 0.55);
 }
 function talk(c) {
-  sfx(500, 0.08, 'triangle', 0.06); sfx(640, 0.1, 'triangle', 0.05);
+  emote(c.actor, c.type === 'new' ? 'herro' : 'heyyooo', { force: 1 });
   if (S.dust.some(Boolean) && !c.dusty) { c.dusty = 1; addRep(-1); toast(S.job === 'stable' ? '"Phew! Your stable needs mucking out!"' : `"Achoo! Your ${J.shop} is dusty!"`); }
   if (c.type === 'new') {
     const k = J.kinds[c.kind], today = k.quick && S.hour < 13, dueDay = J.seated || today ? S.day : nextWork(S.day);
@@ -1196,16 +1270,22 @@ function pauseDlg() {
     { label: 'Keep playing', keys: ['Escape', 'Enter', 'KeyE'] }, { label: 'Menu: pick another villager', plain: 1, fn: toMenu }]);
 }
 
-// How far it is from (x, z), going the way (dx, dz), to the outside wall of a building. Infinity if the line misses it,
-// or if you are standing inside it.
-function wallAhead(x, z, dx, dz, [x1, z1, x2, z2], m = 0) {
-  let t0 = 0, t1 = Infinity;
-  for (const [p, d, lo, hi] of [[x, dx, x1 - m, x2 + m], [z, dz, z1 - m, z2 + m]]) {
-    if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) return Infinity; continue; }
-    let u = (lo - p) / d, w = (hi - p) / d; if (u > w) [u, w] = [w, u];
-    t0 = Math.max(t0, u); t1 = Math.min(t1, w); if (t0 > t1) return Infinity;
+// How far the camera can pull back from (fx, fy, fz), going the way (dx, dy, dz), before it would poke into a
+// building. Every house, shop, stall and mill counts, with a little room to spare for roofs that stick out.
+function clearArm(fx, fy, fz, dx, dy, dz, want) {
+  let best = want;
+  for (const s of W.solids) {
+    let m = 0.5;
+    if (fx > s[0] - m && fx < s[2] + m && fz > s[1] - m && fz < s[3] + m && fy < s[4]) m = 0;      // you are standing right against its wall
+    let t0 = 0, t1 = best, miss = false;
+    for (const [p, d, lo, hi] of [[fx, dx, s[0] - m, s[2] + m], [fy, dy, -2, s[4]], [fz, dz, s[1] - m, s[3] + m]]) {
+      if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) { miss = true; break; } continue; }
+      let u = (lo - p) / d, w = (hi - p) / d; if (u > w) [u, w] = [w, u];
+      t0 = Math.max(t0, u); t1 = Math.min(t1, w); if (t0 > t1) { miss = true; break; }
+    }
+    if (!miss && t0 < best) best = t0;
   }
-  return t0 > 0 ? t0 : Infinity;
+  return best;
 }
 
 function collide(p, r = 0.35) {
@@ -1217,7 +1297,26 @@ function collide(p, r = 0.35) {
     else { const l = p.x - x1, rr = x2 - p.x, t = p.z - z1, b = z2 - p.z, m = Math.min(l, rr, t, b);
       if (m === l) p.x = x1 - r; else if (m === rr) p.x = x2 + r; else if (m === t) p.z = z1 - r; else p.z = z2 + r; }
   }
-  p.x = clamp(p.x, -40, 63.5); p.z = clamp(p.z, -21, 24);
+  if (!p.level) for (const [x, z, rad] of W.rounds) {        // tree trunks, ponds, haystacks
+    const dx = p.x - x, dz = p.z - z, m = rad + r, d2 = dx * dx + dz * dz;
+    if (d2 < m * m && d2 > 1e-8) { const d = Math.sqrt(d2); p.x = x + dx / d * m; p.z = z + dz / d * m; }
+  }
+  p.x = clamp(p.x, WORLD.x1 + 0.5, WORLD.x2 - 0.5); p.z = clamp(p.z, WORLD.z1 + 0.5, WORLD.z2 - 0.5);      // the fence at the far border
+}
+
+// Nobody walks through anybody. Whoever you walk into is pushed a little, you are pushed back, and they tell you
+// how they feel about it. While your hands are busy at your work, you stand firm and everybody steps round you.
+function bumpActors(firm) {
+  for (const a of ACTORS) {
+    if (!a.on || (a.level | 0) !== pl.level) continue;
+    const dx = pl.x - a.x, dz = pl.z - a.z, m = a.r + 0.33, d2 = dx * dx + dz * dz;
+    if (d2 >= m * m) continue;
+    const d = Math.sqrt(d2), nx = d > 1e-3 ? dx / d : -Math.sin(pl.rot), nz = d > 1e-3 ? dz / d : -Math.cos(pl.rot), pen = m - d, give = firm ? 1 : a.give;
+    if (give > 0) a.push?.(-nx * pen * give, -nz * pen * give);
+    if (!firm) { pl.x += nx * pen * (1 - give); pl.z += nz * pen * (1 - give); }
+    const hit = -(pl.vx * nx + pl.vz * nz);          // how fast you were going at them
+    if (hit > 0.7) a.bump?.(hit, nx, nz);
+  }
 }
 
 // ---------- one step of the game ----------
@@ -1238,7 +1337,7 @@ function play(dt) {
   updateCusts(dt, dtH);
 
   let prompt = null;
-  pl.moving = 0;
+  pl.moving = 0; pl.vx = pl.vz = 0;
   if (mini) {
     const r = updateMini(dt); if (r) endMini(r);
   } else if (busy) {
@@ -1256,7 +1355,7 @@ function play(dt) {
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
       const sp = (run ? 6.6 : 4.3) * (S.hunger <= 0 ? 0.6 : 1);
       if (run && S.shoes < S.day) S.health -= dtH * 3;
-      pl.x += mx * sp * dt; pl.z += mz * sp * dt; collide(pl); autoStairs();
+      pl.x += mx * sp * dt; pl.z += mz * sp * dt; pl.vx = mx * sp; pl.vz = mz * sp; collide(pl); autoStairs();
       pl.rot += wrapAngle(Math.atan2(mx, mz) - pl.rot) * Math.min(1, dt * 12);
       pl.moving = run ? 1.4 : 1; pl.phase += dt * (run ? 13 : 9.5);
       if (Math.sin(pl.phase) > 0.96 && !pl.stepped) { noise(0.04, 0.025, indoors() ? 300 : 1200); pl.stepped = 1; } else if (Math.sin(pl.phase) < 0) pl.stepped = 0;
@@ -1268,6 +1367,7 @@ function play(dt) {
   }
   $('prompt').innerHTML = prompt ? (prompt.act ? `<kbd>E</kbd> ${prompt.t}` : prompt.t) : '';
   $('prompt').className = 'panel' + (prompt && !prompt.act ? ' no' : '');
+  if (!sleeping && !S.sick) { bumpActors(!!(mini || busy || dlg)); collide(pl); }
 
   const home = inHome();
   if (home && !wasHome) unloadBasket();
@@ -1304,6 +1404,7 @@ function villagers(dt, hour) {
     if (d > 0.25) { const sp = Math.min(d * 3, 7) * dt; h.x += dx / d * sp; h.z += dz / d * sp; h.rot += wrapAngle(Math.atan2(dx, dz) - h.rot) * Math.min(1, dt * 6); trotting = true; }
     else if (!h.follow) h.rot += wrapAngle(0 - h.rot) * Math.min(1, dt * 3);
     if (trotting) h.ph += dt * 9;
+    h.actor.x = h.x; h.actor.z = h.z; h.actor.on = !h.follow && !trotting;
     trot(h.g, h.ph, trotting ? 0.5 : 0); h.g.position.set(h.x, 0, h.z); h.g.rotation.y = h.rot + (trotting ? 0 : Math.sin(time * 0.4 + h.slot * 2) * 0.12);
   }
 }
@@ -1313,14 +1414,18 @@ function frame(now) { requestAnimationFrame(frame); tick(now); }
 function tick(now) {
   const dt = clamp((now - last) / 1000, 0, 0.05); last = now; time += dt;
 
-  if (dlg) { dlg.btns.forEach((b, i) => { if (dlg && b.keys && wasPressed(...b.keys)) pressDlg(i); }); }
+  if (dlg) { pl.vx = pl.vz = 0; dlg.btns.forEach((b, i) => { if (dlg && b.keys && wasPressed(...b.keys)) pressDlg(i); }); }
   else if (mode === 'play' && !sleeping) play(dt);
+  if (!dlg) talkTo = null;
   if (fight && !mini && !dlg) cam.look += ((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)) * dt * 1.8;      // in the ring the arrows turn the view
 
   const menu = mode === 'menu', hour = menu || !S ? 9.5 + Math.sin(time * 0.05) * 2 : S.hour;
   const homeFire = !menu && S.job === 'cobbler' ? S.fuel > 0 : hour >= 6.5 && hour < 21;
   W.update(dt, time, hour, S ? weekend(S.day) : false, menu ? [] : [pl, ...custs], homeFire, !menu && indoors(), menu ? null : pl);
   villagers(dt, hour); ARN.update(dt, time, hour, menu ? 0 : pl.x, menu ? 0 : pl.z);
+  W.playerSpeed = menu ? 0 : Math.hypot(pl.vx, pl.vz);
+  PEOPLE.update(dt, { t: time, hour, we: S ? weekend(S.day) : false, day: S?.day ?? 0, me: menu ? null : pl, quiet: menu || !!(dlg || mini || busy || fight || sleeping), talkTo });
+  for (const v of PEOPLE.list) { const th = v.thing; th.x = v.x; th.z = v.z; th.level = v.on ? 0 : -1; }
   for (let i = bits.length - 1; i >= 0; i--) {
     const b = bits[i]; b.life -= dt; b.vy -= 9 * dt; b.m.position.x += b.vx * dt; b.m.position.y += b.vy * dt; b.m.position.z += b.vz * dt;
     if (b.life <= 0) { scene.remove(b.m); b.m.geometry.dispose(); bits.splice(i, 1); }
@@ -1338,26 +1443,36 @@ function tick(now) {
     animPerson(player, pl.phase, pl.moving ? 1 : 0, mini || busy ? 'work' : S?.carry && !leading ? 'carry' : null, Math.sin(pl.swing * Math.PI));
     if (fight) fightPose(dt);
   }
-  player.visible = !menu;
+  player.visible = !menu && !(cam.view === cam.out && cam.near < 1.0);      // never look out through the back of your own head
 
   // the camera, and the roofs that lift off when you are indoors
   const focus = new THREE.Vector3(pl.x, cam.lift + gy, pl.z);
   if (menu) {
     const a = Math.sin(time * 0.08) * 0.8; camera.position.set(Math.sin(a) * 19, 7.5, 3 + Math.cos(a) * 19); camera.lookAt(0, 4.4, 3);
     W.view(null); focus.set(3, 0, 3);
-    for (const t of TREES) { t.leaf.opacity = 1; t.leaf.transparent = false; }
+    fadeForest(null, null, dt);
   } else {
     const v = camView(), ease = Math.min(1, dt * 3.2);
     if (v !== cam.view) {
       if (v !== cam.out && steerKey !== '0,0' && !steerLock) steerLock = { yaw: steerYaw, key: steerKey };
+      if (v === cam.out) cam.soft = 0.9;       // stepping outside: the camera swoops down to you instead of jumping
       cam.view = v;
+    }
+    cam.soft = Math.max(0, (cam.soft ?? 0) - dt);
+    // Out of doors the camera never goes into a building. With a wall close behind you it pulls in, climbs higher,
+    // and (while you walk) drifts round to the side where there is more room.
+    const arm = (yaw, pitch, want) => clearArm(cam.x, cam.lift + cam.y, cam.z, Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch), want);
+    let room = v.dist, swing = 0;
+    if (v === cam.out) {
+      room = arm(cam.yaw, v.pitch, v.dist);
+      if (room < 5 && pl.moving) { const l = arm(cam.yaw - 0.7, v.pitch, v.dist), r = arm(cam.yaw + 0.7, v.pitch, v.dist); if (Math.max(l, r) > room + 1.5) swing = r > l ? 0.85 : -0.85; }
     }
     if (v === cam.out) {
       // Trail behind. Only moving sideways across the screen turns the camera: walking away from it or towards it
       // leaves it be, and so does pushing against a wall. The turn has a top speed and eases in and out, so the
       // village glides by instead of spinning.
       const side = dt > 0 ? ((pl.x - cam.px) * Math.cos(cam.yaw) - (pl.z - cam.pz) * Math.sin(cam.yaw)) / dt : 0;
-      cam.spin += (clamp(-side * 0.21, -1.15, 1.15) - cam.spin) * Math.min(1, dt * 3.5);
+      cam.spin += (clamp(-side * 0.21 + swing, -1.15, 1.15) - cam.spin) * Math.min(1, dt * 3.5);
       cam.yaw = wrapAngle(cam.yaw + cam.spin * dt);
     } else {
       cam.spin = 0;
@@ -1368,31 +1483,30 @@ function tick(now) {
     if (Math.hypot(pl.x - cam.x, pl.z - cam.z) > 7) { cam.x = pl.x; cam.z = pl.z; cam.y = gy; }
     const tug = Math.min(1, dt * 9);
     cam.x += (pl.x - cam.x) * tug; cam.z += (pl.z - cam.z) * tug; cam.y += (gy - cam.y) * Math.min(1, dt * 5);
-    let pitch = v.pitch;
-    if (v === cam.out) {             // a shop wall behind you? Lift the camera to look over it
-      const sx = Math.sin(cam.yaw), sz = Math.cos(cam.yaw), reach = Math.cos(pitch) * v.dist;
-      for (const b of W.interiors) {
-        const s = wallAhead(cam.x, cam.z, sx, sz, b.box, 0.4);
-        if (s < reach && Math.tan(pitch) * s < 1.9) pitch = Math.min(1.4, Math.atan2(1.9, s));
-      }
+    let pitch = v.pitch, want = S.sick ? Math.min(v.dist, 9.5) : v.dist;
+    if (v === cam.out) {             // a wall close behind you? Climb, to look down over your shoulder
+      if (room < 5.5) for (let p = v.pitch + 0.14; p <= 1.3; p += 0.14) { const r = arm(cam.yaw, p, v.dist); if (r > room + 0.4) { room = r; pitch = p; } if (r >= 5.5) break; }
+      want = Math.max(1.1, Math.min(v.dist, room - 0.3));
     }
     cam.pitch += (pitch - cam.pitch) * ease; cam.lift += (v.lift - cam.lift) * ease;
-    cam.dist += ((S.sick ? Math.min(v.dist, 9.5) : v.dist) - cam.dist) * ease;
+    cam.dist += (want - cam.dist) * (want < cam.dist ? Math.min(1, dt * 9) : Math.min(1, dt * 2.2));
     focus.set(cam.x, cam.lift + cam.y, cam.z);
-    const cp = Math.cos(cam.pitch), d = cam.dist;
+    // the last word: wherever the easing has got to, the lens itself stays outside the walls
+    let d = cam.dist;
+    if (v === cam.out && cam.soft <= 0) d = Math.max(0.8, Math.min(d, arm(cam.yaw, cam.pitch, d + 0.3) - 0.3));
+    cam.near = d;
+    const cp = Math.cos(cam.pitch);
     if (S.sick) { focus.x += Math.sin(cam.yaw) * 2.6; focus.z += Math.cos(cam.yaw) * 2.6; }     // keep the bed clear of the words at the bottom
     camera.position.set(focus.x + Math.sin(cam.yaw) * cp * d, focus.y + Math.sin(cam.pitch) * d, focus.z + Math.cos(cam.yaw) * cp * d);
     camera.lookAt(focus); camera.updateMatrixWorld();
     W.view(camera.position, focus, pl);
-    // leaves that get between you and the camera turn to glass
-    const cx = camera.position.x - focus.x, cy = camera.position.y - focus.y, cz = camera.position.z - focus.z, cl = cx * cx + cy * cy + cz * cz;
-    for (const t of TREES) {
-      const tx = t.x - focus.x, ty = 3.2 * t.s - focus.y, tz = t.z - focus.z, k = clamp((tx * cx + ty * cy + tz * cz) / cl, 0, 1);
-      const near = Math.hypot(tx - cx * k, ty - cy * k, tz - cz * k) < 2.7 * t.s || Math.hypot(tx - cx, ty - cy, tz - cz) < 3.2 * t.s;      // in the way, or right in front of the lens
-      t.leaf.opacity += ((near ? 0.1 : 1) - t.leaf.opacity) * Math.min(1, dt * (near ? 16 : 5)); t.leaf.transparent = t.leaf.opacity < 0.98;
-    }
+    fadeForest(camera.position, focus, dt);          // leaves that get between you and the camera thin out
     // at night you carry a candle around other people's houses
     if (inBox(JOBS.cobbler.box)) W.candleLight.position.set(2.6, 2.2, 2.6); else W.candleLight.position.set(pl.x, gy + 2.3, pl.z);
+  }
+  if (hash.cam) {                  // a free camera for test pictures: cam=x,y,z,lookX,lookY,lookZ
+    const c = hash.cam.split(',').map(Number); camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); camera.updateMatrixWorld();
+    if (!('cut' in hash)) W.view(null);
   }
   W.setTime(hour, focus);
 
@@ -1425,12 +1539,36 @@ function tick(now) {
     c.b.style.visibility = v.z < 1 && (c.state === 'wait' || c.state === 'seated' || c.b.textContent.length > 1 && c.state === 'out') ? 'visible' : 'hidden';
   }
   if (mode === 'play') { hudT -= dt; if (hudT <= 0) { hudT = 0.25; drawHud(); } }
+  PEOPLE.after(dt, camera, mode === 'play' && !sleeping);          // shoves, feelings and speech bubbles
   renderer.render(scene, camera);
   endFrame();
 }
 
 // ---------- test hooks (only used when checking the game from the command line) ----------
-window.G = { get S() { return S; }, get V() { return V; }, get fight() { return fight; }, pl, cam, custs: () => custs, things, start, spawnCust, makeOffer, sync, pressDlg, endDay, drawHud };
+window.G = { get S() { return S; }, get V() { return V; }, get fight() { return fight; }, pl, cam, custs: () => custs, things, start, spawnCust, makeOffer, sync, pressDlg, endDay, drawHud, PEOPLE, ACTORS, W };
+// Checks every walk on the villagers' map against every wall, fence, tree and pond. Returns the ones that are blocked.
+function navTest() {
+  const bad = [], R = 0.3;
+  const blocked = (ax, az, bx, bz) => {
+    for (const [x1, z1, x2, z2, lv] of W.colliders) {
+      if (lv === 1) continue;
+      let t0 = 0, t1 = 1, miss = false;
+      for (const [p, d, lo, hi] of [[ax, bx - ax, x1 - R, x2 + R], [az, bz - az, z1 - R, z2 + R]]) {
+        if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) { miss = true; break; } continue; }
+        let u = (lo - p) / d, w = (hi - p) / d; if (u > w) [u, w] = [w, u];
+        t0 = Math.max(t0, u); t1 = Math.min(t1, w); if (t0 > t1) { miss = true; break; }
+      }
+      if (!miss) return `wall ${x1.toFixed(1)},${z1.toFixed(1)} to ${x2.toFixed(1)},${z2.toFixed(1)}`;
+    }
+    for (const [x, z, r] of W.rounds) {
+      const dx = bx - ax, dz = bz - az, k = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      if (Math.hypot(ax + dx * k - x, az + dz * k - z) < r + R) return `round thing at ${x.toFixed(1)},${z.toFixed(1)} (r ${r.toFixed(2)})`;
+    }
+    return null;
+  };
+  for (const [a, b] of EDGES) { if (SPOT[a]?.through || SPOT[b]?.through) continue; const h = blocked(...NODES[a], ...NODES[b]); if (h) bad.push(`${a}-${b}: ${h}`); }
+  return bad;
+}
 toMenu();
 if ('go' in hash) {
   start(hash.job ?? 'cobbler'); pressDlg(0);
@@ -1469,6 +1607,16 @@ if ('go' in hash) {
     const type = { chop: 'strike', iron: 'strike', hoof: 'strike', fire: 'rub', horse: 'rub', cloth: 'rub' }[hash.mini] ?? hash.mini;
     startMini(type, 'Test: ' + hash.mini, 'Test', M[hash.mini], r => toast(JSON.stringify(r)));
   }
+}
+if ('navtest' in hash || 'voicetest' in hash) {
+  const out = document.createElement('pre'); out.id = 'selftest'; document.body.append(out);
+  if ('navtest' in hash) { const bad = navTest(); out.textContent = `NAVTEST ${EDGES.length} walks, ${bad.length} blocked\n${bad.join('\n')}\ncolliders ${W.colliders.length}, rounds ${W.rounds.length}, solids ${W.solids.length}, actors ${ACTORS.length}`; }
+  else voiceTest().then(t => { out.textContent = 'VOICETEST\n' + t; });
+}
+if (hash.tp) {                     // stand next to a villager (tp=wiebe), and maybe make them say something (say=grr)
+  tick(last + 33);
+  const v = PEOPLE.list.find(v => v.id === hash.tp);
+  if (v) { pl.x = v.x + 1.6; pl.z = v.z + 1.2; pl.rot = Math.atan2(v.x - pl.x, v.z - pl.z); snapCam(); if (hash.yaw) cam.yaw = +hash.yaw; if (hash.say) setTimeout(() => v.say(hash.say, { force: 1 }), 50); if ('talk' in hash) villagerDlg(v); }
 }
 if ('fps' in hash) { let n = 0; setInterval(() => { $('err').textContent = `${n} fps, ${renderer.info.render.calls} calls, ${renderer.info.render.triangles} tris`; n = 0; }, 1000); (function tick() { n++; requestAnimationFrame(tick); })(); }
 if (hash.warp) for (let i = 0; i < +hash.warp; i++) tick(last + 33);   // run ahead, for test screenshots

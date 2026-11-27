@@ -80,6 +80,28 @@ friends give you a lower price.
 
 On **Saturday and Sunday** nobody opens their shop. It is market day.
 
+### The villagers
+
+More than twenty villagers live in and around Lindendijk, and each one has a
+name, a job and a temper. Wiebe the shepherd naps under a tree, Neeltje milks
+the cows, Old Wolter mends the fence, Joris juggles in the street, and Harmen
+the night watchman walks the street after dark. They follow their own day:
+work, a chat with a neighbour, the market at the weekend, home at night.
+
+- Walk up and press **E** to talk. Chat once a day and they like you a little
+  more (❤️). At 3 and 5 hearts they give you a present.
+- They babble in their own little words: a happy "herro!" or "heyyooo!", a
+  surprised "ooyooyaa!", an angry "grr mrmrmr". They wave, jump, laugh and
+  stamp their feet to match.
+- Nobody walks through anybody. Bump into somebody and they wobble out of
+  your way. Keep bumping and they get **cross**: say sorry or bring a gift.
+
+### The countryside
+
+Follow the dirt roads out of the village to farms, pastures with cows, sheep,
+pigs and horses, a mill, a woodcutter's camp, an orchard, beehives and ponds.
+A fence with three locked gates runs all the way round, so you can't get lost.
+
 ### The blacksmith's smithy and family
 
 Bram does not live at work. His **smithy** has a shop at the front and a big
@@ -142,6 +164,11 @@ nothing to build.
   whole tournament and prints what happened.
 - `src/game.js` runs the day for whoever you play. `src/minigames.js` has the
   little games.
+- `src/people.js` has every villager: their temper, their day and what they
+  say. `src/voice.js` makes their gibberish voices, and `src/nav.js` is their
+  map of spots and paths. `index.html#navtest` checks every path against the
+  walls, and `index.html#voicetest` plays the voices.
+- `src/country.js` builds the farms, fields, animals and the border fence.
 - Open `index.html#selftest` to play a day in every job automatically and
   print what happened.
 - The camera is in `src/game.js` (look for `camView`). To test it,

@@ -28,6 +28,8 @@ export const wrapAngle = a => { while (a > Math.PI) a -= Math.PI * 2; while (a <
 
 // ---------- sound ----------
 let ac, noiseBuf;
+// One sound engine for everything: blips, music and the villagers' voices (voice.js).
+export const audio = () => (ac ??= new AudioContext());
 export function sfx(freq = 440, dur = 0.12, type = 'square', vol = 0.06, slide = 0) {
   try {
     ac ??= new AudioContext();
@@ -102,7 +104,25 @@ export function cyl(r, h, color, seg = 12, r2 = r) {
 // Put a mesh somewhere and return it, so building things reads as one line each.
 export function put(parent, m, x = 0, y = 0, z = 0) { m.position.set(x, y, z); parent.add(m); return m; }
 
+// Many little boxes melted into one mesh. Every box keeps its own colour, so one material paints them all.
+// parts: [w, h, d, colour, x, y, z]
+const PAINT = new THREE.MeshLambertMaterial({ vertexColors: true });
+export function partsMesh(parts) {
+  const P = [], N = [], K = [], c = new THREE.Color();
+  for (const [w, h, d, color, x = 0, y = 0, z = 0] of parts) {
+    const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), p = g.attributes.position, n = g.attributes.normal; c.set(color);
+    for (let i = 0; i < p.count; i++) { P.push(p.getX(i) + x, p.getY(i) + y, p.getZ(i) + z); N.push(n.getX(i), n.getY(i), n.getZ(i)); K.push(c.r, c.g, c.b); }
+    g.dispose();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(K, 3));
+  const m = new THREE.Mesh(geo, PAINT); m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+
 // A little blocky person from the 1500s. Origin at the feet, facing +z, about 1.9 tall.
+// The body is one mesh and every arm and leg is one mesh, so a busy street stays quick to draw.
 export function makePerson(o = {}) {
   const { tunic = 0x8a5a3a, legs = 0x4a3b2a, skin = 0xffcf9e, hair = 0x5b3a1a,
     hat = null, hatColor = 0x7a3b2e, skirt = false, apron = null } = o;
@@ -110,29 +130,26 @@ export function makePerson(o = {}) {
   const limb = (x, y, w, h, d, color, tip) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, y, 0);
-    put(pivot, box(w, h, d, color), 0, -h / 2, 0);
-    if (tip !== undefined) put(pivot, box(w + 0.01, 0.14, d + 0.01, tip), 0, -h + 0.07, 0);
+    pivot.add(partsMesh([[w, h, d, color, 0, -h / 2, 0], ...(tip !== undefined ? [[w + 0.01, 0.14, d + 0.01, tip, 0, -h + 0.07, 0]] : [])]));
     g.add(pivot);
     return pivot;
   };
   const legL = limb(-0.15, 0.7, 0.27, 0.7, 0.3, legs, 0x3a2a1c);
   const legR = limb(0.15, 0.7, 0.27, 0.7, 0.3, legs, 0x3a2a1c);
-  if (skirt) put(g, box(0.68, 0.62, 0.44, tunic), 0, 0.48, 0);
-  else put(g, box(0.62, 0.2, 0.36, tunic), 0, 0.66, 0);
-  put(g, box(0.6, 0.65, 0.34, tunic), 0, 1.025, 0);
-  put(g, box(0.62, 0.08, 0.36, 0x3a2a1c), 0, 0.76, 0); // belt
   const armL = limb(-0.41, 1.33, 0.2, 0.62, 0.24, tunic, skin);
   const armR = limb(0.41, 1.33, 0.2, 0.62, 0.24, tunic, skin);
-  put(g, box(0.5, 0.5, 0.5, skin), 0, 1.6, 0);
-  put(g, box(0.54, 0.16, 0.54, hair), 0, 1.88, 0);
-  put(g, box(0.54, 0.3, 0.12, hair), 0, 1.7, -0.22);
-  for (const x of [-0.11, 0.11]) put(g, box(0.09, 0.11, 0.02, 0x222233), x, 1.64, 0.255).castShadow = false;
-  put(g, box(0.2, 0.05, 0.02, 0x7a2e2e), 0, 1.48, 0.255).castShadow = false;
-  if (hat === 'cap') { put(g, box(0.6, 0.14, 0.6, hatColor), 0, 1.97, 0); put(g, box(0.3, 0.1, 0.3, hatColor), 0.1, 2.08, 0); }
-  if (hat === 'straw') { put(g, box(0.95, 0.05, 0.95, 0xdcc36a), 0, 1.95, 0); put(g, box(0.5, 0.2, 0.5, 0xdcc36a), 0, 2.06, 0); }
-  if (hat === 'hood') { put(g, box(0.6, 0.6, 0.5, hatColor), 0, 1.66, -0.08); put(g, box(0.7, 0.16, 0.4, hatColor), 0, 1.36, 0); }
-  if (hat === 'coif') { put(g, box(0.58, 0.3, 0.58, 0xf4efe2), 0, 1.86, -0.02); put(g, box(0.58, 0.4, 0.14, 0xf4efe2), 0, 1.6, -0.24); }
-  if (apron !== null) put(g, box(0.5, 0.78, 0.04, apron), 0, 0.82, 0.2);
+  const b = [skirt ? [0.68, 0.62, 0.44, tunic, 0, 0.48, 0] : [0.62, 0.2, 0.36, tunic, 0, 0.66, 0],
+    [0.6, 0.65, 0.34, tunic, 0, 1.025, 0], [0.62, 0.08, 0.36, 0x3a2a1c, 0, 0.76, 0],           // belt
+    [0.5, 0.5, 0.5, skin, 0, 1.6, 0], [0.54, 0.16, 0.54, hair, 0, 1.88, 0], [0.54, 0.3, 0.12, hair, 0, 1.7, -0.22],
+    [0.09, 0.11, 0.02, 0x222233, -0.11, 1.64, 0.255], [0.09, 0.11, 0.02, 0x222233, 0.11, 1.64, 0.255], [0.2, 0.05, 0.02, 0x7a2e2e, 0, 1.48, 0.255]];
+  if (hat === 'cap') b.push([0.6, 0.14, 0.6, hatColor, 0, 1.97, 0], [0.3, 0.1, 0.3, hatColor, 0.1, 2.08, 0]);
+  if (hat === 'straw') b.push([0.95, 0.05, 0.95, 0xdcc36a, 0, 1.95, 0], [0.5, 0.2, 0.5, 0xdcc36a, 0, 2.06, 0]);
+  if (hat === 'hood') b.push([0.6, 0.6, 0.5, hatColor, 0, 1.66, -0.08], [0.7, 0.16, 0.4, hatColor, 0, 1.36, 0]);
+  if (hat === 'coif') b.push([0.58, 0.3, 0.58, 0xf4efe2, 0, 1.86, -0.02], [0.58, 0.4, 0.14, 0xf4efe2, 0, 1.6, -0.24]);
+  if (hat === 'tall') b.push([0.66, 0.06, 0.66, hatColor, 0, 1.97, 0], [0.44, 0.34, 0.44, hatColor, 0, 2.15, 0]);
+  if (hat === 'veil') b.push([0.6, 0.2, 0.6, hatColor, 0, 1.9, 0], [0.6, 0.7, 0.14, hatColor, 0, 1.55, -0.26], [0.3, 0.3, 0.3, hatColor, 0, 2.12, -0.05]);
+  if (apron !== null) b.push([0.5, 0.78, 0.04, apron, 0, 0.82, 0.2]);
+  g.add(partsMesh(b));
   const hold = new THREE.Group(); hold.position.set(0, 1.0, 0.5); g.add(hold);
   g.userData = { legL, legR, armL, armR, hold };
   return g;
