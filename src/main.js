@@ -190,11 +190,11 @@ function refresh() {
     const rel = (i - view + n) % n;
     if (rel === 0 && my >= 0) return null;
     const cardsLeft = state.hands[i].length;
-    const note = s.gone ? '🤖 left: robot playing' : s.out ? '🤖 robot playing' : away(s.id) ? '📡 reconnecting…'
+    const note = s.gone ? '🤖 robot (they left)' : s.out ? '🤖 robot playing' : away(s.id) ? '📡 reconnecting…'
       : playing && state.turn === i ? 'thinking…' : cardsLeft === 1 ? 'last card!' : '';
     const a = A.seats[rel];
-    const x = clamp(a.x * innerWidth, a.side ? 0 : 110, innerWidth - (a.side ? 230 : 110)), y = Math.max(a.y * innerHeight, 62);
-    return h('div', { class: 'seat' + (a.side ? ' side' : '') + (playing && state.turn === i ? ' turn' : '') + (away(s.id) ? ' away' : ''),
+    const x = clamp(a.x * innerWidth, a.align === 'above' ? 110 : 8, innerWidth - (a.align === 'above' ? 110 : 8)), y = Math.max(a.y * innerHeight, 62);
+    return h('div', { class: `seat ${a.align}` + (playing && state.turn === i ? ' turn' : '') + (away(s.id) ? ' away' : ''),
       style: `left:${x}px;top:${y}px;border-color:${SEAT_COLORS[i]}` },
       h('span', { class: 'av' }, s.gone || s.out ? '🤖' : s.avatar),
       h('div', {}, h('b', {}, s.name), h('small', {}, `${cardsLeft} card${cardsLeft === 1 ? '' : 's'}${note ? ' · ' + note : ''}`)));

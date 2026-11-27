@@ -589,7 +589,7 @@ export function createTable() {
   function resize(w, h) {
     camera.aspect = w / h;
     // On tall, narrow screens step back so the whole table still fits.
-    const back = Math.max(1, 1.45 / camera.aspect);
+    const back = Math.max(1, 1.15 / camera.aspect);
     camera.position.set(0, 10.2 * back, 11.6 * back);
     camera.lookAt(0, 0, -1.0);
     camera.updateProjectionMatrix();
@@ -606,11 +606,12 @@ export function createTable() {
     const n = viewN, below = DISCARD_POS.z + PILE_SCALE * CARD_H * 0.5 + 0.42;
     return {
       seats: Array.from({ length: n }, (_, rel) => {
-        const p = seatSpot(rel, n, BUDDY_R);
-        // The player straight across sits near the top of the screen, so their name goes beside their head.
-        const side = SEAT_ANGLES[n][rel] === 270;
-        if (side) { p.x += 1.25; p.y = 1.8; } else p.y = 3.0;
-        return { ...project(p), side };
+        const p = seatSpot(rel, n, BUDDY_R), deg = SEAT_ANGLES[n][rel];
+        // Players in the far corners and straight across sit near the top of
+        // the screen, so their name tag goes beside their head, not above it.
+        const align = deg === 270 || deg === 205 ? 'right' : deg === 335 ? 'left' : 'above';
+        if (align === 'above') p.y = 3.0; else { p.y = 1.9; p.x += align === 'right' ? 1.25 : -1.25; }
+        return { ...project(p), align };
       }),
       suit: project(new THREE.Vector3(DISCARD_POS.x, 0.05, below)),
       draw: project(new THREE.Vector3(DRAW_POS.x, 0.05, below)),
