@@ -2,11 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Crazy Eights</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1838; color: #fff;
-    font-family: "Baloo 2", "Fredoka", "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+    font-family: "Baloo 2", "Fredoka", "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  /* the notch and the home bar on phones */
+  :root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); }
+  /* touch screens get touch hints, keyboards get key hints */
+  .touch kbd, .touch .keyonly, .touchonly { display: none !important; }
+  .touch .touchonly { display: inline !important; }
   canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, #0000 55%, #0b0a2099 100%); z-index: 1; }
   .hidden { display: none !important; }
@@ -15,7 +21,7 @@
 
   /* ---------- menu ---------- */
   #menu { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-    gap: 16px; padding: 16px; box-sizing: border-box; overflow: auto;
+    gap: 16px; padding: max(16px, var(--st)) max(16px, var(--sr)) max(16px, var(--sb)) max(16px, var(--sl)); box-sizing: border-box; overflow: auto;
     background: radial-gradient(circle at 50% 18%, #5a4bffb8 0%, #2a2f7ac4 55%, #151836e6 100%); }
   #menu h1 { margin: 0; font-size: clamp(40px, 8.5vw, 92px); line-height: 1; letter-spacing: 2px; text-shadow: 0 6px 0 #0005; text-align: center; }
   #menu h1 span { color: #ffd23f; }
@@ -24,7 +30,8 @@
   .choices { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
   .choice { width: 240px; padding: 18px 16px 16px; border-radius: 22px; text-align: center; box-shadow: 0 10px 0 #0005;
     transition: transform .12s, box-shadow .12s; }
-  .choice:hover, .choice:focus-visible { transform: translateY(-6px); box-shadow: 0 16px 0 #0005; outline: none; }
+  .choice:focus-visible { transform: translateY(-6px); box-shadow: 0 16px 0 #0005; outline: none; }
+  @media (hover: hover) { .choice:hover { transform: translateY(-6px); box-shadow: 0 16px 0 #0005; } }
   .choice:active { transform: translateY(4px); box-shadow: 0 4px 0 #0005; }
   .choice .icon { font-size: 54px; line-height: 1.1; }
   .choice h2 { margin: 6px 0 2px; font-size: 27px; }
@@ -33,7 +40,7 @@
   .c2 { background: linear-gradient(160deg, #ff8a3d, #e6452f); }
   .c3 { background: linear-gradient(160deg, #4b8bff, #5a4bff); }
   #robots { display: flex; gap: 8px; align-items: center; justify-content: center; font-size: 17px; background: #0b103080; border-radius: 16px; padding: 8px 14px; }
-  #robots button { width: 42px; height: 42px; border-radius: 12px; background: #ffffff22; font-size: 20px; font-weight: 800; }
+  #robots button { width: 48px; height: 48px; border-radius: 12px; background: #ffffff22; font-size: 20px; font-weight: 800; }
   #robots button.on { background: #ffd23f; color: #1b1838; }
   #menuNote { color: #ffd9a8; font-weight: 700; min-height: 24px; }
   .keys { display: flex; gap: 8px 20px; flex-wrap: wrap; justify-content: center; max-width: 760px; font-size: 15px; opacity: .92; }
@@ -49,7 +56,7 @@
   }
 
   /* ---------- in-game HUD ---------- */
-  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  #hud { position: fixed; top: var(--st); right: var(--sr); bottom: var(--sb); left: var(--sl); pointer-events: none; z-index: 5; touch-action: none; --hand: 26vh; }
   #hud button { pointer-events: auto; }
   .panel { background: #0b1030cc; border-radius: 16px; box-shadow: 0 5px 0 #0004; }
   #scores { position: absolute; left: 12px; top: 12px; padding: 8px 12px; font-size: 16px; min-width: 190px; }
@@ -63,7 +70,7 @@
   #scores .cnt i { width: 9px; height: 13px; border-radius: 2px; background: #6a5bff; border: 1.5px solid #fff; display: inline-block; }
   #topright { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
   #topright .btns { display: flex; gap: 8px; }
-  #topright button { background: #0b1030cc; border-radius: 14px; padding: 8px 14px; font-size: 17px; font-weight: 800; box-shadow: 0 5px 0 #0004; }
+  #topright button { min-width: 48px; min-height: 46px; background: #0b1030cc; border-radius: 14px; padding: 8px 14px; font-size: 17px; font-weight: 800; box-shadow: 0 5px 0 #0004; }
   #topright button:active { transform: translateY(3px); box-shadow: 0 2px 0 #0004; }
   #help { padding: 8px 12px; font-size: 14px; line-height: 1.55; max-width: 230px; }
   #help b { color: #ffd23f; }
@@ -79,10 +86,12 @@
   .seat.right.turn { transform: translate(0, -50%) scale(1.1); }
   .seat.left { transform: translate(-100%, -50%); }
   .seat.left.turn { transform: translate(-100%, -50%) scale(1.1); }
-  .chip { position: absolute; transform: translate(-50%, 0); display: flex; align-items: center; gap: 6px; padding: 4px 12px; font-size: 17px; font-weight: 800; white-space: nowrap; }
+  .chip { position: absolute; transform: translate(-50%, 0); display: flex; min-height: 44px; box-sizing: border-box; color: #fff; font-family: inherit; align-items: center; gap: 6px; padding: 4px 12px; font-size: 17px; font-weight: 800; white-space: nowrap; }
   .chip small { font-size: 12px; font-weight: 700; opacity: .8; text-transform: uppercase; letter-spacing: 1px; }
   #suitChip { background: #fffdf4; color: #1b2233; border-radius: 14px; box-shadow: 0 4px 0 #0005; }
   #suitChip.wild { outline: 4px solid #ffd23f; box-shadow: 0 4px 0 #0005, 0 0 28px #ffd23f; animation: pop .5s; }
+  #drawChip { border: 0; cursor: pointer; }
+  #drawChip:active { filter: brightness(1.3); }
   #drawChip.go { outline: 3px solid #ffd23f; color: #ffd23f; animation: nudge 1s infinite; }
   #pill { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 7px 18px; font-size: clamp(16px, 2.2vw, 21px); font-weight: 800;
     white-space: nowrap; text-align: center; max-width: 94vw; box-sizing: border-box; }
@@ -90,7 +99,7 @@
   #pill small { display: block; font-size: .72em; font-weight: 700; opacity: .85; }
   @media (max-width: 900px) {
     #help { display: none; }
-    #pill { top: auto; bottom: calc(min(26vh, 30vw) + 46px); white-space: normal; font-size: 15px; padding: 5px 14px; width: max-content; }
+    #pill { top: auto; bottom: calc(var(--hand) + 10px); white-space: normal; font-size: 15px; padding: 5px 14px; width: max-content; }
     #pill small { display: none; }
     .chip { font-size: 14px; padding: 3px 9px; gap: 4px; }
     .chip small { display: none; }
@@ -99,7 +108,15 @@
     .seat b { font-size: 14px; }
     .seat small { font-size: 12px; }
     #scores { font-size: 14px; min-width: 0; padding: 6px 8px; }
-    #passBtn { bottom: calc(min(26vh, 30vw) + 90px); font-size: 20px; padding: 10px 18px; }
+    #passBtn { bottom: calc(var(--hand) + 64px); font-size: 20px; padding: 10px 18px; right: 12px; }
+  }
+  /* phones on their side: little height, so the turn goes up top between the scores and the buttons */
+  @media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+    #pill { top: 8px; bottom: auto; max-width: calc(100% - 430px); font-size: 14px; }
+    #passBtn { bottom: calc(var(--hand) + 12px); }
+    #scores { font-size: 13px; padding: 5px 8px; }
+    #scores h3 { font-size: 11px; margin-bottom: 2px; }
+    #scores .row { padding: 1px 6px; }
   }
   #passBtn { position: absolute; right: 4%; bottom: 35%; background: linear-gradient(160deg, #ff8a3d, #e6452f); border-radius: 18px; padding: 12px 24px;
     font-size: 24px; font-weight: 900; box-shadow: 0 7px 0 #0006; }
@@ -117,7 +134,8 @@
   @keyframes popup { 0% { opacity: 0; transform: scale(.4); } 18% { opacity: 1; transform: scale(1.12); } 30% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: scale(1.05); } }
 
   /* ---------- pop-up boxes ---------- */
-  .overlay { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 14px; box-sizing: border-box; background: #0b0a2088; }
+  .overlay { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+    padding: max(14px, var(--st)) max(14px, var(--sr)) max(14px, var(--sb)) max(14px, var(--sl)); box-sizing: border-box; background: #0b0a2088; }
   .overlay.soft { background: none; pointer-events: none; }
   .overlay.soft .box { pointer-events: auto; }
   .box { background: #141a44f2; border-radius: 26px; padding: 20px 24px; box-shadow: 0 12px 0 #0006; text-align: center; max-width: min(620px, 100%); max-height: 100%; overflow: auto; box-sizing: border-box; }
@@ -130,7 +148,24 @@
   .btn.plain { background: #ffffff22; }
   #picker .suits { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 10px; }
   #picker .suits button { background: #fffdf4; color: #1b2233; border-radius: 18px; padding: 10px 20px 8px; font-size: 21px; font-weight: 800; box-shadow: 0 6px 0 #0006; }
-  #picker .suits button:hover { outline: 4px solid #ffd23f; }
+  @media (hover: hover) { #picker .suits button:hover { outline: 4px solid #ffd23f; } }
+  .btn { min-height: 48px; }
+  @media (max-height: 500px) {   /* short screens: smaller boxes so nothing needs scrolling */
+    .box { padding: 12px 18px; }
+    .box h2 { font-size: 24px; margin-bottom: 4px; }
+    .box p { font-size: 15px; margin: 3px 0; }
+    .box .btnrow { margin-top: 8px; }
+    #picker .suits { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    #picker .suits button { padding: 6px 8px 4px; font-size: 16px; }
+    #picker .suits canvas { width: 48px; height: 48px; }
+    #over table { font-size: 15px; margin-top: 4px; }
+    #over td, #over th { padding: 2px 10px; }
+  }
+  @media (max-width: 500px) {
+    #over table { font-size: 15px; }
+    #over td, #over th { padding: 3px 6px; }
+    .box { padding: 16px 14px; }
+  }
   #picker .suits button:active { transform: translateY(4px); box-shadow: 0 2px 0 #0006; }
   #picker .suits canvas { display: block; margin: 0 auto; }
   #over table { border-collapse: collapse; margin: 8px auto 0; font-size: 18px; }
@@ -160,12 +195,13 @@
       <b>Tap a glowing card</b> to play it.<br>
       <b>Tap the draw pile</b> if nothing fits.<br>
       An <b>8</b> is wild: you pick the suit!<br>
-      <kbd>D</kbd> draw &nbsp; <kbd>Space</kbd> pass
+      <span class="keyonly"><kbd>D</kbd> draw &nbsp; <kbd>Space</kbd> pass</span>
+      <span class="touchonly">Or press the <b>Draw</b> button.</span>
     </div>
   </div>
   <div id="labels"></div>
   <div id="suitChip" class="chip"></div>
-  <div id="drawChip" class="chip panel"></div>
+  <button id="drawChip" class="chip panel" title="Draw a card (D)"></button>
   <div id="pill" class="panel"></div>
   <button id="passBtn" class="hidden">Pass ➜<small>keep the card</small></button>
   <div id="pop"></div>
@@ -197,10 +233,13 @@
   </div>
   <div id="menuNote"></div>
   <div class="keys">
-    <span><kbd>Click</kbd> or <kbd>tap</kbd> a card to play it</span>
-    <span><kbd>Click</kbd> the pile to draw</span>
-    <span><kbd>Space</kbd> pass</span>
-    <span><kbd>Esc</kbd> back here</span>
+    <span class="keyonly"><kbd>Click</kbd> or <kbd>tap</kbd> a card to play it</span>
+    <span class="keyonly"><kbd>Click</kbd> the pile to draw</span>
+    <span class="keyonly"><kbd>Space</kbd> pass</span>
+    <span class="keyonly"><kbd>Esc</kbd> back here</span>
+    <span class="touchonly">👆 Tap a card to play it, or slide along your cards and let go</span>
+    <span class="touchonly">Tap the pile or <b>Draw</b> to draw</span>
+    <span class="touchonly">☰ Menu: back here</span>
   </div>
 </div>
 

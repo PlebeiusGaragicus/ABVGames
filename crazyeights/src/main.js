@@ -12,7 +12,7 @@
 // code tiny and lets any player carry on as host if the host leaves. It also
 // means a sneaky player could peek with the browser tools. This is a friendly
 // kids' game, not a cheat-proof one.
-import { THREE, sounds, sound, clamp } from './common.js';
+import { THREE, sounds, sound, clamp, isPhone } from './common.js';
 import { createTable, SEAT_COLORS } from './table.js';
 import * as R from './rules.js';
 import { suitIcon, suitColor } from './cards.js';
@@ -42,7 +42,7 @@ const store = {
 // ---------- the 3D view ----------
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, isPhone() ? 1.5 : 2));   // phones: fewer pixels, cooler battery
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const table = createTable();
@@ -216,6 +216,7 @@ function refresh() {
   fill(dc, drawable ? '👆 Draw' : 'Draw', h('small', {}, state.draw.length ? `${state.draw.length} left` : state.discard.length > 1 ? 'shuffle!' : 'empty'));
   dc.classList.toggle('go', drawable && !plays.length);
   dc.style.left = A.draw.x * 100 + '%'; dc.style.top = A.draw.y * 100 + '%';
+  placeOverHand();
 
   // whose turn
   const pill = $('pill');
@@ -565,6 +566,7 @@ $('showHow').onclick = () => { sounds.click(); $('howto').classList.remove('hidd
 $('howClose').onclick = () => { sounds.click(); $('howto').classList.add('hidden'); };
 $('menuBtn').onclick = escape;
 $('passBtn').onclick = passTurn;
+$('drawChip').onclick = () => { if (atTable && state) drawCard(); };   // the D key, as a button
 $('pickCancel').onclick = closePicker;
 function paintRobots() { for (const b of $('robots').querySelectorAll('button')) b.classList.toggle('on', Number(b.dataset.n) === robots); }
 for (const b of $('robots').querySelectorAll('button')) b.onclick = () => { robots = Number(b.dataset.n); store.set('crazyeights.robots', robots); sounds.click(); paintRobots(); };
@@ -592,16 +594,46 @@ canvas.addEventListener('pointermove', e => {
   canvas.style.cursor = can ? 'pointer' : '';
 });
 canvas.addEventListener('click', e => {
-  if (!atTable || !state) return;
+  if (!atTable || !state || performance.now() - touchUp < 800) return;   // a finger already did this one
   const p = table.pick(e.clientX, e.clientY, canvas.getBoundingClientRect());
   if (!p) return;
   if (p.type === 'card') playCard(p.card); else drawCard();
 });
+// Fingers: the card under the finger pops up while you press, so you can see which one you are on.
+// Slide along the hand to choose another, and let go to play it. A quick tap plays the card straight away.
+let touchId = null, touchUp = 0;
+const fingerPick = e => (atTable && state ? table.pick(e.clientX, e.clientY, canvas.getBoundingClientRect()) : null);
+function fingerHover(e) {
+  const p = fingerPick(e);
+  table.setHover(p?.type === 'card' ? p.card : null, 0.3);
+}
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' || touchId !== null) return;
+  touchId = e.pointerId;
+  fingerHover(e);
+});
+canvas.addEventListener('pointermove', e => { if (e.pointerId === touchId) fingerHover(e); });
+canvas.addEventListener('pointerup', e => {
+  if (e.pointerId !== touchId) return;
+  touchId = null;
+  touchUp = performance.now();
+  table.setHover(null);
+  const p = fingerPick(e);
+  if (!p) return;
+  if (p.type === 'card') playCard(p.card); else drawCard();
+});
+canvas.addEventListener('pointercancel', e => { if (e.pointerId === touchId) { touchId = null; table.setHover(null); } });
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   table.resize(innerWidth, innerHeight);
   refresh();
+}
+/** The turn pill and the Pass button sit just above your hand, which grows a second row when it gets big. */
+function placeOverHand() {
+  const hud = $('hud').getBoundingClientRect();
+  const handTop = innerHeight * (1 - table.handTop());
+  $('hud').style.setProperty('--hand', Math.max(0, Math.round(hud.bottom - handTop)) + 'px');
 }
 addEventListener('resize', resize);
 resize();

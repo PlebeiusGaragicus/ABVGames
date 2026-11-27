@@ -17,6 +17,30 @@ export function hash01(text, salt = 0) {
 // ---------- sound ----------
 let ac;
 export const sound = { on: true };
+// iPads and iPhones only let a page make sound once it has been tapped, and only when the sound system is
+// started (or woken up) right inside that tap. So wake it on every tap until it is running.
+function unlockAudio() {
+  try {
+    ac ??= new AudioContext();
+    if (ac.state !== 'running') {
+      ac.resume();
+      const b = ac.createBufferSource();   // a silent blip: older iPhones need something to play
+      b.buffer = ac.createBuffer(1, 1, 22050);
+      b.connect(ac.destination);
+      b.start(0);
+    }
+  } catch { /* audio is optional */ }
+}
+for (const type of ['pointerup', 'touchend', 'keydown']) addEventListener(type, unlockAudio, { capture: true, passive: true });
+
+/** Touch screens get the touch hints. The first key press switches back to the keyboard ones. */
+const root = document.documentElement;
+if (matchMedia('(pointer: coarse)').matches) root.classList.add('touch');
+addEventListener('touchstart', () => root.classList.add('touch'), { capture: true, passive: true });
+addEventListener('keydown', e => { if (!e.target?.closest?.('input, textarea')) root.classList.remove('touch'); }, { capture: true, passive: true });
+export const isTouch = () => root.classList.contains('touch');
+/** A phone (not a tablet): a small touch screen. */
+export const isPhone = () => matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
 export function sfx(freq = 440, dur = 0.12, type = 'square', vol = 0.06, slide = 0) {
   if (!sound.on) return;
   try {

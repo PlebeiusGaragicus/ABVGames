@@ -13,6 +13,7 @@
   "genre": "Card game",
   "players": "1-4",
   "online": true,
-  "controls": "Mouse or touch",
+  "controls": "Touch, mouse or keyboard",
+  "touch": true,
   "screenshots": ["shots/online.png", "shots/round-over.png", "shots/room.png"]
 }
