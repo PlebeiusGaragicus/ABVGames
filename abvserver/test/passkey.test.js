@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'abvpk-'));
 const PORT = 4797, URL = `ws://127.0.0.1:${PORT}/ws`, RP = 'games.example', ORIGIN = 'https://games.example';
-fs.writeFileSync(path.join(DATA, 'config.json'), JSON.stringify({ passkey: { rpId: RP, origins: [ORIGIN] } }));
+fs.writeFileSync(path.join(DATA, 'config.json'), JSON.stringify({ passkey: { rpId: RP, origins: [ORIGIN] }, adminOrigins: [ORIGIN] }));
 const env = { ...process.env, ABV_DATA: DATA, ABV_PORT: String(PORT), ABV_OPEN: '0' };
 const cli = (...a) => execFileSync('node', [path.join(ROOT, 'server/server.js'), ...a], { env, encoding: 'utf8' });
 const sha = d => crypto.createHash('sha256').update(d).digest();
@@ -101,6 +101,15 @@ try {
   await refuse(q => authenticator('evil.example').register(q), /another site/);
   await refuse(q => phone.register(q), /already here/);
   await refuse(q => ({ ...phone.assert(q), auth: b64(Buffer.concat([sha(RP), Buffer.from([0x04]), Buffer.alloc(4)])) }), /confirm you are there|signature/);
+
+  // an admin signed in from a page that is not an admin page (like a game) has no admin powers
+  cli('admin', pend.id);
+  const g = connect(); const gq = await g.next('challenge');
+  g.send(phone.assert(gq.challenge));
+  assert.equal((await g.next('welcome')).admin, false);
+  g.send({ t: 'admin', cmd: 'list', n: 7 });
+  assert.match((await g.next('error')).msg, /admin page/);
+  g.close();
 
   // a blocked passkey loses its sessions too
   cli('block', pend.id);

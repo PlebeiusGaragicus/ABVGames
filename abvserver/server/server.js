@@ -47,7 +47,8 @@ const config = {
   open: false,           // true lets every key in without an invite (local testing)
   admins: [],            // npubs that are always admins
   games: '*',            // '*' or a list of game ids this server will host
-  origins: '*',          // '*' or a list of web origins allowed to connect
+  origins: '*',          // '*' or a list of web origins allowed to connect ("null" lets games opened from a file in)
+  adminOrigins: '*',     // '*' or the web origins whose pages may use admin powers (keep games out of this list)
   trustProxy: false,     // true when a reverse proxy sets X-Forwarded-For
   maxPlayers: 8,         // biggest room
   passkey: null,         // { rpId: 'example.com', origins: ['https://example.com'] } turns on passkey sign-in
@@ -61,7 +62,7 @@ const CONFIG_ADMINS = new Set(config.admins.map(a => { try { return PASSKEY_ID.t
 // Passkeys only work for pages on a real web address (the rpId), so they are
 // off until config.json names one. Games opened from file:// use Nostr keys.
 const PASSKEY = config.passkey?.rpId ? { rpId: String(config.passkey.rpId), rpName: config.passkey.rpName || config.name,
-  origins: config.passkey.origins || (Array.isArray(config.origins) ? config.origins : []) } : null;
+  origins: (config.passkey.origins || (Array.isArray(config.origins) ? config.origins : [])).filter(o => o !== 'null') } : null;
 
 const MAX_MSG = 16 * 1024;        // biggest message, in bytes
 const RATE = 40, BURST = 80;      // messages per second, per player
@@ -87,6 +88,11 @@ const b64u = buf => Buffer.from(buf).toString('base64url');
 const unb64u = text => Buffer.from(String(text || ''), 'base64url');
 const sha256 = data => crypto.createHash('sha256').update(data).digest();
 const isAdmin = pub => CONFIG_ADMINS.has(pub) || store.members[pub]?.role === 'admin';
+// Admin powers only count on a page from an admin origin, so a game (which
+// runs on its own address) can never act as the admin, even when the admin
+// signs in inside it.
+const adminHere = conn => !!conn.pub && isAdmin(conn.pub) &&
+  (config.adminOrigins === '*' || config.adminOrigins.includes(conn.origin));
 
 const byPub = new Map();     // pub -> live connection
 const conns = new Set();
@@ -176,7 +182,7 @@ function adminAction(cmd, arg, extra) {
     if (store.blocked[pub]) { send(conn, { t: 'error', code: 'blocked', msg: 'This key is not allowed here.' }); closeConn(conn, 4003); }
     else refresh(conn, cmd === 'deny');
   }
-  for (const c of conns) if (c.member && isAdmin(c.pub)) send(c, { t: 'admin-update' });
+  for (const c of conns) if (c.member && adminHere(c)) send(c, { t: 'admin-update' });
   return { ok: true, said, npub: labelOf(pub) };
 }
 
@@ -266,7 +272,7 @@ function onUpgrade(req, socket, head) {
   const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
   socket.setNoDelay(true);
-  const conn = { socket, ip, buf: Buffer.alloc(0), frag: null, fragLen: 0, closed: false, alive: true, born: Date.now(),
+  const conn = { socket, ip, origin: String(req.headers.origin || ''), buf: Buffer.alloc(0), frag: null, fragLen: 0, closed: false, alive: true, born: Date.now(),
     challenge: crypto.randomBytes(16).toString('hex'), pub: null, id: null, member: false, room: null, tries: 0,
     tokens: BURST, tick: Date.now(), drops: 0 };
   conns.add(conn);
@@ -448,7 +454,7 @@ function refresh(conn, denied = false) {
     removePlayer(room, conn.id, 'gone');
     room = null;
   }
-  send(conn, { t: 'welcome', id: conn.id, npub: labelOf(pub), name: m.name, avatar: m.avatar, admin: isAdmin(pub),
+  send(conn, { t: 'welcome', id: conn.id, npub: labelOf(pub), name: m.name, avatar: m.avatar, admin: adminHere(conn),
     server: config.name, room: room?.code || null });
   const p = room?.players.get(conn.id);
   if (p && p.conn !== conn) {   // they dropped out and came back: give them their seat again
@@ -474,7 +480,7 @@ function onRequest(conn, m) {
   save();
   log('request', conn.id, m.name);
   refresh(conn);
-  for (const c of conns) if (c.member && isAdmin(c.pub)) send(c, { t: 'admin-update' });
+  for (const c of conns) if (c.member && adminHere(c)) send(c, { t: 'admin-update' });
 }
 
 function onProfile(conn, m) {
@@ -593,7 +599,7 @@ const MEMBER = {
     else for (const p of room.players.values()) if (p.conn && p.conn !== conn) raw(p.conn, buf);
   },
   admin(conn, m) {
-    if (!isAdmin(conn.pub)) return fail(conn, 'not-admin', 'Only an admin can do that.', m.n);
+    if (!adminHere(conn)) return fail(conn, 'not-admin', isAdmin(conn.pub) ? 'Admin powers only work on the admin page.' : 'Only an admin can do that.', m.n);
     send(conn, { t: 'admin', re: m.n, cmd: m.cmd, data: adminAction(String(m.cmd), m.arg, m.extra) });
   },
 };
