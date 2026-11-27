@@ -71,6 +71,7 @@ export function initTouch() {
 export function touchContext(ctx) {
   if (ctx === touch.ctx) return;
   touch.ctx = ctx; letGo();
+  document.body.dataset.tctx = ctx;
   $('touch').dataset.ctx = ctx;
   for (const b of document.querySelectorAll('#touch [data-ctx]')) b.hidden = !b.dataset.ctx.split(' ').includes(ctx);
 }
