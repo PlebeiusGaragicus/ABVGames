@@ -27,10 +27,15 @@ each on their own device, or play against the robots.
 | Do this | What it does |
 | --- | --- |
 | **Click or tap a glowing card** | Play it |
-| **Click or tap the draw pile** (or **D**) | Draw a card |
+| **Click or tap the draw pile**, the **Draw** button (or **D**) | Draw a card |
 | **Pass** button (or **Space**) | Keep the card you drew and end your turn |
-| **Esc** | Back to the menu (online: back to the room) |
-| **Enter** | Next round, when a round is over |
+| **☰ Menu** button (or **Esc**) | Back to the menu (online: back to the room) |
+| **Next round** button (or **Enter**) | Next round, when a round is over |
+
+**On an iPad or a phone** everything is a tap. Press a card and it pops up;
+slide your finger along your cards to pick another one, and let go to play
+it. A big hand on a phone held upright goes into two rows, so every card is
+easy to hit. Sound starts after your first tap.
 
 ## Run it
 

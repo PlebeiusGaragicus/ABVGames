@@ -2,7 +2,7 @@
 // players around it, and all the animation. It knows nothing about turns or
 // the network. main.js hands it a game state and it moves every card to where
 // that state says it should be.
-import { THREE, clamp, lerp, rand, ease, hash01, box, canvasTexture, sounds } from './common.js';
+import { THREE, clamp, lerp, rand, ease, hash01, box, canvasTexture, sounds, isPhone } from './common.js';
 import { createCard, CARD_H } from './cards.js';
 import { newDeck, rankOf, suitOf, RANKS } from './rules.js';
 
@@ -162,7 +162,7 @@ function buildRoom(scene) {
   const lamp = new THREE.DirectionalLight(0xfff0d0, 1.9);
   lamp.position.set(5, 16, 7);
   lamp.castShadow = true;
-  lamp.shadow.mapSize.set(2048, 2048);
+  lamp.shadow.mapSize.setScalar(isPhone() ? 1024 : 2048);   // phones: a smaller shadow picture is plenty
   const sc = lamp.shadow.camera;
   sc.left = -13; sc.right = 13; sc.top = 13; sc.bottom = -13; sc.near = 1; sc.far = 50;
   lamp.shadow.bias = -0.0006;
@@ -303,6 +303,10 @@ export function createTable() {
 
   let seats = [], seatKey = '', viewN = 2, current = null, mySeat = -1;
   let handCardH = 1;      // how tall a card in your own hand is, in world units
+  let handTopFrac = 0.28; // how far up the screen your hand reaches (0 = bottom, 1 = top)
+  let screenW = 1280;     // the screen width in CSS pixels
+  let hoverLift = 0.1;    // how far the card under the mouse (or finger) rises, in card heights
+  const MIN_STRIP = 40;   // a finger needs at least this many pixels of each card to hit the right one
   let turnRel = -1, turnAt = new THREE.Vector3(), drawHint = 0, partyUntil = 0, partyRel = -1;
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
 
@@ -352,10 +356,22 @@ export function createTable() {
     const viewH = 2 * HAND_DIST * Math.tan(rad(camera.fov / 2)), viewW = viewH * camera.aspect;
     const hC = Math.min(viewH * 0.26, viewW * 0.3), wC = hC / CARD_H;
     handCardH = hC;
-    const step = Math.min(wC * 0.68, (viewW * 0.9 - wC) / Math.max(1, k - 1));
+    // A big hand on a narrow screen leaves only a thin strip of each card showing. Then the hand
+    // goes into two (or three) rows, so every card keeps a strip wide enough for a finger.
+    const minStep = MIN_STRIP / screenW * viewW, ROW = 0.42;
+    let rows = 1, per = k, step = 0;
+    for (;;) {
+      per = Math.ceil(k / rows);
+      step = Math.min(wC * 0.68, (viewW * 0.9 - wC) / Math.max(1, per - 1));
+      if (step >= minStep || rows === 3) break;
+      rows++;
+    }
+    handTopFrac = (hC * (1.12 + ROW * (rows - 1)) + viewH * 0.012) / viewH;
     sortHand(hand).forEach((id, i) => {
-      const x = (i - (k - 1) / 2) * step, u = x / viewW;
-      const local = new THREE.Vector3(x, -viewH / 2 + hC * 0.5 + viewH * 0.012 - u * u * hC * 0.55, -HAND_DIST + i * 0.012);
+      const row = Math.floor(i / per), inRow = row < rows - 1 ? per : k - per * (rows - 1), j = i - row * per;
+      const x = (j - (inRow - 1) / 2) * step, u = x / viewW;
+      const up = (rows - 1 - row) * ROW * hC;      // the back rows sit higher, showing their corners
+      const local = new THREE.Vector3(x, -viewH / 2 + hC * 0.5 + viewH * 0.012 + up - u * u * hC * 0.55, -HAND_DIST + i * 0.012);
       const quat = camera.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -u * 0.34));
       out.set(id, { pos: camera.localToWorld(local), quat, scale: hC / CARD_H, zone: 'hand', own: true });
     });
@@ -452,7 +468,9 @@ export function createTable() {
       if (!on) c.hoverTo = 0;
     }
   }
-  function setHover(id) {
+  /** The card under the mouse (or the finger) rises a little; `lift` is how far, in card heights. */
+  function setHover(id, lift = 0.1) {
+    if (id) hoverLift = lift;
     for (const c of cards.values()) c.hoverTo = c.own && c.id === id ? 1 : 0;
   }
   function setTurn(rel) {
@@ -468,8 +486,18 @@ export function createTable() {
   function pick(clientX, clientY, rect) {
     ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
+    // Pick against where the cards rest, not where the hovered card has risen to, so a finger sliding
+    // along the hand always lands on the card that was under it.
     const mine = [];
-    for (const c of cards.values()) if (c.own) mine.push(c.front);
+    camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    for (const c of cards.values()) {
+      if (!c.own) continue;
+      c.group.position.copy(c.pos).addScaledVector(camUp, c.lift * handCardH);
+      c.group.quaternion.copy(c.quat);
+      c.group.scale.setScalar(c.scale);
+      c.group.updateMatrixWorld(true);
+      mine.push(c.front);
+    }
     const hit = raycaster.intersectObjects(mine, false)[0];
     if (hit) return { type: 'card', card: hit.object.userData.card };
     if (raycaster.intersectObject(drawHit, false).length) return { type: 'draw' };
@@ -519,7 +547,7 @@ export function createTable() {
       c.hover += (c.hoverTo - c.hover) * k;
       c.dim += (c.dimTo - c.dim) * k;
       c.group.position.copy(c.pos);
-      if (c.own) c.group.position.addScaledVector(camUp, (c.lift + c.hover * 0.1) * handCardH);
+      if (c.own) c.group.position.addScaledVector(camUp, (c.lift + c.hover * hoverLift) * handCardH);
       c.group.quaternion.copy(c.quat);
       c.group.scale.setScalar(c.scale * (1 + c.hover * 0.05));
       c.frontMat.color.lerpColors(WHITE, DIM, c.dim);
@@ -587,6 +615,7 @@ export function createTable() {
   }
 
   function resize(w, h) {
+    screenW = w;
     camera.aspect = w / h;
     // On tall, narrow screens step back so the whole table still fits.
     const back = Math.max(1, 1.15 / camera.aspect);
@@ -638,5 +667,7 @@ export function createTable() {
     });
   }
 
-  return { scene, camera, sync, update, resize, pick, setPlayable, setHover, setTurn, anchors, sparkle, party, stopParty, attract, cards };
+  /** How far up the screen your own hand reaches (0 = bottom, 1 = top). */
+  const handTop = () => handTopFrac;
+  return { scene, camera, sync, update, resize, pick, setPlayable, setHover, setTurn, anchors, handTop, sparkle, party, stopParty, attract, cards };
 }
