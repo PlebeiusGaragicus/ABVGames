@@ -275,11 +275,12 @@ export function play(state, from, to, promo) {
   return result ? withResult(next, result) : next;
 }
 
-/** Ends the game because one color walked away: the other color wins. */
-export function forfeit(state, loser) {
+/** Ends the game because one color walked away ('left') or gave up ('resign'): the other color wins. */
+export function forfeit(state, loser, kind = 'left') {
   if (!state || state.result) return state;
-  return withResult({ ...state, seq: state.seq + 1 }, { kind: 'left', winner: other(loser) });
+  return withResult({ ...state, seq: state.seq + 1 }, { kind, winner: other(loser) });
 }
+export const resign = (state, loser) => forfeit(state, loser, 'resign');
 
 /** A quick sanity check for a state that arrived over the network. */
 export function looksLikeState(s) {

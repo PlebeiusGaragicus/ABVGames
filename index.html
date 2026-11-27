@@ -68,6 +68,7 @@
   #tools { position: absolute; top: 10px; right: 12px; display: flex; gap: 8px; }
   #tools button { background: #0b1030d0; border-radius: 14px; padding: 7px 12px; font-size: 16px; font-weight: 700; }
   #tools button:hover { background: #2a3270; }
+  #tools #btnResign.armed, #tools #btnResign.armed:hover { background: #c8432f; }
   #help { position: absolute; left: 12px; bottom: 110px; width: 236px; box-sizing: border-box; font-size: 14px; line-height: 1.35;
     background: #0b103099; border-radius: 12px; padding: 7px 11px; }
   #over { position: absolute; top: 10px; left: var(--cx); transform: translateX(-50%); width: max-content; box-sizing: border-box;
@@ -131,6 +132,7 @@
   <div id="notice"></div>
   <div id="tools">
     <button id="btnBack">☰ Menu <kbd>Esc</kbd></button>
+    <button id="btnResign" title="Give up this game">🏳️ Give up</button>
     <button id="btnFlip" title="Turn the board around">🔄</button>
     <button id="btnSound" title="Sound">🔊</button>
   </div>

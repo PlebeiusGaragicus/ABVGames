@@ -1,7 +1,7 @@
 // Run with:  node --test test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fromFen, toFen, START_FEN, perft, legalMoves, newGame, play, forfeit, findMove, sqIndex, sqName,
+import { fromFen, toFen, START_FEN, perft, legalMoves, newGame, play, forfeit, resign, findMove, sqIndex, sqName,
   insufficientMaterial, looksLikeState } from '../src/chess.js';
 import { botMove } from '../src/bot.js';
 
@@ -107,6 +107,14 @@ test('stalemate, not enough pieces, 50 moves and repetition are draws', () => {
   assert.equal(s.result, null);
   s = play(s, 'f6', 'g8');
   assert.deepEqual(s.result, { kind: 'repeat', winner: null });
+});
+
+test('giving up gives the win to the other player', () => {
+  const s = resign(playAll(newGame({ white: 'alice', black: 'bob' }), 'e2e4 e7e5'), 'w');
+  assert.deepEqual(s.result, { kind: 'resign', winner: 'b' });
+  assert.deepEqual(s.tally, { bob: 1 });
+  assert.equal(resign(s, 'b'), s);            // a finished game stays finished
+  assert.equal(play(s, 'g1', 'f3'), null);
 });
 
 test('forfeit gives the win to the player who stayed', () => {

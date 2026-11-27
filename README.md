@@ -32,6 +32,8 @@ where the piece can move. A red ring means you can capture there.
   no capture, or the same position three times.
 - **Esc** goes back to the menu. In an online game it goes back to the room,
   where **Leave room** takes you out.
+- **🏳️ Give up** ends the game and the other player wins. Press it twice, so
+  a slip of the finger does not lose the game.
 - **Play again** starts the next game. You swap colors every time.
 - The 🔄 button turns the board around and 🔊 turns the sound off.
 

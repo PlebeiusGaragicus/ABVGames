@@ -1,7 +1,7 @@
 // Pocket Chess: the menu, the three ways to play, the on-screen cards and
 // the online part. The rules are in chess.js and the 3D picture is in view.js.
 import { clamp, sound, sounds } from './common.js';
-import { newGame, play, forfeit, findMove, movesFrom, legalMoves, looksLikeState, sqIndex, sqName, colorOf, other, toFen } from './chess.js';
+import { newGame, play, forfeit, resign, findMove, movesFrom, legalMoves, looksLikeState, sqIndex, sqName, colorOf, other, toFen } from './chess.js';
 import { botMove } from './bot.js';
 import { createView } from './view.js';
 import { AbvNet } from '../vendor/abv-net.js';
@@ -10,7 +10,7 @@ import { AbvLobby } from '../vendor/abv-lobby.js';
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const ui = { hud: $('hud'), menu: $('menu'), top: $('cardTop'), bot: $('cardBot'), status: $('status'), notice: $('notice'), over: $('over'),
-  promo: $('promo'), resume: $('resume'), toast: $('toast'), back: $('btnBack'), again: $('again') };
+  promo: $('promo'), resume: $('resume'), toast: $('toast'), back: $('btnBack'), again: $('again'), resign: $('btnResign') };
 const view = createView($('c'));
 
 let mode = null;        // null (menu) | 'robot' | 'local' | 'online'
@@ -86,6 +86,11 @@ net.on('msg', (d, from) => {
     const next = color && color === online.turn ? play(online, d.from, d.to, d.promo) : null;
     if (!next) return void net.send({ a: 'state', state: online }, from);   // not allowed: show them the real board again
     acceptOnline(next);
+    broadcast();
+  } else if (d.a === 'resign') {             // a player asks the host to end the game: they give up
+    const color = online && (online.white === from ? 'w' : online.black === from ? 'b' : null);
+    if (!net.isHost || !color || online.result) return;
+    acceptOnline(resign(online, color));
     broadcast();
   } else if (d.a === 'state' && looksLikeState(d.state)) {
     if (online && d.state.seq <= online.seq) return;   // old news
@@ -215,6 +220,26 @@ function clickSquare(sq, floor = sq) {
   else { if (selected >= 0 && sq !== selected) sounds.nope(); select(-1); }
 }
 
+// Giving up takes two presses, so a slip of the finger does not lose the game.
+let resignUntil = 0;
+function giveUp(sure = false) {
+  if (!S || S.result || !mode) return false;
+  const color = mode === 'local' ? S.turn : myColor();   // on one screen, whoever's turn it is gives up
+  if (!color || (mode === 'online' && (net.status !== 'ready' || !net.room || wantStart))) return false;
+  if (!sure && Date.now() > resignUntil) {
+    resignUntil = Date.now() + 4000;
+    sounds.select();
+    setTimeout(refresh, 4100);
+    refresh();
+    return false;
+  }
+  resignUntil = 0;
+  if (mode === 'online' && !net.isHost) return net.send({ a: 'resign' }, net.room.host);   // the host ends it for everyone
+  show(resign(S, color));
+  if (mode === 'online') broadcast();
+  return true;
+}
+
 function askPromo(from, to) {
   promoAsk = { from, to };
   for (const b of ui.promo.querySelectorAll('button')) b.replaceChildren(pieceIcon(S.turn === 'w' ? b.dataset.p.toUpperCase() : b.dataset.p));
@@ -320,6 +345,11 @@ function overText() {
   const r = S.result, mine = myColor();
   const why = { checkmate: 'Checkmate!', stalemate: 'Stalemate: no moves left.', material: 'Not enough pieces left to win.',
     fifty: '50 moves and nothing was captured.', repeat: 'The same position came up 3 times.', left: '' }[r.kind] || '';
+  if (r.kind === 'resign') {
+    if (mode === 'local') return { cls: 'win', title: `${r.winner === 'w' ? 'White' : 'Black'} wins! 🎉`, sub: `${r.winner === 'w' ? 'Black' : 'White'} gave up.` };
+    return r.winner === mine ? { cls: 'win', title: 'You win! 🎉', sub: mode === 'robot' ? 'The robot gave up.' : 'Your opponent gave up.' }
+      : { cls: 'lose', title: 'You gave up', sub: 'Good game! Try again?' };
+  }
   if (r.kind === 'left') return { cls: 'win', title: 'Your opponent left. You win!', sub: '', button: 'Back to the lobby' };
   if (!r.winner) return { cls: 'draw', title: "It's a draw!", sub: why };
   if (mode === 'local') return { cls: 'win', title: `${r.winner === 'w' ? 'White' : 'Black'} wins! 🎉`, sub: why };
@@ -344,6 +374,10 @@ function refresh() {
   drawCard(ui.bot, bottom);
   drawCard(ui.top, other(bottom));
   ui.back.firstChild.textContent = mode === 'online' ? '☰ Lobby ' : '☰ Menu ';
+  const armed = Date.now() < resignUntil;
+  ui.resign.classList.toggle('hidden', !!S.result || (mode === 'online' && (!mine || wantStart)));
+  ui.resign.classList.toggle('armed', armed);
+  ui.resign.textContent = armed ? 'Really give up?' : '🏳️ Give up';
 
   const opp = mode === 'online' && mine ? playerInfo(mine === 'w' ? S.black : S.white) : null;
   let status = '';
@@ -421,6 +455,7 @@ $('playRobot').addEventListener('click', () => { sounds.click(); startLocal('rob
 $('playLocal').addEventListener('click', () => { sounds.click(); startLocal('local'); });
 ui.back.addEventListener('click', goBack);
 ui.again.addEventListener('click', playAgain);
+ui.resign.addEventListener('click', () => giveUp());
 ui.resume.addEventListener('click', () => {
   sounds.click();
   lobby.close();
@@ -464,6 +499,7 @@ window.__chess = {
   fen: () => (S ? toFen(S) : null),
   legal: () => (S ? legalMoves(S).map(m => sqName(m.from) + sqName(m.to) + (m.promo || '')) : []),
   start: kind => (kind === 'online' ? openLobby() : startLocal(kind)),
+  resign: () => giveUp(true),
   menu: () => toMenu(),
   /** Set up any position in a robot or two-player game, e.g. __chess.load('8/P6k/8/8/8/8/8/K7 w - - 0 1'). */
   load: fen => {
