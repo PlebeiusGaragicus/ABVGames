@@ -27,6 +27,20 @@ Robots drive every car that has no person in it.
 | **Enter** or **R** | Play again when the match is over |
 | **Esc** | Back to the title screen. In an online match, it shows the room |
 
+### On an iPad or phone
+
+Touch controls show up by themselves on a touch screen (and hide again if you
+press a key):
+
+- **Left thumb**: put it down anywhere on the left half and drag. Up is gas,
+  down is reverse, and left or right steers.
+- **🔥 BOOST**: hold it down. The ring around it is your boost meter.
+- **⬆️ JUMP**: tap it, and tap again in the air for a double jump.
+- **🎥**: switch the camera. **☰ Menu** (top left) does what Esc does.
+
+Play phones sideways; held upright, a phone asks you to turn it. iPads work
+both ways. Online play works the same with touch.
+
 - Boost runs out. Watch the BOOST bar in the corner.
 - Drive over a **yellow pad** to fill your boost all the way up.
 
