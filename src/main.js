@@ -327,7 +327,9 @@ function overText() {
 }
 function refresh() {
   const lobbyUp = lobby.isOpen;
-  ui.resume.classList.toggle('hidden', !(lobbyUp && mode === 'online' && inGame(online) && !online.result && !!net.room));
+  // Over the lobby: a way back to a game that is still going (not while the lobby is asking the player to sign in).
+  const signingIn = net.status === 'signin' || net.status === 'pending';
+  ui.resume.classList.toggle('hidden', !(lobbyUp && mode === 'online' && inGame(online) && !online.result && !!net.room && !signingIn));
   if (!mode || !S) {
     if (mode) {   // online, waiting for the first board
       ui.top.replaceChildren(); ui.bot.replaceChildren();
