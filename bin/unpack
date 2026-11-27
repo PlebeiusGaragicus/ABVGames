@@ -1,0 +1,35 @@
+#!/bin/sh
+# Turns a clone of the published ABV Games repo into a workshop folder:
+# one folder per game, each its own git repo with its own history (that is
+# what ABVGames' time machine and builder expect).
+#
+#   git clone https://github.com/<you>/ABVGames.git /tmp/abv-clone
+#   /tmp/abv-clone/abvgames/bin/unpack /tmp/abv-clone ~/Games
+#
+# The destination must not exist yet, or be empty. The clone is left as it was.
+set -eu
+SRC="$(CDPATH= cd -- "${1:?Usage: unpack <clone> <new workshop folder>}" && pwd)"
+DEST="${2:?Usage: unpack <clone> <new workshop folder>}"
+[ -d "$SRC/.git" ] || { echo "$SRC is not a git clone." >&2; exit 1; }
+if [ -e "$DEST" ] && [ -n "$(ls -A "$DEST" 2>/dev/null)" ]; then echo "$DEST is not empty." >&2; exit 1; fi
+mkdir -p "$DEST"
+DEST="$(CDPATH= cd -- "$DEST" && pwd)"
+
+# The top of the repo: instructions, docs and skills.
+for f in CLAUDE.md README.md AGENTS.md docs skills .claude; do
+  [ -e "$SRC/$f" ] && cp -R "$SRC/$f" "$DEST/"
+done
+
+# Every other folder becomes its own repo, with only its own history.
+for dir in "$SRC"/*/; do
+  name="$(basename "$dir")"
+  case "$name" in docs|skills) continue ;; esac
+  branch="abv-unpack-$name"
+  git -C "$SRC" subtree split -q --prefix="$name" -b "$branch" >/dev/null
+  git clone -q --no-local --branch "$branch" "$SRC" "$DEST/$name"
+  git -C "$DEST/$name" branch -q -m "$branch" main
+  git -C "$DEST/$name" remote remove origin
+  git -C "$SRC" branch -q -D "$branch"
+  echo "ok $name ($(git -C "$DEST/$name" rev-list --count HEAD) commits)"
+done
+echo "The workshop is ready in $DEST."

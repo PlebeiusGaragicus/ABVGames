@@ -12,7 +12,9 @@
 set -eu
 WORK="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/../.." && pwd)"
 OUT="${ABV_PUBLISH_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/abvgames/publish}"
-REMOTE="${ABV_PUBLISH_REMOTE:-git@github.com:PlebeiusGaragicus/ABVGames.git}"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/abvgames"
+REMOTE="${ABV_PUBLISH_REMOTE:-$(cat "$CONF/publish-remote" 2>/dev/null || true)}"
+[ -n "$REMOTE" ] || { echo "Say where to publish first: echo git@github.com:<you>/ABVGames.git > $CONF/publish-remote" >&2; exit 1; }
 PUSH=1
 [ "${1:-}" = "--no-push" ] && PUSH=0
 
@@ -26,11 +28,15 @@ if [ ! -d "$OUT/.git" ]; then
 fi
 git -C "$OUT" remote set-url origin "$REMOTE"
 
-# The files at the top of the repo.
+# The files at the top of the repo: the workshop rules, and abvgames/repo/
+# (README, AGENTS.md, docs/, skills/). The skills are also put where Claude
+# Code finds them by itself (.claude/skills/).
 cp "$WORK/CLAUDE.md" "$OUT/CLAUDE.md"
-cp "$WORK/abvgames/publish-README.md" "$OUT/README.md"
-printf 'node_modules/\n*.log\n.claude/\n' > "$OUT/.gitignore"
-git -C "$OUT" add CLAUDE.md README.md .gitignore
+rm -rf "$OUT/docs" "$OUT/skills" "$OUT/.claude"
+cp -R "$WORK/abvgames/repo/." "$OUT/"
+mkdir -p "$OUT/.claude" && cp -R "$WORK/abvgames/repo/skills" "$OUT/.claude/skills"
+printf 'node_modules/\n*.log\n.claude/settings.local.json\n' > "$OUT/.gitignore"
+git -C "$OUT" add -A CLAUDE.md README.md AGENTS.md docs skills .claude .gitignore
 git -C "$OUT" diff --cached --quiet || git -C "$OUT" commit -q -m "Update the workshop instructions and README"
 
 # One folder per local repo, with its history.
