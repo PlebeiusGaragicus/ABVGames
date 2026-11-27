@@ -37,6 +37,10 @@ where the piece can move. A red ring means you can capture there.
 - **Play again** starts the next game. You swap colors every time.
 - The 🔄 button turns the board around and 🔊 turns the sound off.
 
+**On an iPad or a phone** it all works by tapping: the ☰ Menu button does
+what Esc does, and the ✕ on the pawn picker closes it. It fits the screen
+held either way up. Sound starts after your first tap.
+
 ## Run it
 
 Open Pocket Chess from **ABVGames**, or run this in the game's folder:

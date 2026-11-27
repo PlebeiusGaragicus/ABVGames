@@ -2,20 +2,26 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Pocket Chess</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #1b2140; color: #fff;
     font-family: "Baloo 2", "Fredoka", "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif; user-select: none;
-    -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+    -webkit-user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
+    overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  /* the notch and the home bar on phones */
+  :root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); }
   canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   .hidden { display: none !important; }
   button { font: inherit; color: #fff; border: 0; cursor: pointer; }
+  /* touch screens get touch hints, keyboards get key hints */
+  .touch kbd, .touch .keyonly, .touchonly { display: none !important; }
+  .touch .touchonly { display: inline !important; }
   kbd { display: inline-block; background: #fff2; border-radius: 8px; padding: 1px 9px; font: inherit; font-size: 14px; font-weight: 700; }
 
   /* ---------- menu ---------- */
   #menu { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: clamp(12px, 3vh, 28px); padding: 16px; box-sizing: border-box; z-index: 10; overflow: auto;
+    gap: clamp(12px, 3vh, 28px); padding: max(16px, var(--st)) max(16px, var(--sr)) max(16px, var(--sb)) max(16px, var(--sl)); box-sizing: border-box; z-index: 10; overflow: auto;
     background: radial-gradient(circle at 50% 35%, #4b6cff26 0%, #2a2f7a59 55%, #151836b3 100%); }
   #menu h1 { margin: 0; font-size: clamp(40px, 8vw, 84px); letter-spacing: 2px; text-shadow: 0 6px 0 #0006; text-align: center; line-height: 1; }
   #menu h1 span { color: #ffd23f; }
@@ -23,7 +29,8 @@
   .cards { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
   .card { width: 240px; padding: 18px 14px; border-radius: 22px; text-align: center; box-shadow: 0 10px 0 #0005;
     transition: transform .12s, box-shadow .12s; }
-  .card:hover, .card:focus-visible { transform: translateY(-6px); box-shadow: 0 16px 0 #0005; outline: none; }
+  .card:focus-visible { transform: translateY(-6px); box-shadow: 0 16px 0 #0005; outline: none; }
+  @media (hover: hover) { .card:hover { transform: translateY(-6px); box-shadow: 0 16px 0 #0005; } }
   .card:active { transform: translateY(4px); box-shadow: 0 4px 0 #0005; }
   .card .icon { font-size: 54px; line-height: 1.1; }
   .card h2 { margin: 6px 0 2px; font-size: 26px; }
@@ -35,7 +42,7 @@
     background: #0b103099; border-radius: 14px; padding: 8px 16px; }
 
   /* ---------- game screen ---------- */
-  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; --cx: 50%; }
+  #hud { position: fixed; top: var(--st); right: var(--sr); bottom: var(--sb); left: var(--sl); pointer-events: none; z-index: 5; --cx: 50%; touch-action: none; }
   #hud button, #hud .touch { pointer-events: auto; }
   .pcard { position: absolute; left: 12px; width: 236px; box-sizing: border-box; background: #0b1030d0; border-radius: 18px;
     padding: 9px 12px; display: flex; gap: 10px; align-items: center; border: 3px solid #fff0; transition: border-color .2s, box-shadow .2s; }
@@ -66,8 +73,8 @@
     border-radius: 14px; padding: 5px 16px; font-size: 18px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 0 #0005; }
   #notice:empty { display: none; }
   #tools { position: absolute; top: 10px; right: 12px; display: flex; gap: 8px; }
-  #tools button { background: #0b1030d0; border-radius: 14px; padding: 7px 12px; font-size: 16px; font-weight: 700; }
-  #tools button:hover { background: #2a3270; }
+  #tools button { background: #0b1030d0; border-radius: 14px; padding: 7px 12px; font-size: 16px; font-weight: 700; min-width: 44px; min-height: 44px; }
+  @media (hover: hover) { #tools button:hover { background: #2a3270; } }
   #tools #btnResign.armed, #tools #btnResign.armed:hover { background: #c8432f; }
   #help { position: absolute; left: 12px; bottom: 110px; width: 236px; box-sizing: border-box; font-size: 14px; line-height: 1.35;
     background: #0b103099; border-radius: 12px; padding: 7px 11px; }
@@ -78,7 +85,7 @@
   #over.long h2 { font-size: clamp(22px, 2.5vw, 31px); }
   #over.win h2 { color: #ffd23f; } #over.lose h2 { color: #ff9c8f; }
   @media (max-width: 1240px) {   /* small windows: the turn sits next to the cards and the banner goes under the buttons */
-    #over { top: 54px; max-width: min(520px, calc(100vw - 290px)); }
+    #over { top: 62px; max-width: min(520px, calc(100vw - 290px)); }
     #status { left: 260px; transform: none; max-width: calc(100vw - 480px); overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
     #tools kbd { display: none; }
   }
@@ -86,22 +93,25 @@
   #over .row { display: flex; gap: 10px; justify-content: center; }
   .go { background: linear-gradient(160deg, #3ddc84, #18a85a); border-radius: 16px; padding: 9px 22px; font-size: 21px; font-weight: 800;
     box-shadow: 0 6px 0 #0006; transition: transform .1s, box-shadow .1s; }
-  .go:hover { transform: translateY(-2px); box-shadow: 0 8px 0 #0006; }
+  .go { min-height: 48px; }
+  @media (hover: hover) { .go:hover { transform: translateY(-2px); box-shadow: 0 8px 0 #0006; } }
   .go:active { transform: translateY(4px); box-shadow: 0 2px 0 #0006; }
   #promo { position: absolute; left: var(--cx); top: 50%; transform: translate(-50%, -50%); background: #0b1030f2; border-radius: 22px;
     padding: 12px 18px 16px; text-align: center; box-shadow: 0 8px 0 #0006; }
-  #promo h3 { margin: 0 0 8px; font-size: 20px; }
+  #promo h3 { margin: 0 0 8px; font-size: 20px; padding: 0 34px; }
+  #promo #promoNo { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; margin: 0; padding: 0; background: #ffffff22;
+    font-size: 22px; box-shadow: none; border-radius: 12px; }
   #promo button { width: 66px; height: 66px; margin: 0 4px; border-radius: 16px; background: #4b6cff; font-size: 42px; line-height: 1;
     box-shadow: 0 5px 0 #0006; padding: 9px; vertical-align: top; }
   #promo button .pc { width: 100%; height: 100%; }
-  #promo button:first-of-type { background: linear-gradient(160deg, #3ddc84, #18a85a); }
-  #resume { position: fixed; z-index: 1100; top: 14px; left: 50%; transform: translateX(-50%); }
-  #toast { position: fixed; z-index: 1200; left: 50%; bottom: 26px; transform: translateX(-50%); background: #0b1030f2; border: 2px solid #ffd23f;
+  #promo button[data-p="q"] { background: linear-gradient(160deg, #3ddc84, #18a85a); }
+  #resume { position: fixed; z-index: 1100; top: calc(14px + var(--st)); left: 50%; transform: translateX(-50%); }
+  #toast { position: fixed; z-index: 1200; left: 50%; bottom: calc(26px + var(--sb)); max-width: calc(100vw - 32px); box-sizing: border-box; transform: translateX(-50%); background: #0b1030f2; border: 2px solid #ffd23f;
     border-radius: 14px; padding: 8px 18px; font-size: 18px; font-weight: 700; pointer-events: none; transition: opacity .4s; text-align: center; }
   #toast:empty { opacity: 0; }
 
   /* phones and tall windows: the player cards become bars above and below the board */
-  @media (max-width: 860px), (max-aspect-ratio: 1/1) {
+  @media (max-width: 600px), (max-aspect-ratio: 1/1) {
     .pcard { left: 8px; right: 8px; width: auto; padding: 5px 10px; border-radius: 14px; }
     .pcard .face { font-size: 30px; }
     .pcard .who { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
@@ -109,16 +119,42 @@
     .pcard .sub { flex: 1; }
     .pcard .taken { width: 100%; height: 20px; }
     .pcard .pc { width: 18px; height: 18px; }
-    #cardTop { top: 52px; } #cardBot { bottom: 34px; }
-    #status { left: 8px; font-size: 17px; top: 8px; padding: 6px 12px; max-width: calc(100vw - 190px); }
+    #cardTop { top: 60px; } #cardBot { bottom: 34px; }
+    #status { left: 8px; font-size: 17px; top: 8px; padding: 9px 12px; max-width: calc(100% - 16px); }
+    #status.below { left: 50%; transform: translateX(-50%); }   /* not enough room next to the buttons (top is set in main.js) */
     #tools { top: 8px; right: 8px; gap: 6px; }
     #tools button { padding: 7px 9px; font-size: 15px; }
     #tools kbd { display: none; }
     #help { bottom: 6px; left: 8px; right: 8px; width: auto; text-align: center; padding: 3px 8px; font-size: 13px; background: none; }
     #help br { display: none; }
-    #notice { top: 120px; left: 50%; font-size: 16px; }
-    #over { left: 50%; top: 136px; max-width: calc(100vw - 40px); padding: 8px 16px 12px; }
+    #notice { top: 120px; left: 50%; font-size: 16px; max-width: calc(100% - 16px); white-space: normal; text-align: center; width: max-content; box-sizing: border-box; }
+    #over { left: 50%; top: 136px; max-width: calc(100% - 16px); padding: 8px 16px 12px; }
     #promo { left: 50%; }
+  }
+  @media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+    .pcard { width: 214px; padding: 6px 10px; }
+    .pcard .face { font-size: 32px; }
+    #help { width: 214px; bottom: 100px; font-size: 13px; }
+    #status { left: 236px; font-size: 19px; padding: 8px 14px; }
+    #over { max-width: min(520px, calc(100vw - 260px)); padding: 6px 16px 10px; }
+    #over p { font-size: 15px; margin: 0 0 6px; }
+    #menu h1 { font-size: clamp(34px, 7vw, 64px); }
+  }
+  /* phones: the menu cards turn into wide buttons so everything fits without scrolling */
+  @media (max-width: 600px), (max-height: 500px) {
+    #menu { gap: 10px; }
+    #menu p { font-size: 16px; }
+    .cards { gap: 10px; }
+    .card { width: min(300px, 86vw); padding: 10px 14px; display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; text-align: left; }
+    .card .icon { font-size: 40px; grid-row: span 2; }
+    .card h2 { margin: 0; font-size: 22px; }
+    .card h2 br { display: none; }
+    .card small { font-size: 14px; }
+    .card small br { display: none; }
+    .keys { font-size: 14px; padding: 6px 12px; }
+  }
+  @media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+    .card { width: min(250px, 30vw); }
   }
 </style>
 </head>
@@ -143,6 +179,7 @@
     <div class="row"><button class="go" id="again">Play again</button></div>
   </div>
   <div id="promo" class="hidden">
+    <button id="promoNo" title="Not this move">✕</button>
     <h3>Your pawn made it! Pick a piece:</h3>
     <button data-p="q" title="Queen"></button><button data-p="r" title="Rook"></button><button data-p="b" title="Bishop"></button><button data-p="n" title="Knight"></button>
   </div>
@@ -152,13 +189,14 @@
   <h1>POCKET <span>CHESS</span></h1>
   <p>Catch the other king! Play a friend on another screen, the robot, or someone next to you.</p>
   <div class="cards">
-    <button class="card c1" id="playOnline"><div class="icon">🌍</div><h2>Play online</h2><small>You against a friend,<br>each on your own screen</small></button>
-    <button class="card c2" id="playRobot"><div class="icon">🤖</div><h2>Play the robot</h2><small>Practice against<br>a friendly robot</small></button>
-    <button class="card c3" id="playLocal"><div class="icon">👥</div><h2>Two players,<br>one screen</h2><small>Take turns right here</small></button>
+    <button class="card c1" id="playOnline"><div class="icon">🌍</div><h2>Play online</h2><small>You against a friend, <br>each on your own screen</small></button>
+    <button class="card c2" id="playRobot"><div class="icon">🤖</div><h2>Play the robot</h2><small>Practice against <br>a friendly robot</small></button>
+    <button class="card c3" id="playLocal"><div class="icon">👥</div><h2>Two players, <br>one screen</h2><small>Take turns right here</small></button>
   </div>
   <div class="keys">
     <span>👆 Tap or click a piece, then tap where it should go</span>
-    <span><kbd>Esc</kbd> back to this menu</span>
+    <span class="keyonly"><kbd>Esc</kbd> back to this menu</span>
+    <span class="touchonly">☰ Menu button: back to this menu</span>
   </div>
 </div>
 
