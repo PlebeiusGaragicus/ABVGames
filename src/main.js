@@ -62,6 +62,7 @@ addEventListener('keydown', e => {
 const lobby = new AbvLobby(net, { title: 'Car Soccer', min: 2, max: 4, mode: 'versus', onStart: startOnline, onBack: () => toMenu(), onResume: () => {} });
 const roster = new Map();   // everyone seen in the room, so we can still name a player after they left
 let seenRoom = false;       // has this window been in a room yet?
+let lastHost = null;        // who was the host at the last room news
 let closedAt = -1e9;        // when a match last ended because the room went away
 
 // A menu card was picked. Versus is for 2 to 4 players. Team up is for 2, because Blue has two cars.
@@ -87,6 +88,16 @@ function startOnline() {
 net.on('msg', (d, from) => {
   if (!d || typeof d !== 'object' || !net.room || net.room.game !== net.game) return;
   if (d.t === 'i') return void match?.onInput(d, from);
+  if (d.t === 'h') {
+    // A guest tells the host where the match stands. That matters only when we are the host and know nothing:
+    // this window was opened (again) while the match was running somewhere else.
+    const live = !!d.s && d.s.p !== 3 && Array.isArray(d.s.seats) && d.s.seats.includes(from);
+    if (!net.isHost || match || !live) return;
+    if (lobby.isOpen) lobby.close();
+    startOnline();
+    if (!match.adopt(d.s)) toast('Starting a new match.');
+    return;
+  }
   if (d.t !== 's' || from !== net.room.host) return;
   // A snapshot of a match we are not showing: we missed Start (we were reconnecting, or this window was reopened).
   if (!match || (match.matchId != null && match.matchId !== d.m && !net.isHost)) {
@@ -102,7 +113,7 @@ net.on('room', (room, why, who) => {
   // ABV game they open next. A room that belongs to another game is of no use here: leave it.
   if (room && room.game !== net.game) return void net.leave();
   if (!room) {
-    roster.clear();
+    roster.clear(); lastHost = null;
     if (match) { lobby.close(); toMenu(why === 'leave' ? 'You left the match.' : 'The room closed.'); closedAt = performance.now(); }
     return;
   }
@@ -123,6 +134,8 @@ net.on('room', (room, why, who) => {
     else if (why === 'back') toast(`${name} is back!`);
   }
   for (const p of room.players) roster.set(p.id, p);
+  if (match && (why === 'back' || room.host !== lastHost)) match.tellHost();
+  lastHost = room.host;
 });
 
 net.on('status', status => {

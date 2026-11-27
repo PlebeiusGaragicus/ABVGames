@@ -181,6 +181,20 @@ export function createMatch(net, opts) {
     if (buf.length > 90) buf.shift();
   }
 
+  // The host came back, or changed. It may be a window that was only just opened and knows nothing
+  // about this match, so tell it the newest thing we know. A host that is already running the match ignores this.
+  function tellHost() {
+    const room = net.room;
+    if (host || !lastSnap || !room || room.host === myId() || net.status !== 'ready') return;
+    net.send({ t: 'h', s: lastSnap }, room.host);
+  }
+  /** For a host that has just opened this match and knows nothing yet: carry on from a guest's last snapshot. */
+  function adopt(snap) {
+    if (host || lastSnap || !looksLikeSnap(snap) || !Array.isArray(snap.seats) || snap.seats.length !== 4) return false;
+    lastSnap = { ...snap, seats: snap.seats.map(id => (typeof id === 'string' ? id : null)), md: MODES.includes(snap.md) ? snap.md : 'versus' };
+    return true;
+  }
+
   /** The match as it was at host time T, drawn into dst. */
   function sampleAt(T, dst) {
     if (!buf.length) return null;
@@ -281,7 +295,7 @@ export function createMatch(net, opts) {
     get matchId() { return matchId; },
     get isHost() { return host; },
     get over() { return view.state === 'over'; },
-    frame, drivers, onSnap, onInput, pump,
+    frame, drivers, onSnap, onInput, pump, tellHost, adopt,
     takeEvents: () => events.splice(0),
     again: () => opts.again(),
     dispose() { disposed = true; stopTicker(); },

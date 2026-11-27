@@ -1,6 +1,6 @@
 {
   "name": "Car Soccer",
-  "tagline": "2 vs 2 soccer with boosting, jumping cars and a giant ball.",
+  "tagline": "2 vs 2 soccer with boosting, jumping cars and a giant ball. Play the robots, or friends online.",
   "emoji": "🚗",
   "color": "#ff8a3d",
   "kind": "web",
@@ -8,5 +8,11 @@
   "icon": "app/carland.svg",
   "screenshot": "screenshot.png",
   "wmClass": "chrome-__home_satoshi_Games_carland_index.html-Default",
-  "keywords": ["car", "soccer", "ball", "boost", "carland"]
+  "keywords": ["car", "soccer", "ball", "boost", "carland", "online", "multiplayer", "friends", "versus", "team"],
+  "genre": "Sports",
+  "players": "1-4",
+  "online": true,
+  "sameScreen": false,
+  "controls": "Keyboard",
+  "screenshots": ["shots/online.png"]
 }
