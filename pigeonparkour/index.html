@@ -2,17 +2,26 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Pigeon Parkour</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #2f7fe8; color: #fff;
     font-family: "Baloo 2", "Fredoka", "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif; user-select: none; }
-  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  html, body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  input, textarea { -webkit-user-select: text; user-select: text; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  /* things only for the keyboard, or only for touch screens */
+  .onlyTouch { display: none; }
+  body.touch .onlyTouch { display: revert; }
+  body.touch .onlyKeys { display: none !important; }
   .hidden { display: none !important; }
   svg.i { width: 1em; height: 1em; vertical-align: -0.14em; }
 
   /* ---------- in-game display ---------- */
-  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; text-shadow: 0 2px 0 #0007; font-weight: 800; }
+  #hud { position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); pointer-events: none; z-index: 5; text-shadow: 0 2px 0 #0007; font-weight: 800; }
   .pill { position: absolute; background: #0b1c4ab0; border-radius: 16px; padding: 6px 16px; font-size: 26px; white-space: nowrap; }
   #hearts { top: 12px; left: 12px; font-size: 34px; padding: 4px 14px; }
   #hearts .lost { opacity: .25; filter: grayscale(1); }
@@ -45,7 +54,7 @@
   #gear { position: absolute; right: 14px; bottom: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
   #fly { position: relative; width: 300px; height: 24px; border-radius: 13px; background: #0b1c4ab0; overflow: hidden; border: 3px solid #fff9; }
   #flyFill { height: 100%; width: 100%; background: linear-gradient(90deg, #7be0ff, #3aa0ff); }
-  #fly span { position: absolute; inset: 0; text-align: center; font-size: 14px; line-height: 24px; }
+  #fly > span { position: absolute; inset: 0; text-align: center; font-size: 14px; line-height: 24px; }
   #giant { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); width: 340px; height: 30px; border-radius: 16px;
     background: #0b1c4ab0; overflow: hidden; border: 3px solid #fff9; }
   #giantFill { height: 100%; width: 100%; background: linear-gradient(90deg, #ffd23f, #ff7a1a); }
@@ -67,11 +76,58 @@
   /* narrow windows: stack things so nothing overlaps */
   @media (max-width: 1100px) { #top { top: 66px; font-size: 16px; } #help { font-size: 12px; } #gear { bottom: 50px; } #giant { bottom: 150px; } }
 
+  /* ---------- touch screens: thumb stick, buttons, and room for them ---------- */
+  #touch { position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    z-index: 6; pointer-events: none; touch-action: none; }
+  #touch * { touch-action: none; }
+  #tPad { position: fixed; inset: 0; pointer-events: auto; }
+  /* the stick rests in the lower left, and jumps to wherever your thumb lands */
+  #tStick { position: absolute; left: 0; top: 0; width: 0; height: 0; transform: translate(110px, calc(100vh - 130px)); opacity: .45; pointer-events: none; }
+  #tStick.live { opacity: 1; }
+  #tStick::before, #tStick i { content: ""; position: absolute; border-radius: 50%; box-sizing: border-box; }
+  #tStick::before { left: -66px; top: -66px; width: 132px; height: 132px; background: #0b1c4a55; border: 4px solid #fff9; }
+  #tStick i { left: -30px; top: -30px; width: 60px; height: 60px; background: #fffd; box-shadow: 0 3px 0 #0005; }
+  .tb { position: absolute; pointer-events: auto; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: #0b1c4a99; border: 4px solid #fffb; box-shadow: 0 5px 0 #0005; font-weight: 900; color: #fff; text-shadow: 0 2px 0 #0007; padding: 0; line-height: 1; }
+  .tb small { font-size: 13px; font-weight: 800; margin-top: 3px; letter-spacing: .5px; }
+  .tb.on { transform: translateY(3px) scale(.95); box-shadow: 0 2px 0 #0005; filter: brightness(1.25); }
+  #tJump { right: 22px; bottom: 26px; width: 104px; height: 104px; font-size: 40px; background: linear-gradient(160deg, #ffb53dd0, #f0612fd0); }
+  #tJump .fly { display: none; }
+  #tJump.wings .fly { display: block; }
+  #tShoot { right: 140px; bottom: 26px; width: 84px; height: 84px; font-size: 34px; background: linear-gradient(160deg, #ff6b6bd0, #c9213ad0); }
+  #tAim { right: 40px; bottom: 148px; width: 72px; height: 72px; font-size: 28px; }
+  #tAim.on { background: #ffd23fdd; color: #3a2a00; text-shadow: none; transform: none; }
+  #tPause { right: 12px; top: 10px; width: 60px; height: 60px; font-size: 24px; }
+  /* room for the touch buttons: move the HUD out of their way */
+  body.touch #bucks { right: 84px; }
+  body.touch #top { top: 12px; font-size: 16px; }
+  body.touch #gear { top: 70px; left: 12px; right: auto; bottom: auto; align-items: flex-start; }
+  body.touch #fly { width: min(300px, 40vw); }
+  body.touch #giant { bottom: auto; top: 160px; width: min(340px, 70vw); }
+  body.touch #toast { top: 26%; }
+  @media (max-width: 760px) {
+    body.touch #top { top: 68px; }
+    body.touch #gear { top: 114px; }
+    body.touch #giant { top: 210px; }
+  }
+  @media (max-height: 500px) {
+    #tJump { width: 92px; height: 92px; bottom: 16px; right: 18px; }
+    #tShoot { right: 124px; bottom: 16px; width: 76px; height: 76px; }
+    #tAim { right: 30px; bottom: 124px; width: 64px; height: 64px; }
+    #tStick { transform: translate(100px, calc(100vh - 110px)); }
+  }
+  @media (hover: none) {
+    .go:hover { transform: none; box-shadow: 0 9px 0 #0005; }
+    .crate:hover .box { animation: none; }
+    .tile:hover:not(:disabled) { transform: none; }
+  }
+
   /* ---------- the lobby ---------- */
   #lobby { position: fixed; inset: 0; z-index: 10; display: grid; pointer-events: none; overflow: hidden;
     grid-template-columns: min(620px, 48vw) 1fr; grid-template-rows: 1fr auto auto 1fr; column-gap: 0;
     grid-template-areas: ". art" "title art" "controls art" ". art";
-    background: linear-gradient(90deg, #0b1c4acc 0%, #12357f88 34%, #12357f00 62%); }
+    background: linear-gradient(90deg, #0b1c4acc 0%, #12357f88 34%, #12357f00 62%);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
   #lobbyTitle { grid-area: title; margin: 0 0 10px 4vw; font-size: clamp(36px, 5.2vw, 80px); line-height: .95; letter-spacing: 2px; text-shadow: 0 6px 0 #0005, 0 0 26px #0b1c4a; }
   #lobbyTitle span { color: #ffd23f; display: block; }
   #art { grid-area: art; position: relative; min-height: 170px; }
@@ -88,7 +144,8 @@
   #tabs button { font-size: 17px; font-weight: 800; padding: 6px 11px; border-radius: 14px 14px 4px 4px; background: #0b1c4a99; }
   #tabs button:hover { background: #2a62d9; }
   #tabs button.on { background: #ffd23f; color: #3a2a00; }
-  #panel { background: #0b1c4ab8; border-radius: 6px 20px 20px 20px; padding: 14px; margin-top: -12px; min-height: 150px; }
+  #panel { background: #0b1c4ab8; border-radius: 6px 20px 20px 20px; padding: 14px; margin-top: -12px; min-height: 150px;
+    overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
   #panel section { display: none; }
   #panel section.on { display: block; }
   #panel #shop { background: none; padding: 0; }
@@ -120,14 +177,45 @@
   #reveal b { display: block; font-size: clamp(26px, 4vw, 44px); line-height: 1.1; text-shadow: 0 4px 0 #0005; }
   #reveal button { margin-top: 8px; font-size: 18px; font-weight: 800; padding: 4px 22px; border-radius: 12px; background: #23b14d; box-shadow: 0 4px 0 #0004; }
   @media (max-width: 999px) {
-    #lobby { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; grid-template-areas: "title" "art" "controls";
-      background: linear-gradient(0deg, #0b1c4acc 0%, #12357f66 45%, #12357f00 70%); padding: 12px 14px 14px; box-sizing: border-box; }
+    #lobby { grid-template-columns: 1fr; grid-template-rows: auto minmax(110px, 1fr) minmax(0, auto); grid-template-areas: "title" "art" "controls";
+      background: linear-gradient(0deg, #0b1c4acc 0%, #12357f66 45%, #12357f00 70%);
+      padding: calc(12px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); }
+    #controls { min-height: 0; }
+    #panel { min-height: 0; flex: 0 1 auto; }
     #lobbyTitle { margin: 0; text-align: center; font-size: clamp(34px, 9vw, 64px); }
     #lobbyTitle span { display: inline; }
     #controls { margin: 0; align-items: center; }
     #panel { align-self: stretch; border-radius: 20px; margin-top: 0; }
     .cards, .tiles { justify-content: center; }
     #panel h4, #panel p { text-align: center; }
+  }
+  /* phones: smaller buttons, and the crates and shop scroll inside their box */
+  @media (max-width: 520px) {
+    .go { font-size: 28px; padding: 8px 30px; }
+    #playRow { gap: 10px; }
+    #lobbyBucks { font-size: 22px; padding: 6px 12px; }
+    #lobbyBucks small { display: none; }
+    #tabs button { font-size: 15px; padding: 6px 9px; }
+    #lobby .card, .crate { width: min(250px, 100%); }
+  }
+  /* phones on their side: the buttons on the left, the pigeon on the right */
+  @media (max-height: 520px) and (orientation: landscape) {
+    #lobby { grid-template-columns: minmax(0, 1fr) 36%; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "title art" "controls art";
+      background: linear-gradient(90deg, #0b1c4acc 0%, #12357f88 45%, #12357f00 70%);
+      padding: calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); }
+    #lobbyTitle { margin: 0 0 6px; font-size: 32px; text-align: left; }
+    #controls { min-height: 0; margin: 0; align-items: stretch; gap: 8px; }
+    #playRow { gap: 12px; }
+    .go { font-size: 24px; padding: 4px 30px; box-shadow: 0 6px 0 #0005; }
+    .go small { font-size: 12px; }
+    #lobbyBucks { font-size: 20px; }
+    #tabs button { font-size: 15px; padding: 5px 9px; }
+    #panel { min-height: 0; flex: 1 1 auto; border-radius: 6px 20px 20px 20px; margin-top: -8px; padding: 10px; }
+    .cards, .tiles { justify-content: flex-start; }
+    #panel h4, #panel p { text-align: left; }
+    #lobby .card, .crate { width: min(225px, calc(50% - 6px)); padding: 8px 10px; }
+    .box { width: 50px; height: 50px; line-height: 38px; font-size: 30px; }
+    .crate h2, .card h2 { font-size: 19px; }
   }
 
   /* ---------- the Level Maker ---------- */
@@ -155,7 +243,7 @@
   .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
   .row .buy { width: auto; padding: 6px 18px; }
   .buy.alt { background: #2a62d9; }
-  #editor { position: fixed; inset: 0; z-index: 10; pointer-events: none; font-weight: 700; text-shadow: 0 2px 0 #0006; }
+  #editor { position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); z-index: 10; pointer-events: none; font-weight: 700; text-shadow: 0 2px 0 #0006; }
   #editor button, #editor input, #edPanel, #edHelp, #edStatus, #edTop { pointer-events: auto; }
   #edTop { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 8px; align-items: center; }
   #edName { flex: 1; min-width: 60px; font: inherit; font-size: 20px; font-weight: 800; color: #fff; background: #0b1c4ac0; border: 3px solid #fff6;
@@ -176,16 +264,47 @@
   .edRow button.on { background: #ffd23f; color: #3a2a00; }
   .edRow button.danger { background: #c9413a; }
   .edRow button:disabled { opacity: .35; cursor: default; }
-  #dialog { position: fixed; inset: 0; z-index: 30; background: #0b1c4ab0; display: flex; align-items: center; justify-content: center; padding: 16px; }
-  #dialog > div { background: #17306e; border: 4px solid #ffd23f; border-radius: 22px; padding: 16px 20px; width: min(520px, 100%); text-align: center; box-sizing: border-box; }
+  /* the Level Maker on phones: upright, the top bar wraps; on its side, the button rows scroll sideways */
+  @media (max-width: 700px) {
+    #editor { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; box-sizing: border-box; }
+    #edTop { position: static; flex-wrap: wrap; justify-content: center; align-self: stretch; gap: 6px; }
+    #edName { flex: 1 1 100%; font-size: 17px; padding: 4px 10px; }
+    #edTop .mini { font-size: 14px; padding: 6px 9px; }
+    #edTop #edTest { font-size: 18px; padding: 4px 16px; }
+    #edStatus { position: static; transform: none; font-size: 13px; padding: 4px 10px; }
+    #edHelp { font-size: 12px; }
+    .edRow button { font-size: 14px; padding: 5px 9px; }
+  }
+  @media (max-height: 500px) {
+    #edTop { top: 6px; }
+    #edTop .mini { font-size: 15px; padding: 5px 11px; }
+    #edTest { font-size: 19px; padding: 3px 18px; }
+    #edName { font-size: 17px; padding: 3px 10px; }
+    #edStatus { top: 50px; font-size: 13px; padding: 3px 12px; }
+    #edBottom { bottom: 6px; gap: 4px; }
+    #edHelp { font-size: 11px; }
+    #edPanel { padding: 5px 8px; gap: 4px; }
+    .edRow { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; touch-action: pan-x; font-size: 13px; scrollbar-width: none; }
+    .edRow > :first-child { margin-left: auto; }
+    .edRow > :last-child { margin-right: auto; }
+    .edRow button { font-size: 13px; padding: 4px 9px; flex: none; white-space: nowrap; }
+  }
+  #dialog { position: fixed; inset: 0; z-index: 30; background: #0b1c4ab0; display: flex; align-items: center; justify-content: center; padding: 16px;
+    overflow-y: auto; touch-action: pan-y; box-sizing: border-box; }
+  #dialog > div { margin: auto; background: #17306e; border: 4px solid #ffd23f; border-radius: 22px; padding: 16px 20px; width: min(520px, 100%); text-align: center; box-sizing: border-box; }
   #dialog h3 { margin: 0 0 6px; font-size: 24px; }
   #dialog p { margin: 0 0 10px; font-size: 16px; }
   #dlgCode { width: 100%; height: 110px; box-sizing: border-box; border-radius: 12px; border: 0; padding: 8px; font: 13px monospace; resize: none; margin-bottom: 10px; word-break: break-all; }
 
   /* ---------- menu, pause, win and lose screens ---------- */
   #menu { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 14px; padding: 16px; box-sizing: border-box; text-align: center; overflow: auto;
+    justify-content: flex-start; gap: 14px; padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+    box-sizing: border-box; text-align: center; overflow: auto; overscroll-behavior: contain; touch-action: pan-y;
     background: radial-gradient(circle at 50% 30%, #2f7fe866 0%, #12357fcc 70%, #0b1c4aee 100%); }
+  /* stays in the middle, but scrolls from the very top when it is too tall (a phone on its side) */
+  #menu::before, #menu::after { content: ""; margin: auto; }
+  @media (max-height: 520px) { #menu { gap: 8px; } #menu h1 { font-size: 40px; } #sub { font-size: 16px; } }
+  body.touch #dlgCode { font-size: 16px; }
   #menu h1 { margin: 0; font-size: clamp(40px, 8vw, 86px); line-height: 1; letter-spacing: 2px; text-shadow: 0 6px 0 #0005; }
   #menu h1 span { color: #ffd23f; }
   #sub { margin: 0; font-size: 20px; max-width: 720px; }
@@ -226,14 +345,23 @@
   <div id="top" class="pill"></div>
   <div id="cross"></div>
   <div id="toast"></div>
-  <div id="help" class="pill"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrows</kbd> look &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Right click</kbd> or <kbd>Q</kbd> aim &nbsp; <kbd>Esc</kbd> pause</div>
+  <div id="help" class="pill onlyKeys"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrows</kbd> look &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Right click</kbd> or <kbd>Q</kbd> aim &nbsp; <kbd>Esc</kbd> pause</div>
   <div id="gear">
-    <div id="fly"><div id="flyFill"></div><span>WINGS (hold Space in the air)</span></div>
+    <div id="fly"><div id="flyFill"></div><span>WINGS (hold <span class="onlyKeys">Space</span><span class="onlyTouch">Jump</span> in the air)</span></div>
     <div id="ammo" class="pill"></div>
   </div>
   <div id="giant" class="hidden"><div id="giantFill"></div><span id="giantText">GIANT! Stomp the crows!</span></div>
   <div id="crowArrow"><div>CROW!</div></div>
   <div id="flash"></div>
+</div>
+
+<div id="touch" class="hidden">
+  <div id="tPad"></div>
+  <div id="tStick"><i></i></div>
+  <button id="tPause" class="tb" aria-label="Pause">❚❚</button>
+  <button id="tAim" class="tb hidden" aria-label="Aim">◎<small>AIM</small></button>
+  <button id="tShoot" class="tb hidden" aria-label="Shoot">💥<small>SHOOT</small></button>
+  <button id="tJump" class="tb" aria-label="Jump">⬆<small>JUMP</small><small class="fly">hold: fly</small></button>
 </div>
 
 <div id="lobby">
@@ -282,7 +410,8 @@
       <section data-tab="how">
         <p>Hop across the clouds to the golden nest. Crows chase you: two pecks and you are out!</p>
         <p>Find a <b>pigeon pistol</b> to zap crows, and every crow is 1 pigeon buck. Eat a <b>bread crumb</b> to get one heart back.</p>
-        <p id="keys2"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrow keys</kbd> look &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Right click</kbd> or <kbd>Q</kbd> aim &nbsp; <kbd>Esc</kbd> pause</p>
+        <p class="onlyTouch">Thumb stick on the left: walk. Drag on the right: look around. <b>JUMP</b> to hop, and hold it in the air to fly when you have Wings. <b>SHOOT</b> and <b>AIM</b> show up when you have a pistol. <b>❚❚</b> pauses.</p>
+        <p id="keys2" class="onlyKeys"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrow keys</kbd> look &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Right click</kbd> or <kbd>Q</kbd> aim &nbsp; <kbd>Esc</kbd> pause</p>
       </section>
     </div>
   </div>
@@ -300,7 +429,7 @@
   </div>
   <div id="edStatus" class="pill"></div>
   <div id="edBottom">
-    <div id="edHelp">Click empty sky: new cloud &nbsp;·&nbsp; Drag a cloud or a crow: move it &nbsp;·&nbsp; W A S D: move the view &nbsp;·&nbsp; Scroll: zoom &nbsp;·&nbsp; Green bridge = you can jump it</div>
+    <div id="edHelp"><span class="onlyKeys">Click empty sky: new cloud &nbsp;·&nbsp; Drag a cloud or a crow: move it &nbsp;·&nbsp; W A S D: move the view &nbsp;·&nbsp; Scroll: zoom &nbsp;·&nbsp; Green bridge = you can jump it</span><span class="onlyTouch">Tap empty sky: new cloud &nbsp;·&nbsp; Drag a cloud or crow: move it &nbsp;·&nbsp; Drag the sky: move the view &nbsp;·&nbsp; Pinch: zoom</span></div>
     <div id="edPanel">
       <div class="edRow">
         <span>Height</span><button data-act="lower">Lower</button><b id="edY"></b><button data-act="raise">Higher</button>
@@ -349,7 +478,8 @@
       </div>
     </div>
   </div>
-  <p id="keys"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrow keys</kbd> look around &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Right click</kbd> or <kbd>Q</kbd> aim &nbsp; <kbd>Esc</kbd> pause</p>
+  <p class="onlyTouch" style="margin:0;font-size:15px">Thumb stick: walk &nbsp; Drag on the right: look &nbsp; JUMP: hop (hold to fly) &nbsp; SHOOT and AIM: when you have a pistol</p>
+  <p id="keys" class="onlyKeys"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrow keys</kbd> look around &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Right click</kbd> or <kbd>Q</kbd> aim &nbsp; <kbd>Esc</kbd> pause</p>
 </div>
 
 <script type="module" src="src/main.js"></script>

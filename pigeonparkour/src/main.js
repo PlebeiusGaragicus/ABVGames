@@ -1,4 +1,5 @@
-import { THREE, wasPressed, endFrame, mouse, disposeScene, sfx, jingle, clamp, typing } from './common.js';
+import { THREE, wasPressed, endFrame, mouse, disposeScene, sfx, jingle, clamp, typing, touchUI, fromTouch, PHONE } from './common.js';
+import { createTouch } from './touch.js';
 import { createEditor } from './editor.js';
 import { LIMITS, newLevel, pendingLevel, robotLevel, encodeLevel, decodeLevel, loadLevels, saveLevels } from './levels.js';
 import { createGame, MAX_UPGRADE, FLY_TIME, AMMO_CAP, upgradeCost } from './game.js';
@@ -11,7 +12,7 @@ const NOLOCK = params.has('nolock');   // for testing without grabbing the mouse
 
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, PHONE ? 1.5 : 2));   // phones have tiny pixels: fewer of them keeps it smooth
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -105,7 +106,7 @@ function newGame() {
 // ---------- the upgrade shop ----------
 const UP = {
   fly: {
-    desc: l => l === 0 ? 'Hold Space in the air to flap and fly!' : `You can fly for ${FLY_TIME[l]} seconds.`,
+    desc: l => l === 0 ? `Hold ${touchUI.on ? 'JUMP' : 'Space'} in the air to flap and fly!` : `You can fly for ${FLY_TIME[l]} seconds.`,
     next: l => `Fly for ${FLY_TIME[l + 1]} seconds`,
   },
   ammo: {
@@ -317,7 +318,7 @@ function showMenu() {
   }
   $('menu').insertBefore($('shop'), $('keys'));
   $('quit').classList.remove('hidden');
-  $('quit').textContent = custom?.from === 'editor' ? 'Back to the Level Maker (Esc)' : 'Back to the menu (Esc)';
+  $('quit').innerHTML = (custom?.from === 'editor' ? 'Back to the Level Maker' : 'Back to the menu') + '<span class="onlyKeys"> (Esc)</span>';
   drawShop();
   $('lobby').classList.add('hidden');
   $('menu').classList.remove('hidden');
@@ -327,7 +328,7 @@ function showMenu() {
 }
 
 function lock() {
-  if (NOLOCK) return;
+  if (NOLOCK || touchUI.on) return;   // touch screens have no mouse to grab
   try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* the next click will try again */ }
 }
 
@@ -642,6 +643,8 @@ $('quit').addEventListener('click', toMenu);
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) pause(); });
 addEventListener('blur', pause);
 canvas.addEventListener('mousedown', e => {
+  if (fromTouch()) return;                  // a finger tap, not a mouse click
+  if (touchUI.on) touch.setOn(false);       // a real mouse: put the touch buttons away
   if (mode !== 'play' || game.phase !== 'play') return;
   if (e.button === 0) mouse.clicked = true;
   if (!document.pointerLockElement) lock();
@@ -653,10 +656,16 @@ addEventListener('keydown', e => {
 });
 addEventListener('contextmenu', e => e.preventDefault());
 
+// ---------- touch screens ----------
+const touch = createTouch({ onPause: pause });
+// iPads zoom the page with two fingers unless told not to.
+for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault());
+
 // ---------- in-game display ----------
 let hudCache = {}, toastTimer = 0;
 function setHud(key, value, fn) { if (hudCache[key] !== value) { hudCache[key] = value; fn(value); } }
 function toast(text) {
+  if (touchUI.on) text = text.replace('Click to shoot', 'Tap SHOOT');
   const el = $('toast');
   el.textContent = text;
   el.classList.add('show');
@@ -729,14 +738,17 @@ function frame(now) {
   } else if (wasPressed('Enter') && mode !== 'play' && mode !== 'editor' && !dialogOpen()) play();
 
   if (mode === 'menu') {
+    touch.update(false);
     lobby.update(dt);
     renderer.render(lobby.scene, lobby.camera);
   } else if (mode === 'editor') {
+    touch.update(false);
     editor.update(dt);
     renderer.render(editor.scene, editor.camera);
   } else {
     if (mode !== 'pause') game.update(dt);
     drawHud();
+    touch.update(mode === 'play' && game.phase === 'play', { armed: game.ammo > 0, wings: game.fly >= 0 });
     renderer.render(game.scene, game.camera);
   }
   endFrame();
@@ -749,4 +761,4 @@ requestAnimationFrame(frame);
 
 // handy for testing: index.html?nolock&auto starts playing straight away
 if (params.has('auto')) play();
-window.__pp = { get game() { return game; }, get mode() { return mode; }, get fps() { return fps; }, save, lobby, editor, levels, play, pause, toMenu, openCrate, openEditor, playLevel, showTab, drawLobby, mouse };
+window.__pp = { get game() { return game; }, get mode() { return mode; }, get fps() { return fps; }, save, lobby, editor, levels, touch, play, pause, toMenu, openCrate, openEditor, playLevel, showTab, drawLobby, mouse };

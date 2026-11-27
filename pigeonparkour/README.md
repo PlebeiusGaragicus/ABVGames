@@ -18,6 +18,23 @@ the crows!
 | **Right mouse button** or **Q** (hold) | Aim down the iron sights. You need a pistol first |
 | **Esc** | Pause. Press it again to go back to the menu |
 
+### On an iPad or a phone
+
+The touch buttons show up by themselves on a touch screen, and hide again if
+you press a key on a keyboard.
+
+| Touch | What it does |
+| --- | --- |
+| **Thumb stick** (put your thumb anywhere on the left half) | Walk around |
+| **Drag on the right half** | Look around |
+| **JUMP** | Jump. With the Wings upgrade, keep holding it to fly |
+| **SHOOT** | Shoot the pigeon pistol. It only shows when you have one |
+| **AIM** | Tap to look down the iron sights, tap again to stop. It only shows when you have a pistol |
+| **❚❚** (top right) | Pause. The pause screen has "Back to the menu" |
+
+The shop, skins and Level Maker lists scroll with a finger. It works in both
+portrait and landscape.
+
 - Crows chase you. **Two pecks and you are out.** A red "CROW!" tag shows
   where one is coming from.
 - **Pigeon pistols** float on little side clouds. A pistol holds 1 shot. Zap a
@@ -86,6 +103,9 @@ In build mode:
 - **+ Crow** drops a crow into the sky. **Drag** a crow to put it anywhere,
   and use Higher and Lower to set how high it flies. In the game it flies in a
   small loop around that spot until it sees you.
+- On a touch screen: **tap empty sky** for a new cloud, **drag** a cloud or
+  crow to move it, **drag the sky** to move the view and **pinch** to zoom.
+  The buttons do everything the keys do.
 - **W A S D** moves the view and scrolling zooms. Keys also work on the picked
   cloud: **R / F** higher and lower, **E / Q** bigger and smaller, **X**
   removes it, **Ctrl+Z** undoes.

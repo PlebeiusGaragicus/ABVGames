@@ -1,4 +1,4 @@
-import { THREE, keys, wasPressed, mouse, axisX, axisY, lookX, lookY, edgeLook, clamp, wrapAngle, rand, sfx, jingle, mulberry } from './common.js';
+import { THREE, TOUCH_DEVICE, touchUI, keys, wasPressed, mouse, axisX, axisY, lookX, lookY, edgeLook, clamp, wrapAngle, rand, sfx, jingle, mulberry } from './common.js';
 import { KIND_NAMES, SLIDE, LIFT, CROW_UP, BOUNCE_V, ZOOM_X } from './levels.js';
 import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makeWeapon, makeRocket, makeFlash, makeBread, makeNest, makeFlag, makeTrampoline, makeSpeedPad, makeRainbow, makeSky, SKY_LOW } from './models.js';
 
@@ -99,7 +99,7 @@ export function createGame(opts) {
   scene.add(new THREE.HemisphereLight(0xffffff, 0x7fa2e0, 1.4));
   const sun = new THREE.DirectionalLight(0xfffaf0, 1.9);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(TOUCH_DEVICE ? 1024 : 2048);   // iPads and phones get a lighter shadow
   Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 220 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.0006;
@@ -533,7 +533,8 @@ export function createGame(opts) {
     if (P.jumpBuf > 0 && P.coyote > 0) {
       P.vel.y = JUMP_V * (P.giant > 0 ? 1.12 : 1); P.grounded = false; P.ground = null; P.coyote = 0; P.jumpBuf = 0;
       sfx(520, 0.12, 'square', 0.05, 260);
-    } else if (wantJump && !P.grounded && P.flyE > 0) {
+    } else if ((wantJump || (touchUI.on && holdFly && P.vel.y < 0)) && !P.grounded && P.flyE > 0) {
+      // (on a touch screen, keep holding JUMP and you start flying at the top of the jump)
       P.flapping = true;
     }
     if (!holdFly || P.flyE <= 0 || P.grounded) P.flapping = false;
@@ -827,7 +828,9 @@ export function createGame(opts) {
       cam.target.lerp(tmp.set(P.pos.x, P.pos.y + 1.7 * P.size, P.pos.z), 1 - Math.exp(-16 * dt));
     // The view stretches wide while you zoom, so it feels fast.
     const a = P.ads * P.ads * (3 - 2 * P.ads);
-    const wide = P.zoom > 0 && phase === 'play' ? 76 : 62, fov = wide + (ADS_FOV - wide) * a;
+    // A tall screen (a phone held upright) sees a bit more, so the view is not too narrow.
+    const base = camera.aspect < 0.9 ? 76 : 62;
+    const wide = P.zoom > 0 && phase === 'play' ? base + 14 : base, fov = wide + (ADS_FOV - wide) * a;
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, (a > 0 ? 18 : 6) * dt); camera.updateProjectionMatrix(); }
     const cp = Math.cos(cam.pitch), dist = (phase === 'intro' ? 9 : 6.8) * (0.5 + 0.5 * P.size);
     cam.dir.set(Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), Math.cos(cam.yaw) * cp);
