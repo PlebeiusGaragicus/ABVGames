@@ -13,4 +13,4 @@ echo "== sending"
 rsync -rlz --delete --chmod=D755,F644 -e 'ssh -o BatchMode=yes -o ConnectTimeout=20' \
   "$ROOT/server" "$ROOT/client" "$ROOT/web" "$ROOT/bin" "$ROOT/package.json" "$HOST:abvserver/"
 echo "== restarting"
-ssh -o BatchMode=yes "$HOST" 'chmod +x abvserver/bin/* && systemctl --user daemon-reload && systemctl --user enable abvserver >/dev/null 2>&1; systemctl --user restart abvserver && sleep 1 && curl -fsS http://127.0.0.1:4790/ && echo'
+ssh -o BatchMode=yes "$HOST" 'chmod +x abvserver/bin/* && systemctl --user daemon-reload && systemctl --user enable abvserver >/dev/null 2>&1; systemctl --user restart abvserver && sleep 1 && abvserver/bin/abvserver list | head -1'

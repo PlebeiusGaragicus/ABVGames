@@ -1,33 +1,52 @@
 #!/bin/bash
-# One-time setup of a fresh Debian 12 or Ubuntu 24.04 VPS for ABV Games.
+# One-time setup of a Debian 12 or Ubuntu 24.04 VPS for ABV Games. The VPS
+# may already run other websites: their Caddy config, firewall and programs
+# are left alone. ABV Games gets its own Caddy file in /etc/caddy/conf.d/.
 # Run it as root on the VPS, from the dev laptop:
 #
-#   ssh root@<vps> 'bash -s' -- games.example.com play.example.com < abvserver/deploy/setup-vps.sh
+#   ssh root@<vps> 'bash -s' -- example.com play.example.com < abvserver/deploy/setup-vps.sh
 #
-# The two names must already point at the VPS in DNS, and both must sit under
-# the same domain (games.example.com and play.example.com share example.com,
-# which is what passkeys are tied to).
+# The first name is the gallery, the second is where the games are served.
+# Both must already point at the VPS in DNS, and the second must be under the
+# first (play.example.com) or both under one domain (games.example.com and
+# play.example.com). That shared domain is what passkeys are tied to.
 #
 # What it does:
-#   - installs Caddy (web server, gets HTTPS certificates by itself), Node.js and rsync
+#   - installs Caddy (web server, gets HTTPS certificates by itself), Node.js and
+#     rsync, unless they are there already
 #   - adds 1 GB of swap (small VPS plans need it)
 #   - makes a user "abv" who owns the website files and runs the game server,
 #     and lets the root SSH keys log in as abv too
-#   - writes the Caddy config for the two names, the game server's config and
-#     a systemd user service for it
-#   - opens only SSH, HTTP and HTTPS in the firewall
-# It is safe to run again; it rewrites the configs it owns.
+#   - writes /etc/caddy/conf.d/abvgames.caddy for the two names (and adds one
+#     "import conf.d/*.caddy" line to the main Caddyfile if it has none), the
+#     game server's config and a systemd user service for it
+#   - opens HTTP and HTTPS if a firewall (ufw) is on; it never turns one on
+# It is safe to run again; it rewrites only the files it owns. If Caddy does
+# not accept the new config, the old one is put back.
 set -euo pipefail
 GAMES="${1:?Usage: setup-vps.sh <gallery name, like games.example.com> <games name, like play.example.com>}"
 PLAY="${2:?Usage: setup-vps.sh <gallery name> <games name>}"
-RP="${GAMES#*.}"
-case "$PLAY" in *."$RP") ;; *) echo "$PLAY is not under $RP. Both names must share one domain." >&2; exit 1 ;; esac
+PORT="${ABV_PORT:-4790}"
+case "$PLAY" in
+  *."$GAMES") RP="$GAMES" ;;                     # abvgames.online + play.abvgames.online
+  *) RP="${GAMES#*.}"
+     case "$PLAY" in *."$RP") ;; *) echo "$PLAY and $GAMES must share one domain." >&2; exit 1 ;; esac ;;
+esac
 [ "$(id -u)" = 0 ] || { echo "Run this as root." >&2; exit 1; }
 
 echo "== packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -y -q caddy nodejs rsync ufw curl
+need=""
+command -v caddy >/dev/null || need="$need caddy"
+command -v node >/dev/null || need="$need nodejs"
+command -v rsync >/dev/null || need="$need rsync"
+command -v curl >/dev/null || need="$need curl"
+[ -z "$need" ] || apt-get install -y -q $need
+systemctl list-unit-files caddy.service >/dev/null 2>&1 || { echo "Caddy is installed but not as the caddy service. Set it up by hand (see the end of this script)." >&2; exit 1; }
+if ss -ltnp | grep -q ":$PORT "; then
+  ss -ltnp | grep ":$PORT " | grep -q node || { echo "Port $PORT is taken by something else. Run again with ABV_PORT=<free port>." >&2; exit 1; }
+fi
 node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)' || { echo "Node.js 18 or newer is needed." >&2; exit 1; }
 
 echo "== swap"
@@ -54,6 +73,7 @@ install -d -m 700 -o abv -g abv /home/abv/.local /home/abv/.local/share "$DATA"
 cat > "$DATA/config.json" <<EOF
 {
   "name": "ABV Games",
+  "port": $PORT,
   "open": false,
   "trustProxy": true,
   "origins": ["https://$GAMES", "https://$PLAY", "null"],
@@ -80,7 +100,12 @@ EOF
 chown abv:abv /home/abv/.config/systemd/user/abvserver.service
 
 echo "== Caddy"
-cat > /etc/caddy/Caddyfile <<EOF
+install -d /etc/caddy/conf.d
+SNIP=/etc/caddy/conf.d/abvgames.caddy
+BACKUP="$(mktemp -d)"
+cp -a /etc/caddy/Caddyfile "$BACKUP/" 2>/dev/null || true
+[ -e "$SNIP" ] && cp -a "$SNIP" "$BACKUP/"
+cat > "$SNIP" <<EOF
 # Written by abvserver/deploy/setup-vps.sh
 
 # The gallery, the admin page and the game server.
@@ -88,7 +113,7 @@ $GAMES {
 	encode zstd gzip
 	@server path /ws /admin /admin.js /abv-core.js /abv-net.js /abv-lobby.js
 	handle @server {
-		reverse_proxy 127.0.0.1:4790
+		reverse_proxy 127.0.0.1:$PORT
 	}
 	handle {
 		root * /srv/abvgames/games
@@ -115,15 +140,24 @@ $PLAY {
 	}
 }
 EOF
-caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
+touch /etc/caddy/Caddyfile
+grep -Eq '^[[:space:]]*import[[:space:]]+(/etc/caddy/)?conf\.d/' /etc/caddy/Caddyfile || printf '\n# ABV Games (and any other site files in conf.d)\nimport conf.d/*.caddy\n' >> /etc/caddy/Caddyfile
+if ! caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>"$BACKUP/err"; then
+  cat "$BACKUP/err" >&2
+  cp -a "$BACKUP/Caddyfile" /etc/caddy/Caddyfile 2>/dev/null || true
+  if [ -e "$BACKUP/abvgames.caddy" ]; then cp -a "$BACKUP/abvgames.caddy" "$SNIP"; else rm -f "$SNIP"; fi
+  echo "Caddy did not accept the new config, so the old one is back. Nothing else changed in Caddy." >&2
+  exit 1
+fi
 systemctl enable --now caddy >/dev/null 2>&1 || true
 systemctl reload caddy
 
 echo "== firewall"
-ufw allow OpenSSH >/dev/null
-ufw allow 80/tcp >/dev/null
-ufw allow 443 >/dev/null
-ufw --force enable >/dev/null
+if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
+  ufw allow 80/tcp >/dev/null && ufw allow 443 >/dev/null && echo "opened 80 and 443 in ufw"
+else
+  echo "no active ufw firewall; nothing changed (make sure ports 80 and 443 are open)"
+fi
 
 echo
 echo "Done. Next, from the dev laptop:"
