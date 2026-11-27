@@ -1,0 +1,12 @@
+{
+  "name": "Pocket Chess",
+  "tagline": "Chess on a garden table. Play a friend on another screen, the robot, or someone next to you.",
+  "emoji": "♟️",
+  "color": "#3ddc84",
+  "kind": "web",
+  "launch": ["bin/pocketchess"],
+  "icon": "app/pocketchess.svg",
+  "screenshot": "screenshot.png",
+  "wmClass": "chrome-__home_satoshi_Games_pocketchess_index.html-Default",
+  "keywords": ["chess", "board", "online", "multiplayer", "robot", "two players"]
+}

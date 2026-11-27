@@ -60,8 +60,11 @@ function hostNewGame() {
   const names = {};
   for (const p of room.players) names[p.id] = { name: p.name, avatar: p.avatar };
   wantStart = false;
+  // Sequence numbers only ever go up. With nothing to count on from, start from the clock, so a board made by a
+  // host that lost its memory still beats any older board another player may be holding.
+  const seq = Math.max(prev?.seq || 0, Math.floor(Date.now() / 1000)) + 1;
   show(newGame({ white, black: white === a ? b : a, names, tally: rematch ? { ...prev.tally } : {}, draws: rematch ? prev.draws : 0,
-    game: (prev?.game || 0) + 1, seq: (prev?.seq || 0) + 1 }));
+    game: (prev?.game || 0) + 1, seq }));
   broadcast();
 }
 
@@ -76,7 +79,7 @@ function acceptOnline(state) {
 }
 
 net.on('msg', (d, from) => {
-  if (!d || typeof d !== 'object' || !net.room) return;
+  if (!d || typeof d !== 'object' || !net.room || net.room.game !== net.game) return;
   if (d.a === 'move') {                      // a player asks the host to move
     if (!net.isHost || !online) return;
     const color = online.white === from ? 'w' : online.black === from ? 'b' : null;
@@ -92,6 +95,9 @@ net.on('msg', (d, from) => {
 });
 
 net.on('room', room => {
+  // A player key keeps its seat for a little while after a game window closes, and the server hands that seat
+  // back whichever ABV game connects next. A room that belongs to another game is of no use here: leave it.
+  if (room && room.game !== net.game) return void net.leave();
   if (!room) {                               // we left, were removed, or the room closed
     const was = mode === 'online';
     online = null; wantStart = false;
@@ -109,7 +115,8 @@ net.on('room', room => {
     // Whoever is host now carries on from the newest state. Everyone else tells the host what they have.
     if (net.isHost) broadcast(); else net.send({ a: 'state', state: online }, room.host);
   }
-  if (wantStart && net.isHost && mode === 'online' && (!online || online.result)) hostNewGame();   // the host vanished right at Start
+  if (wantStart && mode === 'online' && room.players.length < 2) { wantStart = false; lobby.open(); }   // nobody left to play with
+  else if (wantStart && net.isHost && mode === 'online' && (!online || online.result)) hostNewGame();   // the host vanished right at Start
   refresh();
 });
 
@@ -297,15 +304,16 @@ function drawCard(card, color) {
   const turn = !S.result && S.turn === color;
   card.className = 'pcard' + (turn ? ' active' : '') + (info.away || info.gone ? ' away' : '');
   const who = el('div', 'who'), sub = el('div', 'sub'), taken = el('div', 'taken');
-  const you = mode === 'online' && info.id === myId() ? ' (you)' : '';
-  sub.append(el('span', 'chip ' + color), color === 'w' ? 'White' : 'Black', el('span', 'wins', '🏆 ' + (S.tally[info.id] || 0)));
+  sub.append(el('span', 'chip ' + color), color === 'w' ? 'White' : 'Black');
+  if (mode === 'online' && info.id === myId()) sub.append(el('span', 'you', 'you'));
+  sub.append(el('span', 'wins', '🏆 ' + (S.tally[info.id] || 0)));
   for (const p of [...S.captured[color]].sort((x, y) => VALUE[y.toLowerCase()] - VALUE[x.toLowerCase()])) {
     taken.append(pieceIcon(p));
   }
   let lead = 0;
   for (const p of S.board) if (p) lead += (colorOf(p) === color ? 1 : -1) * VALUE[p.toLowerCase()];
   if (lead > 0) taken.append(el('span', 'plus', '+' + lead));
-  who.append(el('div', 'name', info.name + you), sub, taken);
+  who.append(el('div', 'name', info.name), sub, taken);
   card.replaceChildren(el('div', 'face', info.avatar), who);
 }
 function overText() {
@@ -359,7 +367,7 @@ function refresh() {
   ui.over.classList.toggle('hidden', !showOver);
   if (showOver) {
     const t = overText(), a = playerInfo(S.white), b = playerInfo(S.black);
-    ui.over.className = t.cls;
+    ui.over.className = t.cls + (t.title.length > 18 ? ' long' : '');
     ui.over.querySelector('h2').textContent = t.title;
     const score = `🏆 ${a.name} ${S.tally[a.id] || 0} – ${S.tally[b.id] || 0} ${b.name}` + (S.draws ? ` · draws ${S.draws}` : '');
     ui.over.querySelector('p').textContent = (t.sub ? t.sub + ' ' : '') + score;
@@ -381,7 +389,7 @@ function layout() {
       const y0 = Math.max(topBox.bottom || 100, overBox ? overBox.bottom : 0) + 6, y1 = (botBox.top || H - 90) - 6;
       safe = { x: 4, y: y0, w: W - 8, h: y1 - y0 };
     } else {
-      const x0 = 260, y0 = overBox ? overBox.bottom + 6 : 54;
+      const x0 = 260, y0 = overBox ? overBox.bottom + 6 : ui.notice.textContent ? 98 : 54;
       safe = { x: x0, y: y0, w: W - x0 - 14, h: H - y0 - 10 };
     }
     ui.hud.style.setProperty('--cx', narrow ? '50%' : `${safe.x + safe.w / 2}px`);

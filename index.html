@@ -49,6 +49,7 @@
   .pcard .chip { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; box-sizing: border-box; display: inline-block; }
   .chip.w { background: #fffaf0; } .chip.b { background: #343963; }
   .pcard .wins { margin-left: auto; font-weight: 800; color: #ffd23f; }
+  .pcard .you { background: #3ddc84; color: #0b1030; border-radius: 8px; padding: 0 7px; font-size: 12px; font-weight: 800; }
   .pcard .taken { height: 24px; display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
   .pc { display: inline-block; width: 21px; height: 21px; flex: none; }
   .pc svg { width: 100%; height: 100%; display: block; stroke-width: 1.3; stroke-linejoin: round; paint-order: stroke; }
@@ -67,13 +68,19 @@
   #tools { position: absolute; top: 10px; right: 12px; display: flex; gap: 8px; }
   #tools button { background: #0b1030d0; border-radius: 14px; padding: 7px 12px; font-size: 16px; font-weight: 700; }
   #tools button:hover { background: #2a3270; }
-  #help { position: absolute; top: 58px; right: 12px; width: 150px; font-size: 14px; line-height: 1.35; background: #0b103099;
-    border-radius: 12px; padding: 7px 11px; }
-  #over { position: absolute; top: 10px; left: var(--cx); transform: translateX(-50%); width: max-content;
-    max-width: min(520px, calc(100vw - 600px)); background: #0b1030ee; border-radius: 22px; padding: 10px 22px 14px; text-align: center;
+  #help { position: absolute; left: 12px; bottom: 110px; width: 236px; box-sizing: border-box; font-size: 14px; line-height: 1.35;
+    background: #0b103099; border-radius: 12px; padding: 7px 11px; }
+  #over { position: absolute; top: 10px; left: var(--cx); transform: translateX(-50%); width: max-content; box-sizing: border-box;
+    max-width: 520px; background: #0b1030ee; border-radius: 22px; padding: 10px 22px 14px; text-align: center;
     box-shadow: 0 8px 0 #0006; border: 3px solid #ffd23f; }
   #over h2 { margin: 0; font-size: clamp(26px, 4.2vw, 46px); line-height: 1.15; }
+  #over.long h2 { font-size: clamp(22px, 2.5vw, 31px); }
   #over.win h2 { color: #ffd23f; } #over.lose h2 { color: #ff9c8f; }
+  @media (max-width: 1240px) {   /* small windows: the turn sits next to the cards and the banner goes under the buttons */
+    #over { top: 54px; max-width: min(520px, calc(100vw - 290px)); }
+    #status { left: 260px; transform: none; max-width: calc(100vw - 480px); overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
+    #tools kbd { display: none; }
+  }
   #over p { margin: 2px 0 8px; font-size: 17px; }
   #over .row { display: flex; gap: 10px; justify-content: center; }
   .go { background: linear-gradient(160deg, #3ddc84, #18a85a); border-radius: 16px; padding: 9px 22px; font-size: 21px; font-weight: 800;
@@ -102,13 +109,13 @@
     .pcard .taken { width: 100%; height: 20px; }
     .pcard .pc { width: 18px; height: 18px; }
     #cardTop { top: 52px; } #cardBot { bottom: 34px; }
-    #status { left: 8px; transform: none; font-size: 17px; top: 8px; padding: 6px 12px; max-width: calc(100vw - 190px); overflow: hidden; text-overflow: ellipsis; }
+    #status { left: 8px; font-size: 17px; top: 8px; padding: 6px 12px; max-width: calc(100vw - 190px); }
     #tools { top: 8px; right: 8px; gap: 6px; }
     #tools button { padding: 7px 9px; font-size: 15px; }
     #tools kbd { display: none; }
-    #help { top: auto; bottom: 6px; left: 8px; right: 8px; width: auto; text-align: center; padding: 3px 8px; font-size: 13px; background: none; }
+    #help { bottom: 6px; left: 8px; right: 8px; width: auto; text-align: center; padding: 3px 8px; font-size: 13px; background: none; }
     #help br { display: none; }
-    #notice { top: 50%; left: 50%; }
+    #notice { top: 120px; left: 50%; font-size: 16px; }
     #over { left: 50%; top: 136px; max-width: calc(100vw - 40px); padding: 8px 16px 12px; }
     #promo { left: 50%; }
   }
@@ -127,7 +134,7 @@
     <button id="btnFlip" title="Turn the board around">🔄</button>
     <button id="btnSound" title="Sound">🔊</button>
   </div>
-  <div id="help">👆 Tap a piece,<br> then tap where it should go.</div>
+  <div id="help">👆 Tap a piece, then tap<br> where it should go.</div>
   <div id="over" class="hidden">
     <h2></h2>
     <p></p>

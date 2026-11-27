@@ -286,7 +286,7 @@ export function createView(canvas) {
   const size = { w: 1, h: 1 };
   let safe = { x: 0, y: 0, w: 1, h: 1 };
   const fitTo = { dist: 16, x: 0, y: 0 }, cam = { dist: 16, x: 0, y: 0, angle: 0, mix: 1, first: true };
-  let menu = true, wantAngle = 0;
+  let menu = true, wantAngle = 0, sunAngle = 0;
   const probe = new THREE.PerspectiveCamera(FOV, 1, 0.5, 500), v = new THREE.Vector3();
   const BOUNDS = [];
   for (const x of [-4.65, 4.65]) for (const z of [-4.65, 4.65]) BOUNDS.push([x, -0.3, z], [x * 0.82, 1.75, z * 0.82]);
@@ -431,12 +431,17 @@ export function createView(canvas) {
       const k = 1 - Math.exp(-dt * 6);
       cam.mix += ((menu ? 1 : 0) - cam.mix) * (1 - Math.exp(-dt * 4));
       if (Math.abs((menu ? 1 : 0) - cam.mix) < 0.002) cam.mix = menu ? 1 : 0;
-      if (menu) cam.angle += dt * 0.1;
-      else {
-        let diff = (wantAngle - cam.angle) % (Math.PI * 2);
+      const turnTo = (from, to) => {
+        let diff = (to - from) % (Math.PI * 2);
         if (diff > Math.PI) diff -= Math.PI * 2;
         if (diff < -Math.PI) diff += Math.PI * 2;
-        cam.angle += diff * k;
+        return from + diff * k;
+      };
+      if (menu) cam.angle += dt * 0.1;
+      else {
+        cam.angle = turnTo(cam.angle, wantAngle);
+        sunAngle = turnTo(sunAngle, wantAngle);   // the sun stays over the player's shoulder, so both colors see lit pieces
+        sun.position.set(Math.sin(sunAngle + 0.72) * 10.6, 17, Math.cos(sunAngle + 0.72) * 10.6);
       }
       cam.dist += (fitTo.dist - cam.dist) * k;
       cam.x += (fitTo.x - cam.x) * k;
@@ -481,7 +486,7 @@ export function createView(canvas) {
         b.scale.setScalar(u.size * Math.min(1, u.life / u.max * 2.5));
       }
       checkPulse += dt * 5;
-      if (checkMark.visible) checkMark.material.opacity = 0.55 + 0.25 * Math.sin(checkPulse);
+      if (checkMark.visible) checkMark.material.opacity = 0.7 + 0.2 * Math.sin(checkPulse);
     },
     render() { renderer.render(scene, camera); },
   };
