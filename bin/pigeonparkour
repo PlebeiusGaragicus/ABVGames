@@ -35,5 +35,5 @@ trap 'restore; [ -z "$ROBOT" ] || kill "$ROBOT" 2>/dev/null || true' EXIT
 trap 'exit 130' INT TERM HUP
 
 chromium --user-data-dir="$PROFILE" \
-  --allow-file-access-from-files --no-first-run --no-default-browser-check \
+  --allow-file-access-from-files --disable-extensions --no-first-run --no-default-browser-check \
   --app="file://$ROOT/index.html" "$@"
