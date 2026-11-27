@@ -1,0 +1,12 @@
+{
+  "name": "Crazy Eights",
+  "tagline": "The classic card game. Play 2 to 4 friends online, or beat the robots.",
+  "emoji": "🃏",
+  "color": "#e6452f",
+  "kind": "web",
+  "launch": ["bin/crazyeights"],
+  "icon": "app/crazyeights.svg",
+  "screenshot": "screenshot.png",
+  "wmClass": "chrome-__home_satoshi_Games_crazyeights_index.html-Default",
+  "keywords": ["cards", "crazy eights", "eights", "multiplayer", "online", "friends"]
+}
