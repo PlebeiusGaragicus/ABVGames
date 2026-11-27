@@ -106,6 +106,12 @@ game also needs:
 - Sound effects. Generated WebAudio blips are fine, like `carland/src/common.js`.
 - Something to win or lose, a score, and a "play again" option.
 - A smooth framerate on this laptop.
+- **It works on iPads and phones too.** The games go on a website, so every
+  game needs touch controls that show up only on touch screens (a thumb
+  stick on the left, big buttons on the right, an on-screen Menu button
+  because there is no Esc key), no page scrolling or zooming while playing,
+  sound that starts on the first tap, and a layout that fits both portrait
+  and landscape. Set `"touch": true` in `abvgames.json` once it does.
 
 Before you call something done, launch it and look at it. Take a screenshot
 of the window with `grim` and check that it renders and plays.
