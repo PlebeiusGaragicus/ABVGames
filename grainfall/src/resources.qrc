@@ -1,0 +1,17 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="MaterialButton.qml">MaterialButton.qml</file>
+        <file alias="MaterialSwatch.qml">MaterialSwatch.qml</file>
+        <file alias="PanelSection.qml">PanelSection.qml</file>
+        <file alias="PanelButton.qml">PanelButton.qml</file>
+        <file alias="HelpOverlay.qml">HelpOverlay.qml</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/da.json">i18n/da.json</file>
+        <file alias="i18n/de.json">i18n/de.json</file>
+        <file alias="i18n/es.json">i18n/es.json</file>
+        <file alias="i18n/fr.json">i18n/fr.json</file>
+        <file alias="i18n/pt.json">i18n/pt.json</file>
+        <file alias="i18n/ja.json">i18n/ja.json</file>
+    </qresource>
+</RCC>
