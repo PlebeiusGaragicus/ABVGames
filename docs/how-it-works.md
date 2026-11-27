@@ -4,10 +4,10 @@
  The laptop (the workshop)                         The VPS (the live website)
  ─────────────────────────                         ──────────────────────────
  ABVGames app                                      Caddy (HTTPS)
-   kids ask for games and changes                   games.example.com  gallery, game pages
+   kids ask for games and changes                   example.com  gallery, game pages
    Claude Code builds and tests them   ─Publish─►   play.example.com   the games
-   the grown-up picks what goes live   (rsync/SSH)  games.example.com/ws     multiplayer server
-                                                    games.example.com/admin  players page
+   the grown-up picks what goes live   (rsync/SSH)  example.com/ws     multiplayer server
+                                                    example.com/admin  players page
 ```
 
 ## Two machines, two jobs
@@ -31,11 +31,11 @@ Where it goes is set in `~/.config/abvgames/website.json` on the laptop:
 
 ```json
 {
-  "ssh": "abv@games.example.com",
+  "ssh": "abv@example.com",
   "dir": "/srv/abvgames",
-  "games": "https://games.example.com/",
+  "games": "https://example.com/",
   "play": "https://play.example.com/",
-  "server": "wss://games.example.com/ws"
+  "server": "wss://example.com/ws"
 }
 ```
 
@@ -54,7 +54,7 @@ Without that file, ABVGames builds a preview you can open on the laptop.
   ID, Touch ID or the device PIN). Games started on the laptop use a Nostr key
   file instead, because passkeys need a real web address.
 - **Invite only.** A new passkey can only *ask to join*. The admin lets them
-  in on `games.example.com/admin`.
+  in on `example.com/admin`.
 - **Names are picked, not typed** ("BraveOtter"), and there is no chat.
 
 ## Why the games have their own address

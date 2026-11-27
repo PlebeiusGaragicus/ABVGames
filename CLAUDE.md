@@ -27,6 +27,7 @@ Each game has its own folder here, and kids may ask for more games.
 | **Car Soccer** | `carland/` | 2 vs 2 soccer with boosting, jumping cars, against robots or friends online (it used to be called Carland) | three.js web game, multiplayer |
 | **School Hide & Seek** | `hideseek/` | Be the seeker or the hider in a big blocky school | three.js web game |
 | **Pigeon Parkour** | `pigeonparkour/` | A pigeon hops across clouds, dodges crows, buys upgrades and skins, and has a Level Maker | three.js web game |
+| **Cobbler 1500** | `cobbler/` | Village life in the year 1500: run a shop, talk to villagers, win sword fights in the tournament | three.js web game |
 | **Pocket Chess** | `pocketchess/` | Simple 3D chess: play a friend online, a robot, or two players on one screen | three.js web game, multiplayer |
 | **Crazy Eights** | `crazyeights/` | The classic card game for 2 to 4 players online, or against robots | three.js web game, multiplayer |
 

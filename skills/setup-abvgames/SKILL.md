@@ -27,7 +27,7 @@ human, and is the reference for exact commands.
 Ask for, and write down:
 
 1. **The domain** (for example `example.com`), and which names to use. The
-   default is `games.<domain>` for the gallery and `play.<domain>` for the
+   default is `<domain>` for the gallery and `play.<domain>` for the
    games. Both must be under the same domain.
 2. **The VPS**: its IP address, and that it runs Debian 12 or Ubuntu 24.04. If
    they have none, suggest the smallest plan from any provider (1 CPU, 1 GB,
@@ -61,7 +61,7 @@ Ask them to add an **A record** for each of the two names, pointing at the VPS
 address (and AAAA records if the VPS has IPv6). Then wait until both resolve:
 
 ```sh
-dig +short games.example.com
+dig +short example.com
 dig +short play.example.com
 ```
 
@@ -71,16 +71,23 @@ Both must print the VPS address before Step 3, or HTTPS certificates fail.
 
 1. `ssh root@<ip> true` must work without a password. If it doesn't, fix the
    SSH key first.
-2. Read `abvserver/deploy/setup-vps.sh` and summarise what it does for the
+2. Ask whether the VPS already runs other websites or services. If it does,
+   look first: `ssh root@<ip> 'cat /etc/caddy/Caddyfile; ls /etc/caddy; ss -ltnp'`.
+   The script only adds `/etc/caddy/conf.d/abvgames.caddy` and one import
+   line, puts the old config back if Caddy rejects the new one, never turns a
+   firewall on, and needs port 4790 free (or `ABV_PORT=<port>` in front of
+   `bash -s`). If Caddy there runs in Docker or another web server owns ports
+   80 and 443, stop and work out a plan with the person instead.
+3. Read `abvserver/deploy/setup-vps.sh` and summarise what it does for the
    person. Then, with their OK:
 
    ```sh
-   ssh root@<ip> 'bash -s' -- games.example.com play.example.com < ~/Games/abvserver/deploy/setup-vps.sh
-   ~/Games/abvserver/bin/deploy abv@games.example.com
+   ssh root@<ip> 'bash -s' -- example.com play.example.com < ~/Games/abvserver/deploy/setup-vps.sh
+   ~/Games/abvserver/bin/deploy abv@example.com
    ```
 
-3. Check: `curl -sI https://games.example.com/` answers (a "Coming soon" page
-   until the first publish), and `curl -s https://games.example.com/admin`
+4. Check: `curl -sI https://example.com/` answers (a "Coming soon" page
+   until the first publish), and `curl -s https://example.com/admin`
    returns HTML.
 
 ## Step 4: publishing
@@ -88,24 +95,24 @@ Both must print the VPS address before Step 3, or HTTPS certificates fail.
 Write `~/.config/abvgames/website.json` (the format is in `docs/setup.md`)
 with their names. In ABVGames, open a game and press **Put it on the website**,
 or ask which games they want online. Check the *On the website* panel says it
-worked, then open `https://games.example.com/` together. Desktop-only games
+worked, then open `https://example.com/` together. Desktop-only games
 (`"kind": "native"`) cannot go on the website.
 
 ## Step 5: the first admin
 
 The admin is the person, signed in with a passkey:
 
-1. They open `https://games.example.com/admin` on the device they will use
+1. They open `https://example.com/admin` on the device they will use
    most (a phone is fine) and press **Make a passkey for a new admin**.
 2. The page shows a command like `abvserver admin passkey:pk…`. Run it for
-   them: `ssh abv@games.example.com abvserver/bin/abvserver admin passkey:pk…`
+   them: `ssh abv@example.com abvserver/bin/abvserver admin passkey:pk…`
 3. The page turns into the admin page by itself. Explain: kids who press
    *Play online* in a game make a passkey and *ask to join*; the request shows
    up here, and **Let in** lets them play.
 
 ## Step 6: finish
 
-- Optional: `echo wss://games.example.com/ws > ~/.config/abvgames/server`
+- Optional: `echo wss://example.com/ws > ~/.config/abvgames/server`
   lets the laptop's games join online games with players on the website.
 - Optional: their own GitHub copy: fork the repo, then
   `echo <their repo url> > ~/.config/abvgames/publish-remote` and
