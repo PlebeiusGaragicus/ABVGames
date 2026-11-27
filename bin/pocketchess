@@ -1,0 +1,5 @@
+#!/bin/sh
+# Opens Pocket Chess. ABV_PLAYER=2 bin/pocketchess opens a second player.
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
+exec "$ROOT/../abvserver/bin/play" "$ROOT" pocketchess "$@"
