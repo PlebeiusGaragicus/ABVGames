@@ -8,14 +8,26 @@ const cur = { x: CW / 2, y: CH / 2 };
 
 export function initMini(canvas) {
   cv = canvas; cv.width = CW * 2; cv.height = CH * 2; g = cv.getContext('2d'); g.scale(2, 2);
+  // The mouse, or a finger: the first finger on the screen moves your hand, and any tap is a hit.
+  const lastX = new Map();
+  const aim = e => {
+    const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * CW, y = (e.clientY - r.top) / r.height * CH;
+    if (x > -60 && x < CW + 60 && y > -60 && y < CH + 60) { cur.x = clamp(x, 0, CW); cur.y = clamp(y, 0, CH); }
+  };
   addEventListener('pointermove', e => {
     if (!active) return;
-    const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * CW, y = (e.clientY - r.top) / r.height * CH;
-    mdx += Math.abs(e.movementX || 0);
-    if (x > -60 && x < CW + 60 && y > -60 && y < CH + 60) { cur.x = clamp(x, 0, CW); cur.y = clamp(y, 0, CH); }
+    const lx = lastX.get(e.pointerId); lastX.set(e.pointerId, e.clientX);
+    mdx += e.pointerType === 'mouse' ? Math.abs(e.movementX || 0) : lx === undefined ? 0 : Math.abs(e.clientX - lx);
+    if (e.isPrimary) aim(e);
   });
-  addEventListener('pointerdown', () => { if (active) { mouseDown = true; clicked = true; } });
-  addEventListener('pointerup', () => { mouseDown = false; });
+  addEventListener('pointerdown', e => {
+    lastX.set(e.pointerId, e.clientX);
+    if (!active) return;
+    if (e.pointerType !== 'mouse' && e.isPrimary) aim(e);      // a finger jumps straight to where it lands
+    mouseDown = true; clicked = true;
+  });
+  const up = e => { lastX.delete(e.pointerId); if (e.isPrimary || e.pointerType === 'mouse') mouseDown = false; };
+  addEventListener('pointerup', up); addEventListener('pointercancel', up);
 }
 export const miniActive = () => !!active;
 export function stopMini() { active = null; }

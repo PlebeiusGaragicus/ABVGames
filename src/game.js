@@ -1,6 +1,6 @@
 // Cobbler 1500: the rules of the day, for whichever villager you play.
 // Chores, customers, the work of your trade, shopping, and sleep. Everybody you are not playing is a bot.
-import { THREE, keys, wasPressed, endFrame, axisX, axisY, clamp, lerp, rand, pick, wrapAngle,
+import { THREE, keys, wasPressed, endFrame, axisX, axisY, pressKey, releaseKey, clamp, lerp, rand, pick, wrapAngle,
   sfx, noise, jingle, box, cyl, put, makePerson, animPerson, LOOKS } from './common.js';
 import { buildWorld, makeShoe, MARKET } from './world.js';
 import { groundY, fadeForest, WORLD } from './kit.js';
@@ -12,6 +12,8 @@ import { buildPeople, adopt, unadopt, emote, customerVoice, MOODS, VOICES } from
 import { ACTORS, addActor, dropActor } from './actors.js';
 import { voiceTest, animalSound } from './voice.js';
 import { NODES, EDGES, SPOT } from './nav.js';
+import { makeWalker } from './walkto.js';
+import { touch, initTouch, touchContext, touchUse, touchText } from './touch.js';
 
 const $ = id => document.getElementById(id);
 const HOUR_SEC = 24;                 // one game hour lasts this many real seconds
@@ -29,10 +31,14 @@ const TESTING = 'go' in hash || 'selftest' in hash;      // test runs never touc
 // ---------- scene ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+initTouch();
+// Phones get fewer pixels and a smaller shadow map, so they stay smooth.
+const PHONE = touch.on && Math.min(screen.width, screen.height) < 600;
+renderer.setPixelRatio(Math.min(devicePixelRatio, PHONE ? 1.25 : 1.5));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(48, 1, 0.3, 900);
 const W = buildWorld(scene);
+for (const o of scene.children) if (o.isDirectionalLight && o.castShadow && touch.on) o.shadow.mapSize.set(PHONE ? 1024 : 1536, PHONE ? 1024 : 1536);
 const ARN = buildArena(scene, (...b) => W.colliders.push(b));
 W.solids.push([ARENA.box[0] + 0.3, ARENA.box[1] - 3.9, ARENA.box[2] - 0.3, ARENA.box[1] - 0.4, 4.6]);      // the stand
 // Everybody who lives here (people.js). `folkBook` remembers who likes you; it is saved with the village.
@@ -242,7 +248,7 @@ function startMini(type, title, help, cfg, onDone) {
   if (AUTO) return onDone(autoResult(type, cfg));
   mini = { onDone, chip: cfg.chip ?? 0xc9a56a };
   mgStart(type, cfg, good => { pl.swing = 1; burst(pl.x + Math.sin(pl.rot) * 0.7, 1.1 + pl.level * UP_Y, pl.z + Math.cos(pl.rot) * 0.7, mini?.chip ?? 0xc9a56a, good ? 6 : 2); });
-  $('mini').style.display = 'block'; $('miniTitle').textContent = title; $('miniHelp').innerHTML = help;
+  $('mini').style.display = 'block'; $('miniTitle').textContent = title; $('miniHelp').innerHTML = touchText(help);
 }
 function endMini(r) {
   const m = mini; mini = null; $('mini').style.display = 'none';
@@ -399,6 +405,80 @@ function autoStairs() {
   [pl.x, pl.z] = pl.level ? st.down : st.up; pl.level = 1 - pl.level; pl.onStairs = true;
   for (let i = 0; i < 4; i++) setTimeout(() => noise(0.05, 0.05, 300), i * 110);
 }
+
+// ---------- walking to a spot you click (right mouse button) or tap (touch screens) ----------
+// walkto.js finds the way round walls and through doors. Any walking key, or the thumb stick, stops it.
+let walk = null, walker = null;
+const walkMark = new THREE.Group();
+{
+  const m = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.44, 32), m(0xffd23f)), dot = new THREE.Mesh(new THREE.CircleGeometry(0.11, 16), m(0xffffff));
+  ring.rotation.x = dot.rotation.x = -Math.PI / 2; dot.position.y = 0.01; walkMark.add(ring, dot); walkMark.userData.ring = ring;
+  walkMark.renderOrder = 5; walkMark.visible = false; scene.add(walkMark);
+}
+function walkTo(x, z) {
+  walker ??= makeWalker(W, { 0: STAIRS.map(s => [...s.foot, 0.9]), 1: STAIRS.map(s => [...s.top, 0.9]) });
+  const r = walker.plan(pl.level, pl.x, pl.z, x, z);
+  if (!r) { stopWalk(); return false; }
+  walk = { pts: r.pts, i: 0, end: r.end, level: pl.level, best: Infinity, still: 0, tries: 0 };
+  walkMark.position.set(r.end[0], (pl.level ? UP_Y : groundY(r.end[0], r.end[1])) + 0.05, r.end[1]); walkMark.visible = true; walkMark.userData.t = 0;
+  sfx(700, 0.05, 'triangle', 0.035); sfx(940, 0.07, 'triangle', 0.03);
+  return true;
+}
+function stopWalk() { walk = null; walkMark.visible = false; }
+// Which way to walk this frame, or null when there is nowhere to go.
+function walkStep(dt) {
+  if (!walk) return null;
+  if (walk.level !== pl.level) { stopWalk(); return null; }          // you went up or down the stairs
+  const last = () => walk.i === walk.pts.length - 1;
+  let [x, z] = walk.pts[walk.i], d = Math.hypot(x - pl.x, z - pl.z);
+  while (d < (last() ? 0.15 : 0.4)) {
+    if (last()) { stopWalk(); return null; }
+    walk.i++; walk.best = Infinity; walk.still = 0; [x, z] = walk.pts[walk.i]; d = Math.hypot(x - pl.x, z - pl.z);
+  }
+  // Somebody in the way? After a moment, look for a new way round. After a few tries, give up.
+  if (d < walk.best - 0.05) { walk.best = d; walk.still = 0; }
+  else if ((walk.still += dt) > 0.9) {
+    const r = ++walk.tries <= 3 && walker.plan(pl.level, pl.x, pl.z, walk.end[0], walk.end[1]);
+    if (!r) { stopWalk(); return null; }
+    Object.assign(walk, { pts: r.pts, i: 0, best: Infinity, still: 0 }); [x, z] = walk.pts[0];
+  }
+  return [x - pl.x, z - pl.z];
+}
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floorHit = new THREE.Vector3(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+function clickWalk(px, py) {
+  if (mode !== 'play' || !S || dlg || mini || busy || fight || sleeping || S.sick) return;
+  const r = $('c').getBoundingClientRect();
+  ndc.set((px - r.left) / r.width * 2 - 1, -(py - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, camera);
+  floor.constant = -(pl.level ? UP_Y : 0);
+  if (!ray.ray.intersectPlane(floor, floorHit)) return;
+  let { x, z } = floorHit; const far = Math.hypot(x - pl.x, z - pl.z);
+  if (far > 70) { x = pl.x + (x - pl.x) * 70 / far; z = pl.z + (z - pl.z) * 70 / far; }      // a click on the far horizon
+  walkTo(x, z);
+}
+// The mouse: right-click walks, and the browser's own right-click menu never pops up over the game.
+// A finger: a quick tap on the ground walks. In the arena, dragging a finger turns the view.
+{
+  const taps = new Map(), cv = $('c');
+  addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') { if (e.button === 2) clickWalk(e.clientX, e.clientY); return; }
+    taps.set(e.pointerId, { x: e.clientX, y: e.clientY, lx: e.clientX, t: performance.now() });
+  });
+  cv.addEventListener('pointermove', e => {
+    const tp = taps.get(e.pointerId); if (!tp) return;
+    if (fight && !dlg) cam.look += (e.clientX - tp.lx) * 0.006;
+    tp.lx = e.clientX;
+  });
+  cv.addEventListener('pointerup', e => {
+    const tp = taps.get(e.pointerId); taps.delete(e.pointerId);
+    if (tp && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) < 20 && performance.now() - tp.t < 600) clickWalk(e.clientX, e.clientY);
+  });
+  cv.addEventListener('pointercancel', e => taps.delete(e.pointerId));
+}
+// On a touch screen the "E" prompt is a button too.
+$('prompt').addEventListener('pointerdown', e => { e.stopPropagation(); pressKey('KeyE'); setTimeout(() => releaseKey('KeyE'), 80); });
+
 // --- the blacksmith cooks for his family on the kitchen fire at home ---
 thing('smith:hearth', JOBS.smith.P.hearth, 1.5, () => {
   if (S.carry) return null;
@@ -695,14 +775,14 @@ function startBout() {
   f.swing = 0; f.stun = 0; f.kx = f.kz = 0; f.over = 0; f.won = false; f.lost = false; f.block = false; f.fall = 0;
   sync(); fightHud();
   openDlg(`<h2>⚔️ ${f.practice ? 'Practice fight' : `Fight ${f.round + 1} of 3`}: ${d.name}</h2>"${d.say}"<br><br>
-    <kbd>Space</kbd> swing your sword &nbsp;·&nbsp; hold <kbd>Shift</kbd> to raise your shield &nbsp;·&nbsp; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move<br>
+    ${touch.on ? '⚔️ swing your sword &nbsp;·&nbsp; hold 🛡️ to raise your shield &nbsp;·&nbsp; the thumb stick moves you' : '<kbd>Space</kbd> swing your sword &nbsp;·&nbsp; hold <kbd>Shift</kbd> to raise your shield &nbsp;·&nbsp; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move'}<br>
     When you see <b>❗</b> a blow is coming: block it or jump back. Then strike while your rival wobbles!`,
     [{ label: 'Fight! <kbd>E</kbd>', keys: ['KeyE', 'Enter', 'Space'], fn: () => { jingle([392, 523, 659, 784], 0.1, 'sawtooth', 0.04); roar(0.8); } }], 1);
 }
 function fightHud() {
   const f = fight, e = f.foe, row = (n, max, full) => full.repeat(Math.max(0, Math.ceil(n))) + '🖤'.repeat(Math.max(0, max - Math.ceil(n)));
   $('fightHud').innerHTML = `<div class="vs"><span><b>You</b><br>${row(f.hp, MY_HEARTS, '❤️')}</span><span class="mid">⚔️<br><small>${f.practice ? 'Practice' : `Fight ${f.round + 1} of 3 · ${prize(f.round)} 🪙`}</small></span><span><b>${e.d.name}</b><br>${row(e.hp, e.max, '💛')}</span></div>
-    <small><kbd>Space</kbd> swing &nbsp; hold <kbd>Shift</kbd> shield &nbsp; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move &nbsp; <kbd>Esc</kbd> give up</small>`;
+    <small>${touch.on ? '⚔️ swing &nbsp; hold 🛡️ shield &nbsp; ☰ give up' : '<kbd>Space</kbd> swing &nbsp; hold <kbd>Shift</kbd> shield &nbsp; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move &nbsp; <kbd>Esc</kbd> give up'}</small>`;
 }
 const ringIn = (o, m = 0.55) => { const [x1, z1, x2, z2] = ARENA.box; o.x = clamp(o.x, x1 + m, x2 - m); o.z = clamp(o.z, z1 + m, z2 - m); };
 // Your sword comes down. Did it land?
@@ -1346,11 +1426,13 @@ function play(dt) {
     if (busy.t >= busy.sec) { const b = busy; busy = null; $('busy').style.display = 'none'; b.done(); }
   } else {
     // W A S D (or the arrow keys) walk you up, left, down and right on the screen. You turn to face the way you walk.
-    const ax = axisX() || (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0), ay = axisY(), key = ax + ',' + ay;
+    const ax = axisX() || (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0), ay = axisY(), key = Math.round(ax * 2) + ',' + Math.round(ay * 2);
     if (steerLock && steerLock.key !== key) steerLock = null;
     steerYaw = steerLock ? steerLock.yaw : cam.yaw; steerKey = key;
-    if (ax || ay) {
-      let mx = Math.cos(steerYaw) * ax - Math.sin(steerYaw) * ay, mz = -Math.sin(steerYaw) * ax - Math.cos(steerYaw) * ay;
+    if (ax || ay) stopWalk();                // any walking key (or the thumb stick) takes over from a click
+    const auto = !(ax || ay) && walkStep(dt);
+    if (ax || ay || auto) {
+      let mx = auto ? auto[0] : Math.cos(steerYaw) * ax - Math.sin(steerYaw) * ay, mz = auto ? auto[1] : -Math.sin(steerYaw) * ax - Math.cos(steerYaw) * ay;
       const l = Math.hypot(mx, mz); mx /= l; mz /= l;
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
       const sp = (run ? 6.6 : 4.3) * (S.hunger <= 0 ? 0.6 : 1);
@@ -1365,7 +1447,8 @@ function play(dt) {
       pl.rot = Math.atan2(prompt.thing.x - pl.x, prompt.thing.z - pl.z); prompt.act(); prompt = null;
     } else if (wasPressed('Escape')) pauseDlg();
   }
-  $('prompt').innerHTML = prompt ? (prompt.act ? `<kbd>E</kbd> ${prompt.t}` : prompt.t) : '';
+  $('prompt').innerHTML = prompt ? (prompt.act ? `${touch.on ? '👆' : '<kbd>E</kbd>'} ${prompt.t}` : prompt.t) : '';
+  touchUse(!!prompt?.act);
   $('prompt').className = 'panel' + (prompt && !prompt.act ? ' no' : '');
   if (!sleeping && !S.sick) { bumpActors(!!(mini || busy || dlg)); collide(pl); }
 
@@ -1417,6 +1500,9 @@ function tick(now) {
   if (dlg) { pl.vx = pl.vz = 0; dlg.btns.forEach((b, i) => { if (dlg && b.keys && wasPressed(...b.keys)) pressDlg(i); }); }
   else if (mode === 'play' && !sleeping) play(dt);
   if (!dlg) talkTo = null;
+  if (walk && (mode !== 'play' || dlg || mini || busy || fight || sleeping)) stopWalk();
+  if (walkMark.visible) { const u = walkMark.userData, k = 1 + Math.sin((u.t += dt) * 7) * 0.12; u.ring.scale.set(k, k, 1); }
+  if (touch.on) touchContext(mode !== 'play' || dlg || sleeping || busy ? '' : mini ? 'mini' : fight ? 'fight' : 'walk');
   if (fight && !mini && !dlg) cam.look += ((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)) * dt * 1.8;      // in the ring the arrows turn the view
 
   const menu = mode === 'menu', hour = menu || !S ? 9.5 + Math.sin(time * 0.05) * 2 : S.hour;
@@ -1540,12 +1626,12 @@ function tick(now) {
   }
   if (mode === 'play') { hudT -= dt; if (hudT <= 0) { hudT = 0.25; drawHud(); } }
   PEOPLE.after(dt, camera, mode === 'play' && !sleeping);          // shoves, feelings and speech bubbles
-  renderer.render(scene, camera);
+  if (!window.NORENDER) renderer.render(scene, camera);       // tests can switch drawing off while they drive the game
   endFrame();
 }
 
 // ---------- test hooks (only used when checking the game from the command line) ----------
-window.G = { get S() { return S; }, get V() { return V; }, get fight() { return fight; }, pl, cam, custs: () => custs, things, start, spawnCust, makeOffer, sync, pressDlg, endDay, drawHud, PEOPLE, ACTORS, W };
+window.G = { get S() { return S; }, get V() { return V; }, get fight() { return fight; }, pl, cam, custs: () => custs, things, start, spawnCust, makeOffer, sync, pressDlg, endDay, drawHud, PEOPLE, ACTORS, W, walkTo, clickWalk, get walk() { return walk; }, camera };
 // Checks every walk on the villagers' map against every wall, fence, tree and pond. Returns the ones that are blocked.
 function navTest() {
   const bad = [], R = 0.3;

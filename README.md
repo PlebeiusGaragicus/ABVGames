@@ -34,6 +34,10 @@ be somebody else in the same village. The bots earn a few coins each work day.
 | **M** | Music on or off |
 | **Esc** | Pause, or go back to the menu |
 
+**Right-click** the ground to walk there. Your villager finds the way round
+houses and through doors, and stops at the nearest spot they can reach. A
+yellow ring marks the spot. Press any walking key to take over again.
+
 The camera looks after itself, so you never have to steer it, and the mouse
 does not move it.
 
@@ -46,6 +50,24 @@ does not move it.
 The **yellow diamond** always shows where to go next. When it is out of
 sight, a **yellow arrow** points the way: up means straight ahead, and down
 means it is behind you.
+
+### On an iPad or a phone
+
+The touch buttons only show up on a touch screen. It plays both ways up.
+
+| Touch | What it does |
+| --- | --- |
+| **Thumb stick** (bottom left) | Walk. Hold **🏃 Run** with your other thumb to run |
+| **Tap the ground** | Walk there, round houses and through doors |
+| **✋ Use** (bottom right) | Use things and talk to people. It glows when there is something to use. You can also tap the 👆 sign in the middle |
+| **The little work games** | Drag your finger on the picture to move your hand. Tap it, or press **🔨 Work**, to hit, drop or pick up. Hold your finger down to crank, dip or pour |
+| **⚔️ Swing** and **🛡️ Shield** | In the arena. Drag a finger across the ring to turn the view |
+| **☰ Menu** (top) | Pause, or go back to the menu |
+| **🎵** | Music on or off |
+
+Every shop, chat and "play again" is a big button you can tap. The little work
+games are easiest on an iPad. On a phone held upright they shrink to fit above
+the buttons, so they are small but still work.
 
 ### A day at work
 
@@ -169,6 +191,10 @@ nothing to build.
   map of spots and paths. `index.html#navtest` checks every path against the
   walls, and `index.html#voicetest` plays the voices.
 - `src/country.js` builds the farms, fields, animals and the border fence.
+- `src/walkto.js` finds the way for right-click and tap-to-walk. `src/touch.js`
+  has the thumb stick and the touch buttons. They press the same keys as the
+  keyboard (`pressKey` in `src/common.js`), so the rest of the game does not
+  know the difference.
 - Open `index.html#selftest` to play a day in every job automatically and
   print what happened.
 - The camera is in `src/game.js` (look for `camView`). To test it,

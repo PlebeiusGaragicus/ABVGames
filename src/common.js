@@ -15,8 +15,13 @@ addEventListener('blur', () => keys.clear());
 export const wasPressed = (...codes) => codes.some(c => pressed.has(c));
 export const endFrame = () => pressed.clear();
 const down = (...codes) => codes.some(c => keys.has(c));
-export const axisX = () => (down('KeyD') ? 1 : 0) - (down('KeyA') ? 1 : 0);
-export const axisY = () => (down('KeyW', 'ArrowUp') ? 1 : 0) - (down('KeyS', 'ArrowDown') ? 1 : 0);
+// The on-screen buttons (touch.js) press and let go of the same keys as the keyboard, so the game never needs to know.
+export const pressKey = code => { pressed.add(code); keys.add(code); };
+export const releaseKey = code => keys.delete(code);
+// The touch thumb stick, from -1 to 1 (y = 1 is pushed up). It only counts when no walking key is held.
+export const stick = { x: 0, y: 0 };
+export const axisX = () => (down('KeyD') ? 1 : 0) - (down('KeyA') ? 1 : 0) || stick.x;
+export const axisY = () => (down('KeyW', 'ArrowUp') ? 1 : 0) - (down('KeyS', 'ArrowDown') ? 1 : 0) || stick.y;
 
 // ---------- math ----------
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -82,6 +87,12 @@ export function toggleMusic() {
 }
 addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) toggleMusic(); else playSong(); });
 addEventListener('pointerdown', playSong);
+// iPads and iPhones only let sound start inside a tap, so the first tap wakes the sound engine up.
+const unlock = () => {
+  playSong();
+  try { const a = audio(); if (a.state === 'running') return; a.resume(); const s = a.createBufferSource(); s.buffer = a.createBuffer(1, 1, 22050); s.connect(a.destination); s.start(0); } catch { /* no sound */ }
+};
+for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(ev, unlock, { passive: true });
 playSong(); showMusic();
 
 // ---------- blocky bits ----------
