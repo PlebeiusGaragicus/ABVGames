@@ -2,4 +2,8 @@
 # Opens Pocket Chess. ABV_PLAYER=2 bin/pocketchess opens a second player.
 set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
-exec "$ROOT/../abvserver/bin/play" "$ROOT" pocketchess "$@"
+# The shared launcher lives in abvserver, next to this game. (An old version
+# played from the ABVGames time machine sits elsewhere, so look in ~/Games too.)
+PLAY="$ROOT/../abvserver/bin/play"
+[ -x "$PLAY" ] || PLAY="${ABV_SERVER_DIR:-$HOME/Games/abvserver}/bin/play"
+exec "$PLAY" "$ROOT" pocketchess "$@"
