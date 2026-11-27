@@ -16,7 +16,8 @@ if [ "$N" = 1 ]; then KEYFILE="$CONF/player.key"; SUFFIX=""; else KEYFILE="$CONF
 mkdir -p "$CONF"
 if [ ! -s "$KEYFILE" ]; then (umask 077; head -c 32 /dev/urandom | xxd -p -c 64 > "$KEYFILE"); fi
 SERVER="${ABV_SERVER:-$(cat "$CONF/server" 2>/dev/null || echo ws://127.0.0.1:4790/ws)}"
-case "$SERVER" in ws://127.0.0.1:*|ws://localhost:*) "$HERE/bin/abvserver" local || true ;; esac
+# (XDG_DATA_HOME is cleared for the server: ABVGames points it somewhere else when it plays an old version.)
+case "$SERVER" in ws://127.0.0.1:*|ws://localhost:*) env -u XDG_DATA_HOME "$HERE/bin/abvserver" local || true ;; esac
 PROFILE="${XDG_DATA_HOME:-$HOME/.local/share}/$GAME_ID/browser$SUFFIX"
 mkdir -p "$PROFILE"
 exec chromium --user-data-dir="$PROFILE" \

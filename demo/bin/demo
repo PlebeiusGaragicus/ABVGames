@@ -2,4 +2,5 @@
 # Opens the Tap Race demo. ABV_PLAYER=2 demo/bin/demo opens a second player.
 set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
-exec "$ROOT/../bin/play" "$ROOT" abvdemo "$@"
+PLAY="$ROOT/../bin/play"
+exec "$PLAY" "$ROOT" abvdemo "$@"
