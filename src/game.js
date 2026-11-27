@@ -1,4 +1,4 @@
-import { THREE, TOUCH_DEVICE, keys, wasPressed, mouse, axisX, axisY, lookX, lookY, edgeLook, clamp, wrapAngle, rand, sfx, jingle, mulberry } from './common.js';
+import { THREE, TOUCH_DEVICE, touchUI, keys, wasPressed, mouse, axisX, axisY, lookX, lookY, edgeLook, clamp, wrapAngle, rand, sfx, jingle, mulberry } from './common.js';
 import { KIND_NAMES, SLIDE, LIFT, CROW_UP, BOUNCE_V, ZOOM_X } from './levels.js';
 import { flat, cloudGeometry, makePigeon, posePigeon, makeCrow, makeWeapon, makeRocket, makeFlash, makeBread, makeNest, makeFlag, makeTrampoline, makeSpeedPad, makeRainbow, makeSky, SKY_LOW } from './models.js';
 
@@ -533,7 +533,8 @@ export function createGame(opts) {
     if (P.jumpBuf > 0 && P.coyote > 0) {
       P.vel.y = JUMP_V * (P.giant > 0 ? 1.12 : 1); P.grounded = false; P.ground = null; P.coyote = 0; P.jumpBuf = 0;
       sfx(520, 0.12, 'square', 0.05, 260);
-    } else if (wantJump && !P.grounded && P.flyE > 0) {
+    } else if ((wantJump || (touchUI.on && holdFly && P.vel.y < 0)) && !P.grounded && P.flyE > 0) {
+      // (on a touch screen, keep holding JUMP and you start flying at the top of the jump)
       P.flapping = true;
     }
     if (!holdFly || P.flyE <= 0 || P.grounded) P.flapping = false;

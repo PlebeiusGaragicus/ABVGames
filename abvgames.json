@@ -4,13 +4,22 @@
   "emoji": "🐦",
   "color": "#4cc9f0",
   "kind": "web",
-  "launch": ["bin/pigeonparkour"],
+  "launch": [
+    "bin/pigeonparkour"
+  ],
   "icon": "app/pigeonparkour.svg",
   "screenshot": "screenshot.png",
   "wmClass": "chrome-__home_satoshi_Games_pigeonparkour_index.html-Default",
-  "keywords": ["pigeon", "cloud", "crow", "parkour", "jump"],
+  "keywords": [
+    "pigeon",
+    "cloud",
+    "crow",
+    "parkour",
+    "jump"
+  ],
   "description": "You are a pigeon. Hop from cloud to cloud to reach the golden nest, and watch out for the crows!\n\nCollect seeds to buy upgrades like wings, and new skins for your pigeon. When you have beaten the levels, build your own in the Level Maker.",
   "genre": "Platformer",
   "players": "1",
-  "controls": "Keyboard and mouse"
+  "controls": "Keyboard and mouse, or touch",
+  "touch": true
 }
