@@ -10,7 +10,7 @@
 // Every snapshot holds the whole match (positions, speeds, score, clock,
 // who drives which car), so if the host leaves, whoever the server makes
 // the new host carries on from the last snapshot it saw.
-import { keys, wasPressed, axisX, axisY, clamp } from './common.js';
+import { boostHeld, wasPressed, axisX, axisY, clamp } from './common.js';
 import { createSim, createWorld, copyWorld, lerpWorld, packWorld, unpackWorld, looksLikeSnap, STEP, MATCH_SECONDS } from './sim.js';
 
 const SNAP_MS = 34;        // the host sends at most one snapshot every 34 ms (just under 30 a second)
@@ -71,7 +71,7 @@ export function createMatch(net, opts) {
   function localKeys() {
     if (opts.blocked()) return { throttle: 0, steer: 0, boost: false };
     if (override) return { throttle: override.throttle, steer: override.steer, boost: override.boost };
-    return { throttle: axisY(), steer: -axisX(), boost: keys.has('ShiftLeft') || keys.has('ShiftRight') };
+    return { throttle: axisY(), steer: -axisX(), boost: boostHeld() };
   }
 
   // ---------- host ----------

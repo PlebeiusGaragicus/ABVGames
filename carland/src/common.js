@@ -18,8 +18,15 @@ addEventListener('blur', () => keys.clear());
 export const wasPressed = code => pressed.has(code);
 export const endFrame = () => pressed.clear();
 const down = (...codes) => codes.some(c => keys.has(c));
-export const axisX = () => (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0);
-export const axisY = () => (down('KeyW', 'ArrowUp') ? 1 : 0) - (down('KeyS', 'ArrowDown') ? 1 : 0);
+// The on-screen touch controls (touch.js) write here: the thumb stick (x steer, y gas) and the boost button.
+export const touch = { x: 0, y: 0, boost: false };
+/** A touch button acts like a quick key press (Space, KeyC, Escape...). */
+export const press = code => pressed.add(code);
+export const axisX = () => (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) || touch.x;
+export const axisY = () => (down('KeyW', 'ArrowUp') ? 1 : 0) - (down('KeyS', 'ArrowDown') ? 1 : 0) || touch.y;
+export const boostHeld = () => down('ShiftLeft', 'ShiftRight') || touch.boost;
+/** True on phones and tablets (a finger is the main pointer). */
+export const coarse = matchMedia('(pointer: coarse)').matches;
 
 // ---------- math ----------
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -28,6 +35,15 @@ export const rand = (a, b) => a + Math.random() * (b - a);
 
 // ---------- sound ----------
 let ac;
+// iPads and iPhones only play sound after a tap has started (or woken) the audio.
+function unlockAudio() {
+  try {
+    ac ??= new AudioContext();
+    if (ac.state !== 'running') ac.resume();
+    const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 22050); s.connect(ac.destination); s.start(0);
+  } catch { /* audio is optional */ }
+}
+for (const ev of ['touchend', 'pointerup']) addEventListener(ev, () => { if (!ac || ac.state !== 'running') unlockAudio(); }, true);
 export function sfx(freq = 440, dur = 0.12, type = 'square', vol = 0.06, slide = 0) {
   try {
     ac ??= new AudioContext();
@@ -65,7 +81,7 @@ export function addLights(scene, size) {
   const sun = new THREE.DirectionalLight(0xfff2d6, 2.0);
   sun.position.set(size * 0.4, size, size * 0.3);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(coarse ? 1024 : 2048);   // smaller on phones and tablets, to keep it smooth
   const c = sun.shadow.camera;
   c.left = -size; c.right = size; c.top = size; c.bottom = -size; c.near = 1; c.far = size * 3;
   sun.shadow.bias = -0.0005;

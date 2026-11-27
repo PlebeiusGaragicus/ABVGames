@@ -2,7 +2,8 @@
 // camera, the banners. The rules and physics are in sim.js. A "driver" says
 // what to draw each frame: the solo driver below steps the match itself, and
 // the online driver (online.js) plays it with friends through the ABV server.
-import { THREE, keys, wasPressed, axisX, axisY, clamp, rand, sfx, jingle, box, addLights } from './common.js';
+import { THREE, boostHeld, wasPressed, axisX, axisY, clamp, rand, sfx, jingle, box, addLights } from './common.js';
+import { showBoost } from './touch.js';
 import { FX, FZ, GW, GH, GD, CEIL, BR, PAD_SPOTS, createSim } from './sim.js';
 
 const TEAM_COL = [0x2f7bff, 0xff7a1a];
@@ -16,9 +17,10 @@ function soloDriver(ctx) {
   const sim = createSim();
   return {
     online: false, me: 0, sim,
+    again: () => ctx.restart(),
     frame(dt) {
       if (sim.w.state === 'over' && (wasPressed('Enter') || wasPressed('KeyR'))) { ctx.restart(); return null; }
-      sim.step(dt, [{ throttle: axisY(), steer: -axisX(), boost: keys.has('ShiftLeft') || keys.has('ShiftRight'), jump: wasPressed('Space') }, null, null, null]);
+      sim.step(dt, [{ throttle: axisY(), steer: -axisX(), boost: boostHeld(), jump: wasPressed('Space') }, null, null, null]);
       return sim.w;
     },
     takeEvents: () => sim.events.splice(0),
@@ -198,8 +200,8 @@ export function createSoccer(ctx) {
       const us = w.score[myTeam], them = w.score[1 - myTeam];
       const msg = us === them ? 'DRAW!' : us > them ? 'YOU WIN!' : `${TEAM_NAME[1 - myTeam].toUpperCase()} WINS!`;
       const sub = driver.online
-        ? `<small>Blue ${w.score[0]} : ${w.score[1]} Orange</small><button>Play again</button><small>or press Enter</small>`
-        : '<small>Press Enter to play again</small>';
+        ? `<small>Blue ${w.score[0]} : ${w.score[1]} Orange</small><button>Play again</button><small class="keysonly">or press Enter</small>`
+        : '<button>Play again</button><small class="keysonly">or press Enter</small>';
       banner(msg + sub, 1e9, us >= them ? GOLD : TEAM_CSS[1 - myTeam]);
       jingle(us >= them ? [523, 659, 784, 1047] : [400, 300, 220]);
     } else if (lastState === 'over' && w.state !== 'over') banner('', 0);
@@ -310,6 +312,7 @@ export function createSoccer(ctx) {
     }
     if (top !== lastTop) hud.top.innerHTML = lastTop = top;
     hud.boostFill.style.width = player.boost + '%';
+    showBoost(player.boost);
 
     proj.copy(ball.pos).project(camera);
     const behind = proj.z > 1;

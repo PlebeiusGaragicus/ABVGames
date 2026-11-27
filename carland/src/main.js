@@ -1,5 +1,6 @@
 // Car Soccer: the menu, the drawing loop, and the glue between a match and the ABV server.
-import { THREE, wasPressed, endFrame, disposeScene, sfx, clamp } from './common.js';
+import { THREE, wasPressed, endFrame, disposeScene, sfx, clamp, coarse } from './common.js';
+import { setPlaying } from './touch.js';
 import { createSoccer } from './soccer.js';
 import { createMatch } from './online.js';
 import { AbvNet } from '../vendor/abv-net.js';
@@ -8,7 +9,9 @@ import { AbvLobby } from '../vendor/abv-lobby.js';
 const $ = id => document.getElementById(id);
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// Sharp but not too heavy: at most 2 pixels per CSS pixel, and 1.5 on phones.
+const phone = coarse && Math.min(screen.width, screen.height) < 600;
+renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -43,7 +46,12 @@ function toMenu(message = '') { stop(); menuMsg.textContent = message; menu.clas
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
-  if (game) { game.camera.aspect = innerWidth / innerHeight; game.camera.updateProjectionMatrix(); }
+  if (game) {
+    const aspect = innerWidth / innerHeight;
+    game.camera.aspect = aspect;
+    game.camera.fov = aspect < 1 ? 62 + (1 - aspect) * 60 : 62;   // a tall screen (iPad held upright) sees wider
+    game.camera.updateProjectionMatrix();
+  }
 }
 addEventListener('resize', resize);
 resize();
@@ -179,6 +187,7 @@ function frame(now) {
     game.update(dt);
     if (game && test.render) renderer.render(game.scene, game.camera);
   }
+  setPlaying(!!game && !lobby.isOpen);   // the touch controls show only while driving
   endFrame();
   requestAnimationFrame(frame);
 }

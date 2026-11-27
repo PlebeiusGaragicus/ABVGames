@@ -2,15 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Car Soccer</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #1b2140; color: #fff;
-    font-family: "Baloo 2", "Fredoka", "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif; user-select: none; }
-  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    font-family: "Baloo 2", "Fredoka", "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif; user-select: none;
+    -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none; touch-action: manipulation; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
-  #menu { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 28px; padding: 16px; box-sizing: border-box;
+  #menu { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+    gap: 28px; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    box-sizing: border-box; overflow-y: auto; text-align: center;
     background: radial-gradient(circle at 50% 20%, #4b6cff 0%, #2a2f7a 55%, #151836 100%); z-index: 10; }
   #menu.hidden { display: none; }
   #menu h1 { margin: 0; font-size: clamp(36px, 7vw, 76px); letter-spacing: 2px; text-shadow: 0 6px 0 #0004; }
@@ -34,7 +37,7 @@
   .c3 { background: linear-gradient(160deg, #3ddc84, #14975a); }
 
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; text-shadow: 0 2px 0 #0008; }
-  #top { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: #0b1030c0; border-radius: 16px;
+  #top { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: #0b1030c0; border-radius: 16px;
     padding: 6px 18px; font-size: 26px; font-weight: 800; white-space: nowrap; }
   #top:empty { display: none; }
   #top .blue { color: #6db6ff; } #top .orange { color: #ffa24d; } #top .clock { margin: 0 16px; }
@@ -42,7 +45,7 @@
   #top { text-align: center; }
   #top .who { font-size: 15px; font-weight: 600; margin-top: -2px; }
   #top .who b { color: #fff; font-weight: 800; }
-  #note { position: absolute; top: 92px; left: 50%; transform: translateX(-50%); background: #0b1030d0; border-radius: 12px;
+  #note { position: absolute; top: calc(92px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: #0b1030d0; border-radius: 12px;
     padding: 5px 14px; font-size: 17px; font-weight: 700; max-width: 90vw; text-align: center; }
   #note:empty { display: none; }
   .tag { position: absolute; display: none; transform: translate(-50%, -100%); white-space: nowrap; border-radius: 10px; padding: 1px 9px;
@@ -53,7 +56,7 @@
     letter-spacing: 2px; text-shadow: 0 6px 0 #000a, 0 0 30px #0008; }
   #banner small { display: block; font-size: .32em; font-weight: 700; letter-spacing: 0; margin-top: 10px; }
   #banner button { pointer-events: auto; cursor: pointer; font: inherit; font-size: .3em; font-weight: 800; letter-spacing: 0; color: #fff;
-    border: 0; border-radius: 18px; padding: 10px 30px; margin-top: 16px; background: linear-gradient(160deg, #3ddc84, #18a85a); box-shadow: 0 6px 0 #0006; }
+    border: 0; border-radius: 18px; padding: 10px 30px; margin: 16px auto 0; display: block; background: linear-gradient(160deg, #3ddc84, #18a85a); box-shadow: 0 6px 0 #0006; }
   #banner button:active { transform: translateY(4px); box-shadow: 0 2px 0 #0006; }
   #banner button + small { font-size: .2em; opacity: .9; }
   #help { position: absolute; left: 12px; bottom: 10px; font-size: 15px; background: #0b103090; border-radius: 12px; padding: 6px 12px; }
@@ -63,6 +66,76 @@
   #boostFill { height: 100%; width: 30%; background: linear-gradient(90deg, #ffd23f, #ff7a1a); }
   #boost span { position: absolute; inset: 0; text-align: center; font-size: 14px; font-weight: 800; line-height: 22px; }
   #arrow { position: absolute; display: none; font-size: 34px; margin: -20px 0 0 -17px; color: #fff; }
+
+  /* ---- iPads and phones (body.touch is set by src/touch.js) ---- */
+  .touchonly { display: none; }
+  body.touch .touchonly { display: revert; }
+  body.touch .keysonly, body.touch .keys, body.touch .card kbd, body.touch #help, body.touch #boost { display: none !important; }
+  #menu p.touchonly { max-width: 560px; font-size: 17px; }
+  #touch { position: fixed; inset: 0; z-index: 4; pointer-events: none; display: none; }
+  body.touch.ingame #touch { display: block; }
+  #touch button { pointer-events: auto; touch-action: none; font: inherit; color: #fff; cursor: pointer; border: 0; padding: 0; }
+  #tZone { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; pointer-events: auto; touch-action: none; }
+  #tStick { position: absolute; width: 140px; height: 140px; margin: -70px 0 0 -70px; border-radius: 50%; pointer-events: none;
+    left: calc(100px + env(safe-area-inset-left)); top: calc(100% - 100px - env(safe-area-inset-bottom));
+    background: radial-gradient(circle, #ffffff22 0%, #ffffff10 65%, #ffffff00 70%); border: 3px solid #ffffff55; box-sizing: border-box; opacity: .55; }
+  #tStick.held { opacity: 1; border-color: #ffffffaa; }
+  #tStick span { position: absolute; top: 100%; left: 0; right: 0; text-align: center; font-size: 14px; font-weight: 800; margin-top: 4px; text-shadow: 0 2px 0 #0008; }
+  #tStick.held span { display: none; }
+  #tKnob { position: absolute; left: 50%; top: 50%; width: 66px; height: 66px; margin: -33px 0 0 -33px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffffff, #c9d6ff); box-shadow: 0 4px 0 #0006; }
+  .tbtn { position: absolute; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: 0 6px 0 #0006; text-shadow: 0 2px 0 #0006; }
+  .tbtn b { font-size: 34px; line-height: 1; }
+  .tbtn span { font-size: 13px; font-weight: 900; letter-spacing: 1px; margin-top: 2px; }
+  .tbtn.down { transform: translateY(4px); box-shadow: 0 2px 0 #0006; filter: brightness(1.2); }
+  #tJump { width: 104px; height: 104px; right: calc(22px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom));
+    background: radial-gradient(circle at 35% 30%, #6ff0a8, #18a85a); }
+  #tBoost { width: 90px; height: 90px; right: calc(140px + env(safe-area-inset-right)); bottom: calc(40px + env(safe-area-inset-bottom));
+    background: radial-gradient(circle, #ff7a1a 0 58%, transparent 59%), conic-gradient(#ffd23f var(--boost, 30%), #0b1030c0 0); }
+  #tBoost.empty { filter: grayscale(.7); }
+  #tCam { width: 66px; height: 66px; right: calc(40px + env(safe-area-inset-right)); bottom: calc(146px + env(safe-area-inset-bottom));
+    background: #0b1030b0; border: 3px solid #fff6 !important; }
+  #tCam b { font-size: 30px; }
+  #tMenu { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); min-width: 64px; height: 52px;
+    padding: 0 16px !important; border-radius: 16px; background: #0b1030c0; border: 3px solid #fff6 !important; font-size: 19px !important; font-weight: 800;
+    box-shadow: 0 4px 0 #0006; }
+  #rotate { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; text-align: center; padding: 24px;
+    background: radial-gradient(circle at 50% 20%, #4b6cff 0%, #2a2f7a 55%, #151836 100%); font-size: 26px; font-weight: 800; }
+  #rotate .big { font-size: 80px; margin-bottom: 12px; }
+  #rotate button { margin-top: 26px; font: inherit; font-size: 20px; color: #fff; border: 3px solid #fff6; border-radius: 16px; padding: 10px 22px; background: #0b1030c0; }
+  @media (orientation: portrait) and (max-width: 600px) { body.touch.ingame #rotate { display: flex; } }
+  /* short screens (phones held sideways): a smaller menu that fits */
+  @media (max-height: 520px) {
+    #menu { gap: 10px; }
+    #menu h1 { font-size: 40px; }
+    #menu p { font-size: 15px; }
+    .cards { gap: 14px; }
+    .card { width: 200px; padding: 10px 12px; border-radius: 18px; }
+    .card .icon { font-size: 36px; }
+    .card h2 { font-size: 24px; margin: 2px 0; }
+    #menu .card p { font-size: 14px; margin: 0 0 4px; }
+    #banner { top: 22%; }
+    /* the room screen (vendor/abv-lobby.js) is tall: squeeze it so "Back to the game" fits on a phone held sideways */
+    body .abvl { padding: 8px; }
+    body .abvl-box { padding: 10px 18px; border-radius: 20px; }
+    body .abvl h2 { font-size: 24px; }
+    body .abvl p { margin: 2px 0; font-size: 15px; }
+    body .abvl-code { font-size: 36px; letter-spacing: 8px; }
+    body .abvl-player { padding: 3px 12px; font-size: 17px; }
+    body .abvl-face { font-size: 24px; }
+    body .abvl-players { gap: 4px; margin: 6px 0; }
+    body .abvl-row { margin: 6px 0; }
+    body .abvl button.big { margin: 6px 0; padding: 10px; font-size: 19px; }
+  }
+  /* narrow screens (phones held upright): cards side by side would not fit */
+  @media (max-width: 600px) {
+    #menu { gap: 16px; }
+    .cards { gap: 12px; }
+    .card { width: min(300px, 100%); padding: 10px 14px; }
+    .card .icon { font-size: 38px; }
+    .card h2 { font-size: 26px; margin: 2px 0; }
+  }
 </style>
 </head>
 <body>
@@ -99,6 +172,7 @@
       <kbd>press 3</kbd>
     </button>
   </div>
+  <p class="touchonly">👈 Left thumb: drag to drive. 👉 Right thumb: 🔥 boost and ⬆️ jump (tap twice for a double jump).</p>
   <div class="keys">
     <span><kbd>W</kbd><kbd>S</kbd> drive</span>
     <span><kbd>A</kbd><kbd>D</kbd> steer</span>

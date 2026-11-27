@@ -13,8 +13,8 @@
   "players": "1-4",
   "online": true,
   "sameScreen": false,
-  "controls": "Keyboard",
+  "controls": "Keyboard or touch",
+  "touch": true,
   "screenshots": ["shots/online.png"],
-  "description": "Soccer with cars and a ball as big as a car. Boost, jump and double jump to hit the ball into the other team's goal before the clock runs out.\n\nPlay with robot teammates, or online with friends: Versus puts you on opposite teams, Team up puts you on the same team against the robots.",
-  "controls": "Keyboard"
+  "description": "Soccer with cars and a ball as big as a car. Boost, jump and double jump to hit the ball into the other team's goal before the clock runs out.\n\nPlay with robot teammates, or online with friends: Versus puts you on opposite teams, Team up puts you on the same team against the robots."
 }
