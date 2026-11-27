@@ -32,12 +32,13 @@ const CSS = `
 .abvl-row { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin: 12px 0; }
 .abvl button { font: inherit; font-size: 20px; font-weight: 800; color: #fff; border: 0; border-radius: 16px; padding: 12px 20px;
   cursor: pointer; background: #4b6cff; box-shadow: 0 6px 0 #0006; transition: transform .1s, box-shadow .1s; }
-.abvl button:hover { transform: translateY(-2px); box-shadow: 0 8px 0 #0006; }
+.abvl { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+@media (hover: hover) { .abvl button:hover { transform: translateY(-2px); box-shadow: 0 8px 0 #0006; } }
 .abvl button:active { transform: translateY(4px); box-shadow: 0 2px 0 #0006; }
 .abvl button:disabled { opacity: .45; cursor: default; transform: none; box-shadow: 0 6px 0 #0006; }
 .abvl button.go { background: linear-gradient(160deg, #3ddc84, #18a85a); font-size: 24px; padding: 14px 30px; }
 .abvl button.warm { background: linear-gradient(160deg, #ff8a3d, #e6452f); }
-.abvl button.plain { background: #ffffff22; font-size: 16px; font-weight: 700; padding: 8px 14px; box-shadow: 0 4px 0 #0005; }
+.abvl button.plain { background: #ffffff22; font-size: 16px; font-weight: 700; padding: 8px 14px; min-height: 44px; box-shadow: 0 4px 0 #0005; }
 .abvl button.big { display: block; width: 100%; margin: 10px 0; font-size: 22px; padding: 16px; }
 .abvl input { font: inherit; font-size: 20px; font-weight: 700; color: #fff; background: #ffffff1c; border: 2px solid #ffffff44;
   border-radius: 14px; padding: 10px 14px; outline: none; min-width: 0; user-select: text; }
@@ -47,7 +48,8 @@ const CSS = `
 .abvl-me { display: inline-flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; }
 .abvl-face { font-size: 34px; line-height: 1; }
 .abvl-faces { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin: 10px 0; }
-.abvl-faces button { font-size: 26px; padding: 6px 0; background: #ffffff18; box-shadow: none; border-radius: 12px; }
+.abvl-faces button { font-size: 26px; padding: 6px 0; min-height: 44px; background: #ffffff18; box-shadow: none; border-radius: 12px; }
+@media (max-width: 480px) { .abvl-faces { grid-template-columns: repeat(6, 1fr); } }
 .abvl-faces button.on { background: #ffd23f; }
 .abvl-players { display: grid; gap: 8px; margin: 14px 0; }
 .abvl-player { display: flex; align-items: center; gap: 12px; background: #ffffff18; border-radius: 14px; padding: 8px 14px; font-size: 20px; font-weight: 700; text-align: left; }
