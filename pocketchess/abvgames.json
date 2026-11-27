@@ -1,0 +1,19 @@
+{
+  "name": "Pocket Chess",
+  "tagline": "Chess on a garden table. Play a friend on another screen, the robot, or someone next to you.",
+  "emoji": "♟️",
+  "color": "#3ddc84",
+  "kind": "web",
+  "launch": ["bin/pocketchess"],
+  "icon": "app/pocketchess.svg",
+  "screenshot": "screenshot.png",
+  "wmClass": "chrome-__home_satoshi_Games_pocketchess_index.html-Default",
+  "keywords": ["chess", "board", "online", "multiplayer", "robot", "two players"],
+  "description": "Chess on a table in the garden, with chunky pieces that are easy to tell apart. Tap a piece and dots show where it can go.\n\nPlay a friend who is on another computer or iPad, play the robot for practice, or take turns with someone sitting next to you. All the real rules are in, and you can give up if a game goes badly.",
+  "genre": "Board game",
+  "players": "1-2",
+  "online": true,
+  "sameScreen": true,
+  "controls": "Mouse or touch",
+  "screenshots": ["shots/checkmate.png"]
+}
