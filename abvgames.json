@@ -8,5 +8,11 @@
   "icon": "app/crazyeights.svg",
   "screenshot": "screenshot.png",
   "wmClass": "chrome-__home_satoshi_Games_crazyeights_index.html-Default",
-  "keywords": ["cards", "crazy eights", "eights", "multiplayer", "online", "friends"]
+  "keywords": ["cards", "crazy eights", "eights", "multiplayer", "online", "friends"],
+  "description": "The classic card game. Match the top card by suit or by number to get rid of your cards. An 8 is wild: play it any time and pick the suit you want.\n\nThe first player with no cards wins the round and scores points for the cards everyone else is still holding. Play 2 to 4 friends online, or play the robots.",
+  "genre": "Card game",
+  "players": "1-4",
+  "online": true,
+  "controls": "Mouse or touch",
+  "screenshots": ["shots/online.png", "shots/round-over.png", "shots/room.png"]
 }
