@@ -11,7 +11,10 @@
 //   lobby.open();
 //
 // When the game is over, call lobby.open() again: the players are still in
-// the room and the host can press Start for another round.
+// the room and the host can press Start for another round. To show the room
+// in the middle of a game instead (say, on Esc), call
+// lobby.open({ playing: true }): the room stays locked and the screen gets a
+// "Back to the game" button, which calls opts.onResume.
 
 import { AVATARS, randomName, randomAvatar } from './abv-core.js';
 
@@ -79,6 +82,7 @@ export class AbvLobby {
    * @param {string} [opts.mode]     only match players who picked the same mode
    * @param {(room: object) => void} opts.onStart  called for every player when the host presses Start
    * @param {() => void} [opts.onBack]  called when the player backs out to the game's own menu
+   * @param {() => void} [opts.onResume]  called by "Back to the game" after open({ playing: true })
    */
   constructor(net, opts) {
     this.net = net;
@@ -104,7 +108,7 @@ export class AbvLobby {
       redraw();
     });
     net.on('error', err => { this.error = err.msg || ''; redraw(); });
-    net.on('msg', data => { if (data && data.abv === 'start' && this.isOpen && net.room) this._start(); });
+    net.on('msg', (data, from) => { if (data && data.abv === 'start' && net.room && from === net.room.host) this._start(); });
     addEventListener('keydown', e => {
       if (e.key !== 'Escape' || !this.isOpen) return;
       e.stopImmediatePropagation();
@@ -114,12 +118,13 @@ export class AbvLobby {
 
   get isOpen() { return !this.el.hidden; }
 
-  open() {
+  open({ playing = false } = {}) {
     this.el.hidden = false;
     this.error = '';
     this.sub = '';
+    this.playing = playing;
     this.net.connect();
-    if (this.net.isHost && this.net.room.locked) this.net.lock(false);   // back from a game: let friends in again
+    if (!playing && this.net.isHost && this.net.room.locked) this.net.lock(false);   // back from a game: let friends in again
     this.render();
   }
   close() { this.el.hidden = true; }
@@ -278,7 +283,8 @@ export class AbvLobby {
         h('h2', {}, opts.title),
         room.public ? h('p', {}, 'Finding players…') : [h('p', {}, 'Tell your friends this room code:'), h('div', { class: 'abvl-code' }, room.code)],
         h('div', { class: 'abvl-players' }, seats),
-        net.isHost
+        this.playing ? h('button', { class: 'go', onclick: () => { this.close(); opts.onResume?.(); } }, '▶ Back to the game')
+        : net.isHost
           ? h('button', { class: 'go', disabled: need > 0, onclick: () => { net.lock(true); net.send({ abv: 'start' }); this._start(); } },
             need > 0 ? `Need ${need} more` : '▶ Start')
           : h('p', {}, need > 0 ? 'Waiting for more players…' : `Waiting for ${hostName} to start…`),

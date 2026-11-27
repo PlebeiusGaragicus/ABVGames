@@ -315,12 +315,13 @@ function onAuth(conn, m) {
   if (!verifyEvent(ev) || ev.kind !== AUTH_KIND) return bad('The signature does not check out.');
   if (Math.abs(Date.now() / 1000 - ev.created_at) > 600) return bad('Your clock is too far off.');
   if (ev.tags.find(t => t[0] === 'challenge')?.[1] !== conn.challenge) return bad('Wrong challenge.');
-  if (attach(conn, ev.pubkey)) refresh(conn);
+  if (attach(conn, ev.pubkey, m)) refresh(conn);
 }
 
 // The connection now belongs to this account. An older connection for the
 // same account is closed: one seat per player.
-function attach(conn, pub) {
+function attach(conn, pub, m) {
+  conn.game = GAME_RE.test(m?.game || '') ? m.game : '';   // which game this page is; a seat in another game is given up
   if (store.blocked[pub]) { fail(conn, 'blocked', 'This key is not allowed here.'); closeConn(conn, 4003); return false; }
   const old = byPub.get(pub);
   conn.pub = pub;
@@ -386,7 +387,7 @@ function onPasskeyRegister(conn, m) {
   credIndex.set(store.passkeys[pub].cred, pub);
   save();
   log('passkey', idOf(pub));
-  if (!attach(conn, pub)) return;
+  if (!attach(conn, pub, m)) return;
   startSession(conn);
   // The name picked while making the passkey doubles as the request to join.
   if (validName(m.name) && validAvatar(m.avatar) && !store.members[pub]) {
@@ -410,7 +411,7 @@ function onPasskeyAuth(conn, m) {
   const count = ad.readUInt32BE(33);
   if (count && rec.count && count <= rec.count) throw new Error('That passkey looks like a copy.');
   if (count !== rec.count) { rec.count = count; save(); }
-  if (!attach(conn, pub)) return;
+  if (!attach(conn, pub, m)) return;
   startSession(conn);
   refresh(conn);
 }
@@ -419,7 +420,7 @@ function onSession(conn, m) {
   const hash = sha256(String(m.token || '')).toString('hex');
   const sess = Object.hasOwn(store.sessions, hash) ? store.sessions[hash] : null;
   if (!sess || sess.x < Date.now()) return fail(conn, 'session', 'Please sign in again.', m.n);
-  if (attach(conn, sess.a)) refresh(conn);
+  if (attach(conn, sess.a, m)) refresh(conn);
 }
 const SIGNIN = { auth: onAuth, 'pk-register': onPasskeyRegister, 'pk-auth': onPasskeyAuth, session: onSession };
 
@@ -440,7 +441,13 @@ function refresh(conn, denied = false) {
     return send(conn, { t: 'pending', id: conn.id, npub: labelOf(pub), requested: !!req, denied,
       name: req?.name, avatar: req?.avatar, server: config.name });
   }
-  const room = seats.get(pub);
+  let room = seats.get(pub);
+  if (room && room.players.get(conn.id).conn !== conn && room.game !== conn.game) {
+    // Their seat is in a different game (they closed that one and opened this one).
+    room.players.get(conn.id).conn = null;
+    removePlayer(room, conn.id, 'gone');
+    room = null;
+  }
   send(conn, { t: 'welcome', id: conn.id, npub: labelOf(pub), name: m.name, avatar: m.avatar, admin: isAdmin(pub),
     server: config.name, room: room?.code || null });
   const p = room?.players.get(conn.id);

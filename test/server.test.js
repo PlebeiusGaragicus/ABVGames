@@ -94,6 +94,16 @@ try {
   await until(() => C.errors.includes('slow'), 'flood is slowed');
   assert.ok(B.msgs.length < 200);
 
+  // the same player opens a different game: the seat in this one is given up
+  await A.connect(); await until(() => A.status === 'ready', 'A back');
+  const lone = await A.create({ max: 2 });
+  const other = new AbvNet({ game: 'othergame', server: URL, key: A.key });
+  other.connect();
+  await until(() => other.status === 'ready' && A.status === 'offline', 'other game signs in');
+  assert.equal(other.room, null);
+  await assert.rejects(other.join(lone.code), /find that room/);
+  other.close();
+
   const A2 = new AbvNet({ game: 'test', server: URL, key: C.key });   // same key signs in elsewhere
   A2.connect();
   await until(() => C.errors.includes('replaced') && C.status === 'offline', 'old sign-in is replaced');

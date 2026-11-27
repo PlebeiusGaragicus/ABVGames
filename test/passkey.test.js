@@ -80,7 +80,7 @@ try {
 
   // wifi blip: the saved session signs back in with no passkey tap, and keeps the seat
   const c2 = connect(); await c2.next('challenge');
-  c2.send({ t: 'session', token: session });
+  c2.send({ t: 'session', token: session, game: 'test' });
   assert.ok((await c2.next('welcome')).room);
   assert.equal((await c.next('error')).code, 'replaced');
   c2.close();

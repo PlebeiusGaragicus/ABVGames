@@ -164,7 +164,7 @@ export class AbvNet {
       case 'challenge': {
         this.serverName = m.server || '';
         this._challenge = m.challenge;
-        if (this._session) { this._send({ t: 'session', token: this._session }); break; }
+        if (this._session) { this._send({ t: 'session', token: this._session, game: this.game }); break; }
         if (!this.signer && !this._key) {
           this.passkey = this._canPasskey(m.passkey) ? m.passkey : null;
           if (this.passkey || this.manual) { this._retry = 0; this._setStatus('signin'); break; }   // wait for a button press
@@ -174,7 +174,7 @@ export class AbvNet {
         const ev = { kind: AUTH_KIND, created_at: Math.floor(Date.now() / 1000), tags: [['relay', this.server], ['challenge', m.challenge]], content: '' };
         try {
           const signed = this.signer ? await this.signer.signEvent({ ...ev, pubkey: await this.signer.getPublicKey() }) : signEvent(ev, this._key);
-          this._send({ t: 'auth', event: signed });
+          this._send({ t: 'auth', event: signed, game: this.game });
         } catch (err) { this.lastError = { code: 'sign', msg: err.message }; this._emit('error', this.lastError); }
         break;
       }
@@ -208,6 +208,7 @@ export class AbvNet {
         if (this.me) { Object.assign(this.me, { name: m.name, avatar: m.avatar }); this._emit('me', this.me); }
         break;
       case 'room':
+        if (m.room && this._leaving) { this._leaving = false; this._send({ t: 'leave' }); break; }   // left while offline
         this.room = m.room;
         this._lastCode = m.room ? m.room.code : null;
         this._emit('room', this.room, m.why, m.who);
@@ -236,7 +237,8 @@ export class AbvNet {
         if (m.code === 'replaced' || m.code === 'blocked' || m.code === 'auth') {   // do not fight over the seat
           this._want = false;
           this._drop();
-          this.room = null;
+          this._lastCode = null;
+          if (this.room) { this.room = null; this._emit('room', null, 'lost'); }
           this._setStatus('offline');
         }
         this._emit('error', this.lastError);
@@ -260,7 +262,7 @@ export class AbvNet {
       userVerification: 'preferred', timeout: 120000 } });
     if (challenge !== this._challenge) throw new Error('That took too long. Please try again.');
     const r = cred.response;
-    this._send({ t: 'pk-auth', id: b64u(cred.rawId), client: b64u(r.clientDataJSON), auth: b64u(r.authenticatorData), sig: b64u(r.signature) });
+    this._send({ t: 'pk-auth', game: this.game, id: b64u(cred.rawId), client: b64u(r.clientDataJSON), auth: b64u(r.authenticatorData), sig: b64u(r.signature) });
   }
   /** Make a new passkey for a new player. name and avatar come from the lists in abv-core.js. */
   async passkeyCreate({ name, avatar, note = '' } = {}) {
@@ -274,7 +276,7 @@ export class AbvNet {
       attestation: 'none', timeout: 120000 } });
     if (challenge !== this._challenge) throw new Error('That took too long. Please try again.');
     const r = cred.response;
-    this._send({ t: 'pk-register', id: b64u(cred.rawId), client: b64u(r.clientDataJSON), auth: b64u(r.getAuthenticatorData()),
+    this._send({ t: 'pk-register', game: this.game, id: b64u(cred.rawId), client: b64u(r.clientDataJSON), auth: b64u(r.getAuthenticatorData()),
       spki: b64u(r.getPublicKey()), alg: r.getPublicKeyAlgorithm(), name, avatar, note });
   }
   /** Forget the passkey sign-in on this page and show the sign-in buttons again. */
@@ -291,12 +293,19 @@ export class AbvNet {
   setProfile({ name, avatar }) { return this._send({ t: 'profile', name, avatar }); }
 
   /** Make a private room. Friends join with room.code. */
-  create({ max, mode } = {}) { return this._ask({ t: 'create', game: this.game, max, mode }); }
+  create({ max, mode } = {}) { this._leaving = false; return this._ask({ t: 'create', game: this.game, max, mode }); }
   /** Join a friend's room by its 4-letter code. */
-  join(code) { return this._ask({ t: 'join', game: this.game, code }); }
+  join(code) { this._leaving = false; return this._ask({ t: 'join', game: this.game, code }); }
   /** Get matched with anyone else waiting for this game (and mode and size). */
-  quick({ max, mode } = {}) { return this._ask({ t: 'quick', game: this.game, max, mode }); }
-  leave() { this._lastCode = null; return this._ask({ t: 'leave' }).catch(() => null); }
+  quick({ max, mode } = {}) { this._leaving = false; return this._ask({ t: 'quick', game: this.game, max, mode }); }
+  leave() {
+    this._lastCode = null;
+    if (this._ws?.readyState === 1 && this.status === 'ready') return this._ask({ t: 'leave' }).catch(() => null);
+    // Not connected: leave on this side now, and tell the server as soon as it is back.
+    this._leaving = !!this.room;
+    if (this.room) { this.room = null; this._emit('room', null, 'leave'); }
+    return Promise.resolve(null);
+  }
   /** Host only: lock the room when the game starts so nobody new joins. */
   lock(locked = true) { return this._send({ t: 'lock', locked }); }
   /** Send any JSON-able data to everyone else in the room, or to one player id. */
