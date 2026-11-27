@@ -58,6 +58,22 @@ const CSS = `
 .abvl-spin { font-size: 54px; display: inline-block; animation: abvl-spin 1.4s linear infinite; }
 .abvl-key { font-family: ui-monospace, monospace; font-size: 13px; word-break: break-all; background: #0006; border-radius: 10px; padding: 8px; user-select: text; }
 @keyframes abvl-spin { to { transform: rotate(360deg); } }
+/* Phones held sideways: squeeze everything so the main button stays on screen. */
+@media (max-height: 520px) {
+  .abvl { padding: 8px; }
+  .abvl-box { padding: 10px 18px; border-radius: 20px; }
+  .abvl h2 { font-size: 24px; }
+  .abvl p { margin: 2px 0; font-size: 15px; }
+  .abvl-code { font-size: 36px; letter-spacing: 8px; }
+  .abvl-player { padding: 3px 12px; font-size: 17px; }
+  .abvl-face { font-size: 24px; }
+  .abvl-players { gap: 4px; margin: 6px 0; }
+  .abvl-row { margin: 6px 0; }
+  .abvl button.big { margin: 6px 0; padding: 10px; font-size: 19px; }
+  .abvl-faces button { font-size: 20px; padding: 3px 0; }
+}
+.abvl { padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+.abvl button, .abvl input { touch-action: manipulation; }
 `;
 
 function h(tag, attrs, ...kids) {
