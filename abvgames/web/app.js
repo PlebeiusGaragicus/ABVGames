@@ -180,12 +180,14 @@ function composerHtml(target, title, sub, placeholder, ideas) {
     <div class="chips">${ideas.map(([label, text]) => `<button class="chip" data-fill="${esc(text)}">${label}</button>`).join('')}</div>
     <div class="send">
       <button class="btn magic" id="send" data-target="${esc(target)}" disabled>✨ Build it</button>
+      <label class="model" title="Which Claude model builds this"><span>🤖</span><select id="model"></select></label>
       <span id="snapslot"></span>
       <span class="grow"></span>
       <span class="hint" id="count"></span>
       <span class="hint" id="sendhint"></span>
     </div>
     <div class="oops" id="oops"></div>
+    <div class="usage" id="usage"></div>
   </div>
   <div id="builder"></div>
   <div id="queue"></div>
@@ -200,7 +202,30 @@ function badges(g) {
   if (g.online) list.push(['🌍', 'Play friends online']);
   if (g.sameScreen) list.push(['🛋️', 'Share one screen']);
   if (g.controls) list.push(['🎮', g.controls]);
+  if (g.kind === 'web') list.push(g.touch ? ['📱', 'iPad and phones'] : ['⌨️', 'Needs a keyboard']);
   return list.map(([icon, label]) => `<span class="badge"><i>${icon}</i>${esc(label)}</span>`).join('');
+}
+
+// The "On the website" panel on a game's page.
+function websiteHtml(g) {
+  const ws = state.website || {}, w = g.website;
+  const where = ws.live ? 'the website' : 'the website preview';
+  let line, buttons = '';
+  if (g.kind !== 'web') line = 'Desktop games like this one cannot go on the website.';
+  else if (!w) {
+    line = `Only on this computer. Put it on ${where} so anyone can play it.`;
+    buttons = `<button class="btn" data-do="web-on" data-id="${g.id}"${ws.busy ? ' disabled' : ''}>🌍 Put version ${g.version} on ${where}</button>`;
+  } else {
+    line = w.version === g.version ? `Version ${w.version} is on ${where}.`
+      : `${where[0].toUpperCase() + where.slice(1)} has version ${w.version}. This computer has version ${g.version}.`;
+    buttons = (w.version !== g.version ? `<button class="btn play" data-do="web-on" data-id="${g.id}"${ws.busy ? ' disabled' : ''}>🌍 Put version ${g.version} on ${where}</button>` : '')
+      + `<a class="btn" href="${esc(w.url)}" target="_blank" rel="noopener">↗ Open it there</a>`
+      + `<button class="btn stop" data-do="web-off" data-id="${g.id}"${ws.busy ? ' disabled' : ''}>Take it off</button>`;
+  }
+  const last = ws.busy ? '<span class="hint"><span class="spin" style="width:14px;height:14px;border-width:3px;display:inline-block;vertical-align:-2px"></span> Sending to the website…</span>'
+    : ws.last && !ws.last.ok ? `<span class="hint" style="color:var(--red)">${esc(ws.last.message)}</span>` : '';
+  return `<div class="panel webpanel"><h2>🌍 On the website</h2><p class="sub">${esc(line)}${ws.live ? '' : ' (The real website is not set up yet; this shows a preview on this computer.)'}</p>
+    <div class="actions">${buttons}${last}</div></div>`;
 }
 
 // A game's own page: big pictures, what it is, and the Play and Change it buttons.
@@ -227,6 +252,7 @@ function showHtml(g) {
     ${thumbs}
     <div class="badges">${badges(g)}${g.version ? `<span class="badge dim">Version ${g.version}</span>` : ''}</div>
     <div id="s-note"></div>
+    <div id="s-web"></div>
     ${g.description ? `<div class="panel about"><h2>About this game</h2>${g.description.split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join('')}</div>` : ''}
   </div>`;
 }
@@ -335,6 +361,7 @@ function update() {
     setHtml($('#s-note'), g.build === 'queued' ? `<div class="note">⏳ A change to this game is waiting in line. <button class="btn small" data-go="#/game/${g.id}/change">👀 Watch</button></div>`
       : g.busy ? `<div class="note">🔨 A builder is changing this game right now. <button class="btn small" data-go="#/game/${g.id}/change">👀 Watch</button></div>`
       : g.playing ? `<div class="note">🕰️ You are playing old version ${g.playing}. <button class="btn play small" data-do="restart" data-id="${g.id}">▶ Play the newest</button></div>` : '');
+    setHtml($('#s-web'), websiteHtml(g));
     return;
   }
   if (route.name === 'game') {
@@ -368,11 +395,49 @@ function update() {
   loadVersions();
 }
 
+// Which model builds the next request, and how much Claude usage is left.
+const WINDOW_NAMES = { five_hour: 'Next 5 hours', seven_day: 'This week', seven_day_opus: 'Opus this week', seven_day_sonnet: 'Sonnet this week' };
+function soon(ms) {
+  const d = new Date(ms), today = new Date();
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === today.toDateString() ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+}
+function drawUsage() {
+  const u = state.usage;
+  const sel = $('#model');
+  if (!u || !sel) return;
+  if (!sel.dataset.ready) {
+    const label = (c) => c === 'auto' ? 'Auto: Fable, then Opus' : u.models[c].name;
+    sel.innerHTML = u.choices.map((c) => `<option value="${c}">${esc(label(c))}</option>`).join('');
+    sel.value = u.choice;
+    sel.dataset.ready = '1';
+  }
+  for (const o of sel.options) {
+    const m = u.models[o.value];
+    o.textContent = o.value === 'auto' ? (u.models.fable.outUntil ? 'Auto: Opus (Fable is used up)' : 'Auto: Fable, then Opus')
+      : m.name + (m.outUntil ? ` (used up until ${soon(m.outUntil)})` : '');
+  }
+  const bars = u.windows.filter((w) => WINDOW_NAMES[w.name] || w.status === 'rejected').map((w) => {
+    const pct = Math.round(w.utilization * 100);
+    const name = WINDOW_NAMES[w.name] || (w.name.includes('overage') ? 'Fable this week' : w.name.replace(/_/g, ' '));
+    return `<div class="ubar${pct >= 90 ? ' hot' : ''}" title="Resets ${esc(soon(w.resetsAt))}"><span>${esc(name)}</span>
+      <i style="--p:${Math.min(100, pct)}%"></i><b>${pct}% used</b><small>resets ${esc(soon(w.resetsAt))}</small></div>`;
+  }).join('');
+  const outs = Object.values(u.models).filter((m) => m.outUntil).map((m) => `🔋 ${esc(m.name)} is used up until ${esc(soon(m.outUntil))}.`).join(' ');
+  setHtml($('#usage'), `<div class="uhead"><b>Claude usage</b>
+      <button class="btn small" data-do="usage-check" ${u.checking ? 'disabled' : ''}>${u.checking ? 'Checking…' : '↻ Check now'}</button>
+      <span class="hint">${u.at ? 'Last checked ' + ago(u.at) : 'Not checked yet'}</span></div>
+    ${outs ? `<p class="uout">${outs}</p>` : ''}${bars}`);
+}
+
 function drawTop() {
+  drawUsage();
   const list = state.jobs.filter(active).sort((a, b) => isRunning(b) - isRunning(a));
   const pills = list.slice(0, 3).map((j) => `<a class="busy-pill${isRunning(j) ? '' : ' wait'}" href="${jobLink(j)}" title="${isRunning(j) ? 'Building' : 'Waiting in line'}">
     ${isRunning(j) ? '<div class="spin"></div>' : '<i>⏳</i>'}<span>${esc(jobName(j))}</span></a>`).join('');
   setHtml($('#busy'), pills + (list.length > 3 ? `<span class="busy-pill wait"><span>+${list.length - 3} more</span></span>` : ''));
+  const ws = state.website;
+  setHtml($('#site'), ws ? `<a class="ghost" href="${esc(ws.url)}" target="_blank" rel="noopener" title="${ws.live ? 'Open the website' : 'Open the website preview'}">🌍 <span>${ws.live ? 'Website' : 'Website preview'}</span></a>` : '');
   setHtml($('#appbar'), state.app.newVersion
     ? `<div class="banner">✨ ABVGames has a new version! <button class="btn small white" data-do="restart-app">🔄 Restart to see new version</button></div>` : '');
 }
@@ -439,6 +504,8 @@ function drawVersions() {
     if (g && g.playing === v.version) side = '<span class="tagme live">Playing</span>';
     else if (v.newest) side = g && g.playing ? `<button class="btn small play" data-do="restart" data-id="${g.id}">▶ Play</button>` : '<span class="tagme">Newest</span>';
     else if (g) side = `<button class="btn small" data-do="play-version" data-id="${g.id}" data-sha="${esc(v.sha)}">▶ Play</button>`;
+    if (g && g.kind === 'web') side += g.website && g.website.sha === v.sha ? ' <span class="tagme live" title="This version is on the website">🌍</span>'
+      : ` <button class="btn small" data-do="web-on" data-id="${g.id}" data-sha="${esc(v.sha)}" title="Put this version on the website">🌍</button>`;
     return `<div class="ver-row${g && g.playing === v.version ? ' now' : ''}">
       <span class="vnum">v${v.version}</span>
       <div class="vtxt"><b>${esc(job ? job.prompt : v.subject)}</b><span>${ago(v.at)}</span></div>${side}</div>`;
@@ -600,7 +667,7 @@ async function sendRequest() {
   sending = true;
   syncComposer();
   try {
-    await api('jobs', { target: t, prompt: ask.value, shot: (drafts.get(t) || {}).shot || null });
+    await api('jobs', { target: t, prompt: ask.value, shot: (drafts.get(t) || {}).shot || null, model: $('#model') ? $('#model').value : undefined });
     drafts.delete(t);
     if (target() === t) { ask.value = ''; drawThumb(); }
     blip([523, 784]);
@@ -645,6 +712,9 @@ document.addEventListener('click', async (e) => {
         case 'stop': await api(`games/${id}/stop`, {}); break;
         case 'restart': await api(`games/${id}/restart`, {}); break;
         case 'icon': await api(`games/${id}/icon`, { on: act.dataset.on === '1' }); break;
+        case 'usage-check': await api('usage/check', {}); break;
+        case 'web-on': await api(`games/${id}/website`, { on: true, sha: act.dataset.sha || null }); break;
+        case 'web-off': await api(`games/${id}/website`, { on: false }); break;
         case 'cancel': await api(`jobs/${id}/cancel`, {}); break;
         case 'restart-app':
           await api('app/restart', {});

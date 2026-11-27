@@ -134,7 +134,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 26px 22px 90px; }
 .back { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); font-weight: 800; margin-bottom: 14px; }
 .back:hover { color: var(--text); }
 .cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; align-items: start; }
-@media (max-width: 860px) { .cols { grid-template-columns: 1fr; } #tune span { display: none; } }
+@media (max-width: 860px) { .cols { grid-template-columns: 1fr; } #tune span, #site span { display: none; } }
 .hero { border-radius: var(--r); overflow: hidden; box-shadow: 0 8px 0 #0004; }
 .side h1 { font-size: 34px; font-weight: 800; letter-spacing: -1px; margin-top: 18px; }
 .side .tag { color: var(--dim); font-size: 17px; margin: 6px 0 16px; }
@@ -289,3 +289,21 @@ textarea::placeholder { color: #8e88c4; }
 .badge.dim { background: none; box-shadow: none; color: var(--dim); font-weight: 700; }
 .about p { margin: 8px 0 0; font-size: 17px; color: #e6e2ff; max-width: 70ch; }
 .show .note { margin: 0; }
+
+#site .ghost { margin-right: 8px; }
+.webpanel .actions { margin-top: 4px; }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+
+.model { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; border-radius: 13px; background: #ffffff12; }
+.model select { font: inherit; font-size: 14px; font-weight: 700; color: var(--text); background: transparent; border: 0; padding: 6px 4px; max-width: 290px; }
+.model select option { background: var(--card); }
+.usage { margin-top: 14px; padding-top: 12px; border-top: 1px solid #ffffff14; display: grid; gap: 7px; }
+.usage:empty { display: none; }
+.uhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.uout { margin: 0; color: var(--yellow); font-weight: 700; font-size: 14px; }
+.ubar { display: grid; grid-template-columns: 130px 1fr auto auto; gap: 10px; align-items: center; font-size: 13.5px; }
+.ubar span { color: var(--dim); font-weight: 700; }
+.ubar i { height: 10px; border-radius: 99px; background: #ffffff14; position: relative; overflow: hidden; }
+.ubar i::after { content: ''; position: absolute; inset: 0; width: var(--p); background: var(--green); border-radius: 99px; }
+.ubar.hot i::after { background: var(--red); }
+.ubar small { color: var(--dim); }
