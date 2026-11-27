@@ -1,5 +1,0 @@
-# Caddy gets the HTTPS certificate by itself and passes everything to the
-# server on localhost. Change the name to your real API address.
-api.example.com {
-	reverse_proxy 127.0.0.1:4790
-}
