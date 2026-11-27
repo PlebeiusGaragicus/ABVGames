@@ -8,5 +8,9 @@
   "icon": "app/hideseek.svg",
   "screenshot": "screenshot.png",
   "wmClass": "chrome-__home_satoshi_Games_hideseek_index.html-Default",
-  "keywords": ["hide", "seek", "school", "tag", "kids"]
+  "keywords": ["hide", "seek", "school", "tag", "kids"],
+  "description": "Hide-and-seek in a big blocky school with classrooms, a library, a cafeteria and a gym.\n\nBe the Seeker and tag all 5 kids before the 2 minutes run out. Or be the Hider: stay out of the yellow light until the bell rings.",
+  "genre": "Hide and seek",
+  "players": "1",
+  "controls": "Keyboard"
 }
