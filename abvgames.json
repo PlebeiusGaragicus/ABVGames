@@ -8,5 +8,10 @@
   "icon": "pkgbuild/hattrick.svg",
   "screenshot": "screenshot.png",
   "wmClass": "hattrick",
-  "keywords": ["chess", "robots", "board game"]
+  "keywords": ["chess", "robots", "board game"],
+  "description": "Real chess, but every piece is a little robot in a hat. The pawn wears a propeller beanie, the rook is a traffic cone and the queen has a rocket launcher.\n\nWhen a piece is captured there is a firefight, and the loser falls to bits. Play a friend on the same screen or play the computer on Easy, Normal or Hard.",
+  "genre": "Board game",
+  "players": "1-2",
+  "sameScreen": true,
+  "controls": "Mouse"
 }
