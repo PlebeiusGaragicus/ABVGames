@@ -204,7 +204,7 @@ export class AbvLobby {
           stopped && h('button', { onclick: () => { net.lastError = null; net.connect(); this.render(); } }, 'Try again')),
       ];
     } else if (net.status === 'signin' && this.sub === 'new') {
-      const note = h('input', { placeholder: 'Who are you? (like "Sam, Micah\'s cousin")', maxlength: 40, style: 'width:100%', value: form.note,
+      const note = h('input', { placeholder: 'Who are you? (like "Sam from next door")', maxlength: 40, style: 'width:100%', value: form.note,
         oninput: e => { form.note = e.target.value; } });
       body = [
         h('h2', {}, '✨ Make your player'),
@@ -227,7 +227,7 @@ export class AbvLobby {
         h('div', { class: 'abvl-row' }, back()),
       ];
     } else if (net.status === 'pending' && !net.pending.requested) {
-      const note = h('input', { placeholder: 'Who are you? (like "Sam, Micah\'s cousin")', maxlength: 40, style: 'width:100%', value: form.note,
+      const note = h('input', { placeholder: 'Who are you? (like "Sam from next door")', maxlength: 40, style: 'width:100%', value: form.note,
         oninput: e => { form.note = e.target.value; } });
       body = [
         h('h2', {}, '👋 Ask to join'),
