@@ -11,7 +11,10 @@
 //   lobby.open();
 //
 // When the game is over, call lobby.open() again: the players are still in
-// the room and the host can press Start for another round.
+// the room and the host can press Start for another round. To show the room
+// in the middle of a game instead (say, on Esc), call
+// lobby.open({ playing: true }): the room stays locked and the screen gets a
+// "Back to the game" button, which calls opts.onResume.
 
 import { AVATARS, randomName, randomAvatar } from './abv-core.js';
 
@@ -79,6 +82,7 @@ export class AbvLobby {
    * @param {string} [opts.mode]     only match players who picked the same mode
    * @param {(room: object) => void} opts.onStart  called for every player when the host presses Start
    * @param {() => void} [opts.onBack]  called when the player backs out to the game's own menu
+   * @param {() => void} [opts.onResume]  called by "Back to the game" after open({ playing: true })
    */
   constructor(net, opts) {
     this.net = net;
@@ -86,19 +90,25 @@ export class AbvLobby {
     this.form = { name: randomName(), avatar: randomAvatar(), note: '', code: '' };
     this.view = '';
     this.error = '';
-    this.sub = '';       // '' | 'profile' | 'key'
+    this.sub = '';       // '' | 'profile' | 'key' | 'new'
+    this.wasReady = false;
     if (!document.getElementById('abvl-style')) document.head.append(h('style', { id: 'abvl-style' }, CSS));
     this.el = h('div', { class: 'abvl', hidden: true });
     document.body.append(this.el);
     const redraw = () => this.isOpen && this.render();
-    net.on('status', redraw);
+    net.on('status', status => {
+      if (status === 'ready') this.wasReady = true;
+      // The sign-in ran out in the middle of a game: only a button press can fix that.
+      if (status === 'signin' && this.wasReady && !this.isOpen) return this.open();
+      redraw();
+    });
     net.on('me', redraw);
     net.on('room', (room, why) => {
       if (!room && (why === 'closed' || why === 'lost')) this.error = 'That room closed.';
       redraw();
     });
     net.on('error', err => { this.error = err.msg || ''; redraw(); });
-    net.on('msg', data => { if (data && data.abv === 'start' && this.isOpen && net.room) this._start(); });
+    net.on('msg', (data, from) => { if (data && data.abv === 'start' && net.room && from === net.room.host) this._start(); });
     addEventListener('keydown', e => {
       if (e.key !== 'Escape' || !this.isOpen) return;
       e.stopImmediatePropagation();
@@ -108,12 +118,13 @@ export class AbvLobby {
 
   get isOpen() { return !this.el.hidden; }
 
-  open() {
+  open({ playing = false } = {}) {
     this.el.hidden = false;
     this.error = '';
     this.sub = '';
+    this.playing = playing;
     this.net.connect();
-    if (this.net.isHost && this.net.room.locked) this.net.lock(false);   // back from a game: let friends in again
+    if (!playing && this.net.isHost && this.net.room.locked) this.net.lock(false);   // back from a game: let friends in again
     this.render();
   }
   close() { this.el.hidden = true; }
@@ -129,7 +140,9 @@ export class AbvLobby {
   }
   async _try(promise) {
     this.error = '';
-    try { await promise; } catch (err) { this.error = err.message; }
+    try { await promise; } catch (err) {
+      this.error = err.name === 'NotAllowedError' ? 'That was cancelled. Try again when you are ready.' : err.message;
+    }
     if (this.isOpen) this.render();
   }
 
@@ -152,7 +165,16 @@ export class AbvLobby {
     const err = h('p', { class: 'abvl-err' }, this.error);
     let body;
 
-    if (this.sub === 'key') {
+    if (this.sub === 'key' && !net.nsec) {
+      body = [
+        h('h2', {}, '🔑 My passkey'),
+        h('p', {}, 'You sign in with a passkey saved on this device. There is no password to remember, and nothing secret is kept in this page.'),
+        h('small', {}, 'Player id: ' + (net.me?.id || '')),
+        h('div', { class: 'abvl-row' },
+          h('button', { class: 'plain', onclick: () => { this.sub = ''; this.render(); } }, '← Back'),
+          h('button', { class: 'plain', onclick: () => { this.sub = ''; net.signOut(); } }, 'Sign out')),
+      ];
+    } else if (this.sub === 'key') {
       const input = h('input', { placeholder: 'nsec1…', style: 'width:100%', autocomplete: 'off', spellcheck: 'false' });
       const secret = h('div', { class: 'abvl-key', hidden: true }, net.nsec);
       body = [
@@ -180,6 +202,29 @@ export class AbvLobby {
           h('small', {}, 'If this takes a while, the server may be off or the internet is down.')],
         h('div', { class: 'abvl-row' }, back(),
           stopped && h('button', { onclick: () => { net.lastError = null; net.connect(); this.render(); } }, 'Try again')),
+      ];
+    } else if (net.status === 'signin' && this.sub === 'new') {
+      const note = h('input', { placeholder: 'Who are you? (like "Sam, Micah\'s cousin")', maxlength: 40, style: 'width:100%', value: form.note,
+        oninput: e => { form.note = e.target.value; } });
+      body = [
+        h('h2', {}, '✨ Make your player'),
+        h('p', {}, 'Pick a name and a picture. Then your device saves a passkey, so it remembers you next time.'),
+        this._picker(),
+        note,
+        err,
+        h('div', { class: 'abvl-row' },
+          h('button', { class: 'plain', onclick: () => { this.sub = ''; this.error = ''; this.render(); } }, '← Back'),
+          h('button', { class: 'go', onclick: () => this._try(net.passkeyCreate(form)) }, 'Save my passkey')),
+      ];
+    } else if (net.status === 'signin') {
+      const signIn = h('button', { class: 'big' + (net.knownHere ? ' go' : ''), onclick: () => this._try(net.passkeySignIn()) }, '🔑 I have played before');
+      const fresh = h('button', { class: 'big' + (net.knownHere ? '' : ' go'), onclick: () => { this.sub = 'new'; this.error = ''; this.render(); } }, '✨ I am new here');
+      body = [
+        h('h2', {}, opts.title),
+        h('p', {}, 'Sign in to play with friends. No password: your device remembers you.'),
+        net.knownHere ? [signIn, fresh] : [fresh, signIn],
+        err,
+        h('div', { class: 'abvl-row' }, back()),
       ];
     } else if (net.status === 'pending' && !net.pending.requested) {
       const note = h('input', { placeholder: 'Who are you? (like "Sam, Micah\'s cousin")', maxlength: 40, style: 'width:100%', value: form.note,
@@ -238,7 +283,8 @@ export class AbvLobby {
         h('h2', {}, opts.title),
         room.public ? h('p', {}, 'Finding players…') : [h('p', {}, 'Tell your friends this room code:'), h('div', { class: 'abvl-code' }, room.code)],
         h('div', { class: 'abvl-players' }, seats),
-        net.isHost
+        this.playing ? h('button', { class: 'go', onclick: () => { this.close(); opts.onResume?.(); } }, '▶ Back to the game')
+        : net.isHost
           ? h('button', { class: 'go', disabled: need > 0, onclick: () => { net.lock(true); net.send({ abv: 'start' }); this._start(); } },
             need > 0 ? `Need ${need} more` : '▶ Start')
           : h('p', {}, need > 0 ? 'Waiting for more players…' : `Waiting for ${hostName} to start…`),

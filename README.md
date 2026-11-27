@@ -83,7 +83,7 @@ not know the rules.
 - **If a player is gone for good,** a robot takes over their seat (it gets a
   robot head) so the others can finish the round.
 - **Esc** in the middle of a round takes you back to the room and a robot
-  plays your cards. **Back to the table** sits you down again.
+  plays your cards. **Back to the game** sits you down again.
 - After a round the host can deal the **Next round** (scores are kept), and
   anyone can go **Back to room**.
 

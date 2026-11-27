@@ -65,7 +65,7 @@ let overTimer = 0, robots = Number(store.get('crazyeights.robots')) || 2;
 const awaySince = new Map();
 
 const net = new AbvNet({ game: 'crazyeights' });
-const lobby = new AbvLobby(net, { title: 'Crazy Eights', min: 2, max: 4, onStart: onLobbyStart, onBack: () => toMenu() });
+const lobby = new AbvLobby(net, { title: 'Crazy Eights', min: 2, max: 4, onStart: onLobbyStart, onBack: () => toMenu(), onResume: () => rejoin() });
 
 const me = () => (state ? state.seats.findIndex(s => s.id === myId) : -1);
 const isHost = () => mode === 'solo' || (mode === 'online' && net.status === 'ready' && net.isHost);
@@ -254,7 +254,7 @@ function showOver() {
     buttons.push(h('button', { class: 'btn plain', onclick: () => backToRoom(false) }, '← Back to room'));
   }
   fill(box, 
-    h('h2', {}, res.winner === my ? '🎉 You win the round!' : `${w.avatar} ${w.name} wins the round!`),
+    h('h2', {}, res.winner === my ? '🎉 You win the round!' : `${isRobot(w) && !w.robot ? '🤖' : w.avatar} ${w.name} wins the round!`),
     res.blocked ? h('p', {}, 'Nobody could move, so the fewest points wins.') : null,
     h('p', {}, `${res.winner === my ? 'You get' : w.name + ' gets'} `, h('b', { style: 'color:#ffd23f' }, `+${res.points} points`), ' for the cards the others still hold.'),
     h('table', {},
@@ -264,8 +264,10 @@ function showOver() {
         h('td', { class: 'n' }, String(state.hands[i].length)),
         h('td', { class: 'n' }, String(res.left[i])),
         h('td', { class: 'n' }, String(state.scores[i]) + (i === res.winner ? ' ⭐' : ''))))),
+    alone() ? h('p', { style: 'opacity:.85' }, 'Everyone else left, so robots are playing their seats.') : null,
     mode === 'online' && !isHost() ? h('p', { style: 'opacity:.85' }, `Waiting for ${hostName} to deal the next round…`) : null,
     h('div', { class: 'btnrow' }, buttons));
+  closeAsk();
   $('over').classList.remove('hidden');
   $('over').dataset.on = '1';
 }
@@ -283,11 +285,12 @@ function ask(title, text, buttons) {
 }
 function closeAsk() { $('ask').classList.add('hidden'); }
 
+/** Online, and every other seat is a robot now (the others left or went back to the room)? */
+const alone = () => mode === 'online' && !!state && me() >= 0 && state.seats.every((s, i) => i === me() || s.gone || s.out);
 function checkAlone() {
-  if (mode !== 'online' || !state || !atTable || aloneFor === state.gid) return;
-  const my = me();
-  if (my < 0 || !state.seats.every((s, i) => i === my || s.gone || s.out)) return;
+  if (!atTable || !alone() || aloneFor === state.gid) return;
   aloneFor = state.gid;
+  if (state.phase !== 'play') return;      // the round-over box says it instead
   ask('Everyone else left', 'Robots are playing the other seats now. You can finish the round against them, or go back to the room.',
     [{ label: '← Back to room', fn: () => backToRoom(state?.phase === 'play') }, { label: 'Keep playing', cls: 'go' }]);
 }
@@ -384,7 +387,8 @@ function tick() {
   const lockedNow = now < waitUntil;
   if (wasLocked && !lockedNow) refresh();
   wasLocked = lockedNow;
-  $('rejoin').classList.toggle('hidden', !(mode === 'online' && lobby.isOpen && net.room && state && satOut && me() >= 0 && state.phase === 'play'));
+  // The lobby can open by itself over the table (a sign-in that ran out). Once we are back in, put it away.
+  if (atTable && lobby.isOpen && mode === 'online' && net.status === 'ready' && net.room) lobby.close();
   if (!state || !isHost()) return;
   if (mode === 'online' && syncSeats()) return;
   if (state.phase !== 'play' || lockedNow) return;
@@ -438,7 +442,8 @@ net.on('room', (room, why, who) => {
   if (net.me) myId = net.me.id;
   if (!room) {
     wasHost = false;
-    if (atTable) return toMenu(why === 'leave' ? '' : 'The room closed, so the game ended.');
+    const kicked = why === 'lost' && ['replaced', 'blocked', 'auth'].includes(net.lastError?.code);
+    if (atTable) return toMenu(why === 'leave' ? '' : kicked ? net.lastError.msg : 'The room closed, so the game ended.');
     state = null; satOut = false; hideOver(); closeAsk(); table.attract();
     return;
   }
@@ -514,11 +519,16 @@ function backToRoom(midRound) {
   atTable = false;
   hideOver(); closePicker(); closeAsk();
   refresh();
-  lobby.open();
+  // In the middle of a round the room stays locked and the lobby shows "Back to the game".
+  lobby.open({ playing: !!midRound });
 }
+/** "Back to the game" in the lobby: sit down again and take your cards back from the robot. */
 function rejoin() {
+  if (!net.room) return;
+  if (satOut && state && me() >= 0) {
+    if (isHost()) setSeatFlag(me(), 'out', false); else net.send({ a: 'sit', out: false }, net.room.host);
+  }
   satOut = false;
-  if (isHost()) setSeatFlag(me(), 'out', false); else if (net.room) net.send({ a: 'sit', out: false }, net.room.host);
   enterTable();
 }
 function toMenu(note = '') {
@@ -556,7 +566,6 @@ $('howClose').onclick = () => { sounds.click(); $('howto').classList.add('hidden
 $('menuBtn').onclick = escape;
 $('passBtn').onclick = passTurn;
 $('pickCancel').onclick = closePicker;
-$('rejoin').onclick = rejoin;
 function paintRobots() { for (const b of $('robots').querySelectorAll('button')) b.classList.toggle('on', Number(b.dataset.n) === robots); }
 for (const b of $('robots').querySelectorAll('button')) b.onclick = () => { robots = Number(b.dataset.n); store.set('crazyeights.robots', robots); sounds.click(); paintRobots(); };
 paintRobots();
