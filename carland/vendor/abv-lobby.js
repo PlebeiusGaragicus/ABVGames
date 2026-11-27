@@ -32,12 +32,13 @@ const CSS = `
 .abvl-row { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin: 12px 0; }
 .abvl button { font: inherit; font-size: 20px; font-weight: 800; color: #fff; border: 0; border-radius: 16px; padding: 12px 20px;
   cursor: pointer; background: #4b6cff; box-shadow: 0 6px 0 #0006; transition: transform .1s, box-shadow .1s; }
-.abvl button:hover { transform: translateY(-2px); box-shadow: 0 8px 0 #0006; }
+.abvl { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+@media (hover: hover) { .abvl button:hover { transform: translateY(-2px); box-shadow: 0 8px 0 #0006; } }
 .abvl button:active { transform: translateY(4px); box-shadow: 0 2px 0 #0006; }
 .abvl button:disabled { opacity: .45; cursor: default; transform: none; box-shadow: 0 6px 0 #0006; }
 .abvl button.go { background: linear-gradient(160deg, #3ddc84, #18a85a); font-size: 24px; padding: 14px 30px; }
 .abvl button.warm { background: linear-gradient(160deg, #ff8a3d, #e6452f); }
-.abvl button.plain { background: #ffffff22; font-size: 16px; font-weight: 700; padding: 8px 14px; box-shadow: 0 4px 0 #0005; }
+.abvl button.plain { background: #ffffff22; font-size: 16px; font-weight: 700; padding: 8px 14px; min-height: 44px; box-shadow: 0 4px 0 #0005; }
 .abvl button.big { display: block; width: 100%; margin: 10px 0; font-size: 22px; padding: 16px; }
 .abvl input { font: inherit; font-size: 20px; font-weight: 700; color: #fff; background: #ffffff1c; border: 2px solid #ffffff44;
   border-radius: 14px; padding: 10px 14px; outline: none; min-width: 0; user-select: text; }
@@ -47,7 +48,8 @@ const CSS = `
 .abvl-me { display: inline-flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; }
 .abvl-face { font-size: 34px; line-height: 1; }
 .abvl-faces { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin: 10px 0; }
-.abvl-faces button { font-size: 26px; padding: 6px 0; background: #ffffff18; box-shadow: none; border-radius: 12px; }
+.abvl-faces button { font-size: 26px; padding: 6px 0; min-height: 44px; background: #ffffff18; box-shadow: none; border-radius: 12px; }
+@media (max-width: 480px) { .abvl-faces { grid-template-columns: repeat(6, 1fr); } }
 .abvl-faces button.on { background: #ffd23f; }
 .abvl-players { display: grid; gap: 8px; margin: 14px 0; }
 .abvl-player { display: flex; align-items: center; gap: 12px; background: #ffffff18; border-radius: 14px; padding: 8px 14px; font-size: 20px; font-weight: 700; text-align: left; }
@@ -58,6 +60,25 @@ const CSS = `
 .abvl-spin { font-size: 54px; display: inline-block; animation: abvl-spin 1.4s linear infinite; }
 .abvl-key { font-family: ui-monospace, monospace; font-size: 13px; word-break: break-all; background: #0006; border-radius: 10px; padding: 8px; user-select: text; }
 @keyframes abvl-spin { to { transform: rotate(360deg); } }
+/* Phones held sideways: squeeze everything so the main button stays on screen. */
+@media (max-height: 520px) {
+  .abvl { padding: 8px; }
+  .abvl-box { padding: 10px 18px; border-radius: 20px; }
+  .abvl h2 { font-size: 24px; }
+  .abvl p { margin: 2px 0; font-size: 15px; }
+  .abvl-code { font-size: 30px; letter-spacing: 8px; line-height: 1.1; }
+  .abvl-player { padding: 2px 12px; font-size: 16px; }
+  .abvl-player.empty { padding: 1px 12px; }
+  .abvl button.go { padding: 8px 24px; font-size: 20px; }
+  .abvl button.plain { min-height: 40px; padding: 6px 12px; }
+  .abvl-face { font-size: 24px; }
+  .abvl-players { gap: 4px; margin: 6px 0; }
+  .abvl-row { margin: 6px 0; }
+  .abvl button.big { margin: 6px 0; padding: 10px; font-size: 19px; }
+  .abvl-faces button { font-size: 20px; padding: 3px 0; }
+}
+.abvl { padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+.abvl button, .abvl input { touch-action: manipulation; }
 `;
 
 function h(tag, attrs, ...kids) {
