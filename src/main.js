@@ -1,0 +1,437 @@
+// Pocket Chess: the menu, the three ways to play, the on-screen cards and
+// the online part. The rules are in chess.js and the 3D picture is in view.js.
+import { clamp, sound, sounds } from './common.js';
+import { newGame, play, forfeit, findMove, movesFrom, legalMoves, looksLikeState, sqIndex, sqName, colorOf, other, toFen } from './chess.js';
+import { botMove } from './bot.js';
+import { createView } from './view.js';
+import { AbvNet } from '../vendor/abv-net.js';
+import { AbvLobby } from '../vendor/abv-lobby.js';
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const ui = { hud: $('hud'), menu: $('menu'), top: $('cardTop'), bot: $('cardBot'), status: $('status'), notice: $('notice'), over: $('over'),
+  promo: $('promo'), resume: $('resume'), toast: $('toast'), back: $('btnBack'), again: $('again') };
+const view = createView($('c'));
+
+let mode = null;        // null (menu) | 'robot' | 'local' | 'online'
+let S = null;           // the game on the screen
+let online = null;      // the newest state of the online room (kept between games for the rematch)
+let wantStart = false;  // Start was pressed and the first state of the new game has not arrived yet
+let selected = -1, selMoves = [];
+let flipped = false, promoAsk = null, botTimer = 0, toastTimer = 0;
+
+// ---------- online ----------
+const net = new AbvNet({ game: 'pocketchess' });
+// The lobby cannot leave a room while the server is unreachable (its Back button waits for an answer that never
+// comes), so in that one case we hang up ourselves. This listener must be added before the lobby adds its own.
+function hangUp(e) {
+  if (!lobby.isOpen || !net.room || net.status === 'ready') return false;
+  e.stopImmediatePropagation();
+  e.preventDefault();
+  net.close();
+  lobby.close();
+  online = null; wantStart = false;
+  toMenu('You left the game.');
+  return true;
+}
+addEventListener('keydown', e => { if (e.key === 'Escape') hangUp(e); }, true);
+const lobby = new AbvLobby(net, { title: 'Pocket Chess', min: 2, max: 2, onStart: onlineStart, onBack: () => toMenu() });
+lobby.el.addEventListener('click', e => { if (e.target.closest?.('button')?.textContent.startsWith('←')) hangUp(e); }, true);
+const myId = () => net.me?.id || null;
+const inGame = state => !!state && !!myId() && (state.white === myId() || state.black === myId());
+
+function broadcast() { if (online && net.room) net.send({ a: 'state', state: online }); }
+
+// Everyone gets this when the host presses Start in the lobby.
+function onlineStart() {
+  enter('online');
+  wantStart = true;
+  if (net.isHost) hostNewGame();
+  else { S = online; if (S) view.setState(S); refresh(); }   // the host's first state is on its way
+}
+
+// Host only: set up a fresh board. Colors are random the first time and swap on every rematch.
+function hostNewGame() {
+  const room = net.room;
+  if (!room || room.players.length < 2) return;
+  const [a, b] = room.players.map(p => p.id), prev = online;
+  const rematch = !!prev && [a, b].includes(prev.white) && [a, b].includes(prev.black);
+  const white = rematch ? prev.black : Math.random() < 0.5 ? a : b;
+  const names = {};
+  for (const p of room.players) names[p.id] = { name: p.name, avatar: p.avatar };
+  wantStart = false;
+  show(newGame({ white, black: white === a ? b : a, names, tally: rematch ? { ...prev.tally } : {}, draws: rematch ? prev.draws : 0,
+    game: (prev?.game || 0) + 1, seq: (prev?.seq || 0) + 1 }));
+  broadcast();
+}
+
+// A newer state arrived (or the host made one). Put it on the screen, or just remember it while the lobby is up.
+function acceptOnline(state) {
+  if (!inGame(state)) return;
+  wantStart = false;
+  if (lobby.isOpen && state.result) { online = state; if (mode === 'online') { S = state; view.setState(S); refresh(); } return; }
+  if (lobby.isOpen) lobby.close();          // a game is on: jump (back) into it
+  if (mode !== 'online') enter('online');
+  show(state);
+}
+
+net.on('msg', (d, from) => {
+  if (!d || typeof d !== 'object' || !net.room) return;
+  if (d.a === 'move') {                      // a player asks the host to move
+    if (!net.isHost || !online) return;
+    const color = online.white === from ? 'w' : online.black === from ? 'b' : null;
+    const next = color && color === online.turn ? play(online, d.from, d.to, d.promo) : null;
+    if (!next) return void net.send({ a: 'state', state: online }, from);   // not allowed: show them the real board again
+    acceptOnline(next);
+    broadcast();
+  } else if (d.a === 'state' && looksLikeState(d.state)) {
+    if (online && d.state.seq <= online.seq) return;   // old news
+    acceptOnline(d.state);
+    if (net.isHost) broadcast();             // a returning player knew more than the new host: tell everyone
+  }
+});
+
+net.on('room', room => {
+  if (!room) {                               // we left, were removed, or the room closed
+    const was = mode === 'online';
+    online = null; wantStart = false;
+    if (was && lobby.isOpen) { mode = null; S = null; showMenuScreen(); }
+    else if (was) toMenu('The room closed.');
+    refresh();
+    return;
+  }
+  if (online) {
+    const opp = online.white === myId() ? online.black : online.white;
+    if (inGame(online) && !online.result && net.isHost && !room.players.some(p => p.id === opp)) {   // gone for good
+      const next = forfeit(online, online.white === opp ? 'w' : 'b');
+      if (mode === 'online' && !lobby.isOpen) show(next); else { online = next; if (mode === 'online') S = next; }
+    }
+    // Whoever is host now carries on from the newest state. Everyone else tells the host what they have.
+    if (net.isHost) broadcast(); else net.send({ a: 'state', state: online }, room.host);
+  }
+  if (wantStart && net.isHost && mode === 'online' && (!online || online.result)) hostNewGame();   // the host vanished right at Start
+  refresh();
+});
+
+net.on('status', status => {
+  if (mode === 'online' && status === 'offline' && !net.room) {   // signed in somewhere else, or blocked
+    online = null;
+    lobby.close();
+    toMenu(net.lastError?.msg || 'Lost the game server.');
+  }
+  refresh();
+});
+net.on('me', () => refresh());
+
+// ---------- who is who ----------
+function myColor() {
+  if (!S) return null;
+  if (mode === 'online') return S.white === myId() ? 'w' : S.black === myId() ? 'b' : null;
+  if (mode === 'robot') return S.white === 'you' ? 'w' : 'b';
+  return S.turn;
+}
+function bottomColor() {
+  if (!S) return 'w';
+  const base = mode === 'local' ? (S.white === 'p1' ? 'w' : 'b') : myColor() || 'w';
+  return flipped ? other(base) : base;
+}
+function playerInfo(id) {
+  const live = mode === 'online' ? net.players.find(p => p.id === id) : null;
+  const saved = S?.names?.[id] || {};
+  return { id, name: live?.name || saved.name || 'Player', avatar: live?.avatar || saved.avatar || '🙂',
+    away: mode === 'online' && !!live?.away, gone: mode === 'online' && !!net.room && !live };
+}
+function canMove() {
+  if (!S || S.result || !mode || promoAsk) return false;
+  if (mode === 'online') return net.status === 'ready' && !!net.room && !wantStart && myColor() === S.turn;
+  return mode === 'local' || myColor() === S.turn;
+}
+
+// ---------- playing ----------
+function select(sq) {
+  selected = sq;
+  selMoves = sq >= 0 && S ? movesFrom(S, sq) : [];
+  view.setSelection(sq, selMoves);
+}
+
+/** Puts a state on the screen: slides the last move, plays the sounds and redraws the cards. */
+function show(next) {
+  const prev = S;
+  S = next;
+  if (mode === 'online') online = next;
+  const sameGame = !!prev && prev.game === next.game;
+  const moved = sameGame && next.seq === prev.seq + 1 && !!next.last && next.board.some((p, i) => p !== prev.board[i]);
+  closePromo();
+  select(-1);
+  view.setOrientation(bottomColor());
+  view.setState(next, moved);
+  if (!sameGame && !next.result) sounds.start();
+  if (moved) { if (next.last.captured) sounds.capture(); else sounds.move(); }
+  if (next.result && !(sameGame && prev.result)) {
+    const mine = myColor(), won = next.result.winner && (mode === 'local' || next.result.winner === mine);
+    setTimeout(() => (won ? sounds.win() : next.result.winner ? sounds.lose() : sounds.draw()), 350);
+    if (won) view.confetti();
+  } else if (moved && next.check) setTimeout(sounds.check, 200);
+  refresh();
+  scheduleBot();
+}
+
+/** Tries a move for the player at this screen. Returns true when it was played (or sent to the host). */
+function tryMove(from, to, promo) {
+  from = sqIndex(from); to = sqIndex(to);
+  if (!canMove() || !findMove(S, from, to, promo)) return false;
+  if (mode === 'online' && !net.isHost) {    // ask the host; the board moves when the host answers
+    select(-1);
+    return net.send({ a: 'move', from, to, promo: promo || null }, net.room.host);
+  }
+  const next = play(S, from, to, promo);
+  if (!next) return false;
+  show(next);
+  if (mode === 'online') broadcast();
+  return true;
+}
+
+function clickSquare(sq) {
+  if (promoAsk) return closePromo();
+  if (!canMove() || sq < 0) return select(-1);
+  if (selected >= 0) {
+    const m = selMoves.find(x => x.to === sq);
+    if (m && m.promo) return askPromo(selected, sq);
+    if (m) return void tryMove(selected, sq);
+  }
+  const p = S.board[sq];
+  if (p && colorOf(p) === S.turn && sq !== selected) { select(sq); sounds.select(); }
+  else { if (selected >= 0 && sq !== selected) sounds.nope(); select(-1); }
+}
+
+function askPromo(from, to) {
+  promoAsk = { from, to };
+  for (const b of ui.promo.querySelectorAll('button')) b.textContent = { q: '♛', r: '♜', b: '♝', n: '♞' }[b.dataset.p];
+  ui.promo.classList.remove('hidden');
+}
+function closePromo() { promoAsk = null; ui.promo.classList.add('hidden'); }
+for (const b of ui.promo.querySelectorAll('button')) {
+  b.addEventListener('click', () => { const ask = promoAsk; closePromo(); if (ask) tryMove(ask.from, ask.to, b.dataset.p); });
+}
+
+function scheduleBot() {
+  clearTimeout(botTimer);
+  if (mode !== 'robot' || !S || S.result || S.turn === myColor()) return;
+  const { game, seq } = S;
+  botTimer = setTimeout(() => {
+    if (mode !== 'robot' || !S || S.game !== game || S.seq !== seq) return;
+    const m = botMove(S);
+    if (m) show(play(S, m.from, m.to, m.promo));
+  }, 600 + Math.random() * 500);
+}
+
+// ---------- starting and leaving ----------
+function enter(kind) {
+  mode = kind;
+  flipped = false;
+  ui.menu.classList.add('hidden');
+  ui.hud.classList.remove('hidden');
+  view.setMenu(false);
+  layout();
+}
+function startLocal(kind, prev) {
+  const ids = kind === 'robot' ? ['you', 'robot'] : ['p1', 'p2'];
+  const names = kind === 'robot' ? { you: { name: 'You', avatar: '🙂' }, robot: { name: 'Robot', avatar: '🤖' } }
+    : { p1: { name: 'Player 1', avatar: '🦊' }, p2: { name: 'Player 2', avatar: '🐼' } };
+  const swap = !!prev && prev.white === ids[0];   // take turns being white
+  if (mode !== kind) { S = null; enter(kind); }
+  show(newGame({ white: ids[swap ? 1 : 0], black: ids[swap ? 0 : 1], names, tally: { ...prev?.tally }, draws: prev?.draws || 0,
+    game: (prev?.game || 0) + 1, seq: (prev?.seq || 0) + 1 }));
+}
+function showMenuScreen() {
+  clearTimeout(botTimer);
+  closePromo();
+  selected = -1; selMoves = [];
+  view.setSelection(-1);
+  view.setState(newGame());
+  view.setMenu(true);
+  ui.hud.classList.add('hidden');
+  ui.menu.classList.remove('hidden');
+  layout();
+}
+function toMenu(message) {
+  mode = null; S = null;
+  showMenuScreen();
+  refresh();
+  if (message) toast(message);
+}
+function openLobby() { lobby.open(); refresh(); }
+function goBack() { sounds.click(); if (mode === 'online') openLobby(); else toMenu(); }
+function playAgain() {
+  sounds.click();
+  if (mode === 'online') openLobby();        // the host presses Start there for the rematch
+  else if (mode) startLocal(mode, S);
+}
+function toast(text) {
+  ui.toast.textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { ui.toast.textContent = ''; }, 4500);
+}
+
+// ---------- the cards and banners ----------
+const GLYPH = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛' }, VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+function drawCard(card, color) {
+  const info = playerInfo(color === 'w' ? S.white : S.black);
+  const turn = !S.result && S.turn === color;
+  card.className = 'pcard' + (turn ? ' active' : '') + (info.away || info.gone ? ' away' : '');
+  const who = el('div', 'who'), sub = el('div', 'sub'), taken = el('div', 'taken');
+  const you = mode === 'online' && info.id === myId() ? ' (you)' : '';
+  sub.append(el('span', 'chip ' + color), color === 'w' ? 'White' : 'Black', el('span', 'wins', '🏆 ' + (S.tally[info.id] || 0)));
+  for (const p of [...S.captured[color]].sort((x, y) => VALUE[y.toLowerCase()] - VALUE[x.toLowerCase()])) {
+    taken.append(el('span', colorOf(p), GLYPH[p.toLowerCase()] || ''));
+  }
+  let lead = 0;
+  for (const p of S.board) if (p) lead += (colorOf(p) === color ? 1 : -1) * VALUE[p.toLowerCase()];
+  if (lead > 0) taken.append(el('span', 'plus', '+' + lead));
+  who.append(el('div', 'name', info.name + you), sub, taken);
+  card.replaceChildren(el('div', 'face', info.avatar), who);
+}
+function overText() {
+  const r = S.result, mine = myColor();
+  const why = { checkmate: 'Checkmate!', stalemate: 'Stalemate: no moves left.', material: 'Not enough pieces left to win.',
+    fifty: '50 moves and nothing was captured.', repeat: 'The same position came up 3 times.', left: '' }[r.kind] || '';
+  if (r.kind === 'left') return { cls: 'win', title: 'Your opponent left. You win!', sub: '', button: 'Back to the lobby' };
+  if (!r.winner) return { cls: 'draw', title: "It's a draw!", sub: why };
+  if (mode === 'local') return { cls: 'win', title: `${r.winner === 'w' ? 'White' : 'Black'} wins! 🎉`, sub: why };
+  return r.winner === mine ? { cls: 'win', title: 'You win! 🎉', sub: why } : { cls: 'lose', title: 'You lose', sub: why + ' Good game!' };
+}
+function refresh() {
+  const lobbyUp = lobby.isOpen;
+  ui.resume.classList.toggle('hidden', !(lobbyUp && mode === 'online' && inGame(online) && !online.result && !!net.room));
+  if (!mode || !S) {
+    if (mode) {   // online, waiting for the first board
+      ui.top.replaceChildren(); ui.bot.replaceChildren();
+      ui.top.className = ui.bot.className = 'pcard hidden';
+      ui.status.textContent = ''; ui.over.classList.add('hidden');
+      ui.notice.textContent = net.status === 'ready' ? 'Setting up the board…' : '📡 Reconnecting…';
+      layout();
+    }
+    return;
+  }
+  const bottom = bottomColor(), mine = myColor();
+  drawCard(ui.bot, bottom);
+  drawCard(ui.top, other(bottom));
+  ui.back.firstChild.textContent = mode === 'online' ? '☰ Lobby ' : '☰ Menu ';
+
+  const opp = mode === 'online' && mine ? playerInfo(mine === 'w' ? S.black : S.white) : null;
+  let status = '';
+  if (!S.result && !(mode === 'online' && wantStart)) {
+    if (mode === 'local') status = `${playerInfo(S.turn === 'w' ? S.white : S.black).name}'s turn (${S.turn === 'w' ? 'White' : 'Black'})`;
+    else if (S.turn === mine) status = 'Your turn';
+    else if (mode === 'robot') status = 'The robot is thinking…';
+    else status = `${opp ? opp.name : 'Other player'}'s turn`;
+    if (S.check) status = 'Check! ' + status;
+  }
+  ui.status.textContent = status;
+  ui.status.classList.toggle('check', !!S.check && !S.result);
+
+  let notice = '';
+  if (mode === 'online') {
+    if (net.status !== 'ready') notice = '📡 Reconnecting…';
+    else if (wantStart) notice = 'Setting up the board…';
+    else if (!S.result && opp && opp.away) notice = `⏳ ${opp.name} is reconnecting…`;
+  }
+  ui.notice.textContent = notice;
+
+  const showOver = !!S.result && !(mode === 'online' && wantStart);
+  ui.over.classList.toggle('hidden', !showOver);
+  if (showOver) {
+    const t = overText(), a = playerInfo(S.white), b = playerInfo(S.black);
+    ui.over.className = t.cls;
+    ui.over.querySelector('h2').textContent = t.title;
+    const score = `🏆 ${a.name} ${S.tally[a.id] || 0} – ${S.tally[b.id] || 0} ${b.name}` + (S.draws ? ` · draws ${S.draws}` : '');
+    ui.over.querySelector('p').textContent = (t.sub ? t.sub + ' ' : '') + score;
+    ui.again.textContent = t.button || 'Play again';
+  }
+  layout();
+}
+
+// ---------- screen layout ----------
+let lastLayout = '';
+function layout() {
+  const W = innerWidth, H = innerHeight;
+  let safe = { x: 0, y: 0, w: W, h: H };
+  if (mode) {
+    const narrow = matchMedia('(max-width: 860px), (max-aspect-ratio: 1/1)').matches;
+    const overBox = ui.over.classList.contains('hidden') ? null : ui.over.getBoundingClientRect();
+    const topBox = ui.top.getBoundingClientRect(), botBox = ui.bot.getBoundingClientRect();
+    if (narrow) {
+      const y0 = Math.max(topBox.bottom || 100, overBox ? overBox.bottom : 0) + 6, y1 = (botBox.top || H - 90) - 6;
+      safe = { x: 4, y: y0, w: W - 8, h: y1 - y0 };
+    } else {
+      const x0 = 260, y0 = overBox ? overBox.bottom + 6 : 54;
+      safe = { x: x0, y: y0, w: W - x0 - 14, h: H - y0 - 10 };
+    }
+    ui.hud.style.setProperty('--cx', narrow ? '50%' : `${safe.x + safe.w / 2}px`);
+  }
+  const key = [W, H, safe.x, safe.y, safe.w, safe.h].map(Math.round).join();
+  if (key === lastLayout) return;
+  lastLayout = key;
+  view.resize(W, H, safe);
+}
+addEventListener('resize', layout);
+
+// ---------- input ----------
+const canvas = $('c');
+canvas.addEventListener('pointerdown', e => { if (mode && e.isPrimary !== false && e.button <= 0) clickSquare(view.pick(e.clientX, e.clientY)); });
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse' || !mode) return;
+  const sq = canMove() ? view.pick(e.clientX, e.clientY) : -1;
+  const hot = sq >= 0 && (selMoves.some(m => m.to === sq) || colorOf(S.board[sq]) === S.turn);
+  canvas.style.cursor = hot ? 'pointer' : '';
+});
+$('playOnline').addEventListener('click', () => { sounds.click(); openLobby(); });
+$('playRobot').addEventListener('click', () => { sounds.click(); startLocal('robot'); });
+$('playLocal').addEventListener('click', () => { sounds.click(); startLocal('local'); });
+ui.back.addEventListener('click', goBack);
+ui.again.addEventListener('click', playAgain);
+ui.resume.addEventListener('click', () => {
+  sounds.click();
+  lobby.close();
+  if (net.isHost) net.lock(true);
+  refresh();
+});
+$('btnFlip').addEventListener('click', () => { flipped = !flipped; sounds.click(); view.setOrientation(bottomColor()); refresh(); });
+$('btnSound').addEventListener('click', e => { e.currentTarget.textContent = sound.toggle() ? '🔊' : '🔇'; sounds.click(); });
+$('btnSound').textContent = sound.on ? '🔊' : '🔇';
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (promoAsk) closePromo(); else if (mode) goBack();
+  } else if (e.key === 'Enter' && promoAsk) {
+    const ask = promoAsk; closePromo(); tryMove(ask.from, ask.to, 'q');
+  } else if (e.key === 'Enter' && mode && S?.result && !lobby.isOpen) playAgain();
+});
+
+// ---------- go ----------
+let last = performance.now();
+function frame(now) {
+  const dt = clamp((now - last) / 1000, 0, 1 / 20);
+  last = now;
+  view.update(dt);
+  view.render();
+  requestAnimationFrame(frame);
+}
+showMenuScreen();
+requestAnimationFrame(frame);
+
+// For testing from the browser console (and the automated checks).
+window.__chess = {
+  get state() { return S; },
+  get mode() { return mode; },
+  get myColor() { return myColor(); },
+  get bottom() { return bottomColor(); },
+  get online() { return online; },
+  net, lobby, view,
+  move: (from, to, promo) => tryMove(from, to, promo),
+  click: sq => clickSquare(sqIndex(sq)),
+  xy: sq => view.squareXY(sqIndex(sq)),
+  fen: () => (S ? toFen(S) : null),
+  legal: () => (S ? legalMoves(S).map(m => sqName(m.from) + sqName(m.to) + (m.promo || '')) : []),
+  start: kind => (kind === 'online' ? openLobby() : startLocal(kind)),
+  menu: () => toMenu(),
+};

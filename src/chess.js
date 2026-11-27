@@ -15,7 +15,12 @@ export const FILES = 'abcdefgh';
 export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 export const sqName = i => FILES[i & 7] + ((i >> 3) + 1);
-export const sqIndex = s => (typeof s === 'number' ? s : FILES.indexOf(s[0]) + (Number(s[1]) - 1) * 8);
+/** 'e2' -> 12. Numbers pass through. Anything that is not a square gives -1. */
+export function sqIndex(s) {
+  if (typeof s === 'number') return Number.isInteger(s) && s >= 0 && s < 64 ? s : -1;
+  if (typeof s !== 'string' || !/^[a-h][1-8]$/.test(s)) return -1;
+  return FILES.indexOf(s[0]) + (Number(s[1]) - 1) * 8;
+}
 export const colorOf = p => (p ? (p < 'a' ? 'w' : 'b') : null);
 export const other = c => (c === 'w' ? 'b' : 'w');
 
@@ -256,7 +261,7 @@ function withResult(state, result) {
 export function play(state, from, to, promo) {
   if (!state || state.result) return null;
   from = sqIndex(from); to = sqIndex(to);
-  if (!(from >= 0 && from < 64 && to >= 0 && to < 64)) return null;
+  if (from < 0 || to < 0) return null;
   const m = findMove(state, from, to, promo);
   if (!m) return null;
   const pos = applyMove(state, m);
