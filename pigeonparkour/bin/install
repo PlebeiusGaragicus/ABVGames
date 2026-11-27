@@ -1,0 +1,10 @@
+#!/bin/sh
+# Adds Pigeon Parkour to the app launcher (no sudo needed).
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+mkdir -p "$DATA/applications" "$DATA/icons/hicolor/scalable/apps"
+cp "$ROOT/app/pigeonparkour.svg" "$DATA/icons/hicolor/scalable/apps/pigeonparkour.svg"
+sed "s|@ROOT@|$ROOT|" "$ROOT/app/pigeonparkour.desktop" > "$DATA/applications/pigeonparkour.desktop"
+update-desktop-database "$DATA/applications" 2>/dev/null || true
+echo "Pigeon Parkour is in the app launcher."

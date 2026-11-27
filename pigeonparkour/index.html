@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pigeon Parkour</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2f7fe8; color: #fff;
+    font-family: "Baloo 2", "Fredoka", "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif; user-select: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+  svg.i { width: 1em; height: 1em; vertical-align: -0.14em; }
+
+  /* ---------- in-game display ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; text-shadow: 0 2px 0 #0007; font-weight: 800; }
+  .pill { position: absolute; background: #0b1c4ab0; border-radius: 16px; padding: 6px 16px; font-size: 26px; white-space: nowrap; }
+  #hearts { top: 12px; left: 12px; font-size: 34px; padding: 4px 14px; }
+  #hearts .lost { opacity: .25; filter: grayscale(1); }
+  #bucks { top: 12px; right: 12px; color: #c9ffb0; }
+  #bucks.pop { animation: pop .35s; }
+  @keyframes pop { 40% { transform: scale(1.35); } }
+  #top { top: 12px; left: 50%; transform: translateX(-50%); font-size: 20px; }
+  #top b { color: #ffd23f; }
+  #cross { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px;
+    border: 3px solid #fffc; border-radius: 50%; box-sizing: border-box; box-shadow: 0 0 0 1.5px #0005; }
+  #cross::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #fff; }
+  #cross.armed { border-color: #ffe14d; }
+  #cross.ads { display: none; }   /* the iron sights do the aiming */
+  #devRow { margin-top: 2px; padding: 8px 10px; border-radius: 12px; background: #0003; border: 2px dashed #ffd23f99; }
+  #devRow h4 small { font-weight: 800; font-size: 11px; background: #ffd23f; color: #5a3a00; border-radius: 6px; padding: 1px 6px; margin-right: 6px; vertical-align: 2px; }
+  #devRow .devline { display: flex; align-items: center; gap: 12px; min-height: 58px; }
+  #devRow .devline > span { width: 150px; font-size: 16px; font-weight: 700; text-align: left; }
+  #devRow .tiles { margin: 0; padding: 4px; gap: 14px; justify-content: flex-start; }
+  /* an on/off switch: the knob slides across and the track turns gold */
+  .switch { position: relative; width: 104px; height: 40px; padding: 0; border-radius: 20px; background: #0006; border: 3px solid #fff5; box-sizing: border-box;
+    font-size: 15px; font-weight: 800; color: #fffa; text-align: right; padding-right: 13px; box-shadow: 0 3px 0 #0004; transition: background .15s; }
+  .switch i { position: absolute; left: 3px; top: 3px; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 2px 0 #0004; transition: left .15s; }
+  .switch.on { background: #ffd23f; border-color: #fff; color: #5a3a00; text-align: left; padding: 0 0 0 14px; }
+  .switch.on i { left: 67px; }
+  #toast { position: absolute; top: 20%; left: 0; right: 0; text-align: center; font-size: clamp(22px, 3.4vw, 38px);
+    opacity: 0; transition: opacity .25s; }
+  #toast.show { opacity: 1; }
+  #help { left: 12px; bottom: 12px; font-size: 15px; font-weight: 600; }
+  #help kbd { font: inherit; font-weight: 800; background: #fff3; border-radius: 6px; padding: 0 6px; }
+  #gear { position: absolute; right: 14px; bottom: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  #fly { position: relative; width: 300px; height: 24px; border-radius: 13px; background: #0b1c4ab0; overflow: hidden; border: 3px solid #fff9; }
+  #flyFill { height: 100%; width: 100%; background: linear-gradient(90deg, #7be0ff, #3aa0ff); }
+  #fly span { position: absolute; inset: 0; text-align: center; font-size: 14px; line-height: 24px; }
+  #giant { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); width: 340px; height: 30px; border-radius: 16px;
+    background: #0b1c4ab0; overflow: hidden; border: 3px solid #fff9; }
+  #giantFill { height: 100%; width: 100%; background: linear-gradient(90deg, #ffd23f, #ff7a1a); }
+  #giant.zoom #giantFill { background: linear-gradient(90deg, #6ee7ff, #2a8bff); }
+  #giant span { position: absolute; inset: 0; text-align: center; font-size: 18px; line-height: 30px; }
+  #ammo { position: static; font-size: 20px; display: flex; align-items: center; gap: 6px; }
+  #ammo i { width: 14px; height: 20px; border-radius: 7px 7px 4px 4px; background: #ffe14d; box-shadow: inset -3px -3px 0 #d99a1c; }
+  #ammo i.used { background: #fff3; box-shadow: none; }
+  #crowArrow { position: absolute; left: 0; top: 0; width: 0; height: 0; display: none; }
+  #crowArrow div { position: absolute; left: -62px; top: -32px; width: 124px; text-align: center; font-size: 20px; color: #fff;
+    background: #e23b3bdd; border-radius: 12px; padding: 2px 0; animation: pulse .5s infinite alternate; }
+  @keyframes pulse { to { transform: scale(1.12); } }
+  #flash { position: absolute; inset: 0; background: radial-gradient(circle, #ff000000 40%, #ff2a2a99 100%); opacity: 0; transition: opacity .5s; }
+  #flash.on { opacity: 1; transition: none; }
+  .floater { position: fixed; z-index: 6; pointer-events: none; font-size: 30px; font-weight: 900; color: #c9ffb0;
+    text-shadow: 0 2px 0 #0008; transform: translate(-50%, -50%); animation: rise 1.1s ease-out forwards; }
+  @keyframes rise { to { transform: translate(-50%, -260%); opacity: 0; } }
+
+  /* narrow windows: stack things so nothing overlaps */
+  @media (max-width: 1100px) { #top { top: 66px; font-size: 16px; } #help { font-size: 12px; } #gear { bottom: 50px; } #giant { bottom: 150px; } }
+
+  /* ---------- the lobby ---------- */
+  #lobby { position: fixed; inset: 0; z-index: 10; display: grid; pointer-events: none; overflow: hidden;
+    grid-template-columns: min(620px, 48vw) 1fr; grid-template-rows: 1fr auto auto 1fr; column-gap: 0;
+    grid-template-areas: ". art" "title art" "controls art" ". art";
+    background: linear-gradient(90deg, #0b1c4acc 0%, #12357f88 34%, #12357f00 62%); }
+  #lobbyTitle { grid-area: title; margin: 0 0 10px 4vw; font-size: clamp(36px, 5.2vw, 80px); line-height: .95; letter-spacing: 2px; text-shadow: 0 6px 0 #0005, 0 0 26px #0b1c4a; }
+  #lobbyTitle span { color: #ffd23f; display: block; }
+  #art { grid-area: art; position: relative; min-height: 170px; }
+  #controls { grid-area: controls; margin-left: 4vw; display: flex; flex-direction: column; gap: 12px; pointer-events: auto; min-width: 0; }
+  #playRow { display: flex; align-items: center; gap: 16px; }
+  .go { font-size: 34px; font-weight: 900; padding: 10px 54px; border-radius: 22px; background: linear-gradient(160deg, #ffb53d, #f0612f);
+    box-shadow: 0 9px 0 #0005; transition: transform .1s, box-shadow .1s; }
+  .go:hover { transform: translateY(-4px); box-shadow: 0 13px 0 #0005; }
+  .go:active { transform: translateY(5px); box-shadow: 0 4px 0 #0005; }
+  .go small { display: block; font-size: 14px; font-weight: 600; opacity: .9; }
+  #lobbyBucks { position: static; color: #c9ffb0; font-weight: 800; }
+  #lobbyBucks small { font-size: 15px; color: #fff; font-weight: 600; }
+  #tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  #tabs button { font-size: 17px; font-weight: 800; padding: 6px 11px; border-radius: 14px 14px 4px 4px; background: #0b1c4a99; }
+  #tabs button:hover { background: #2a62d9; }
+  #tabs button.on { background: #ffd23f; color: #3a2a00; }
+  #panel { background: #0b1c4ab8; border-radius: 6px 20px 20px 20px; padding: 14px; margin-top: -12px; min-height: 150px; }
+  #panel section { display: none; }
+  #panel section.on { display: block; }
+  #panel #shop { background: none; padding: 0; }
+  #panel h4 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
+  #panel h4 b { color: #ffd23f; font-weight: 800; }
+  #panel p { margin: 0 0 8px; font-size: 16px; }
+  #lobby .card, .crate { width: min(250px, 42vw); box-sizing: border-box; }
+  #lobby .cards { gap: 12px; }
+  #lobby .buy { font-size: 16px; }
+  .crate { padding: 12px 14px; border-radius: 18px; text-align: center; box-shadow: 0 7px 0 #0004; }
+  .crate.k1 { background: linear-gradient(160deg, #46b9ff, #2a62d9); }
+  .crate.k2 { background: linear-gradient(160deg, #ff9d4d, #d9482a); }
+  .crate h2 { margin: 4px 0 0; font-size: 22px; }
+  .crate .d { font-size: 14px; min-height: 36px; }
+  .box { width: 62px; height: 62px; margin: 2px auto 0; border-radius: 8px; border: 6px solid #0005; box-sizing: border-box; background: #fff3;
+    font-size: 38px; font-weight: 900; line-height: 50px; text-shadow: 0 3px 0 #0006; }
+  .crate:hover .box { animation: wiggle .45s infinite; }
+  @keyframes wiggle { 25% { transform: rotate(-7deg); } 75% { transform: rotate(7deg); } }
+  .tiles { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .tile { width: 50px; height: 50px; border-radius: 14px; border: 4px solid #fff5; box-sizing: border-box; padding: 0; box-shadow: 0 4px 0 #0004;
+    font-size: 24px; font-weight: 900; }
+  .tile:hover:not(:disabled) { transform: translateY(-3px); }
+  .tile.on { border-color: #ffd23f; box-shadow: 0 0 0 3px #ffd23f, 0 4px 0 #0004; }
+  .tile:disabled { background: #0005 !important; color: #fff8; cursor: default; border-style: dashed; }
+  #lobby.busy #controls { pointer-events: none; opacity: .75; }
+  #reveal { position: absolute; left: 50%; top: 7%; transform: translateX(-50%); text-align: center; pointer-events: auto; white-space: nowrap;
+    background: #0b1c4ad9; border: 4px solid #ffd23f; border-radius: 22px; padding: 10px 26px 14px; animation: pop .4s; }
+  #reveal small { display: block; font-size: 16px; font-weight: 800; color: #ffd23f; letter-spacing: 1px; }
+  #reveal b { display: block; font-size: clamp(26px, 4vw, 44px); line-height: 1.1; text-shadow: 0 4px 0 #0005; }
+  #reveal button { margin-top: 8px; font-size: 18px; font-weight: 800; padding: 4px 22px; border-radius: 12px; background: #23b14d; box-shadow: 0 4px 0 #0004; }
+  @media (max-width: 999px) {
+    #lobby { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; grid-template-areas: "title" "art" "controls";
+      background: linear-gradient(0deg, #0b1c4acc 0%, #12357f66 45%, #12357f00 70%); padding: 12px 14px 14px; box-sizing: border-box; }
+    #lobbyTitle { margin: 0; text-align: center; font-size: clamp(34px, 9vw, 64px); }
+    #lobbyTitle span { display: inline; }
+    #controls { margin: 0; align-items: center; }
+    #panel { align-self: stretch; border-radius: 20px; margin-top: 0; }
+    .cards, .tiles { justify-content: center; }
+    #panel h4, #panel p { text-align: center; }
+  }
+
+  /* ---------- the Level Maker ---------- */
+  #levelList { max-height: 176px; overflow-y: auto; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .lv { display: flex; align-items: center; gap: 8px; background: #fff2; border-radius: 12px; padding: 5px 8px 5px 12px; text-align: left; }
+  .lv div { flex: 1; min-width: 0; }
+  .lv b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lv small { font-size: 12px; opacity: .85; }
+  .lv button, .mini { font-size: 14px; font-weight: 800; padding: 4px 10px; border-radius: 9px; background: #2a62d9; box-shadow: 0 3px 0 #0004; }
+  .lv button:hover, .mini:hover { filter: brightness(1.2); }
+  .lv button.play { background: #23b14d; }
+  .lv button.danger, .mini.danger { background: #c9413a; }
+  /* a level the Level Robot is still building */
+  .lv.pending { background: repeating-linear-gradient(-45deg, #ffd23f2e 0 14px, #fff2 14px 28px); background-size: 200% 100%; animation: slide 9s linear infinite; }
+  .lv.failed { background: #c9413a55; }
+  @keyframes slide { to { background-position: -396px 0; } }
+  .tag { display: inline-block; font-size: 11px; font-weight: 800; border-radius: 6px; padding: 0 6px; margin-right: 5px; background: #ffd23f; color: #5a3a00; text-shadow: none; }
+  .tag.bad { background: #ff9a8f; color: #5a0d00; }
+  .tag.blue { background: #8fdcff; color: #06305a; }
+  .spin { display: inline-block; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 4px solid #fff4; border-top-color: #ffd23f; animation: spin .9s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #dlgCode.words { font: 600 17px/1.3 inherit; font-family: inherit; word-break: normal; height: 120px; padding: 10px 12px; }
+  .buy.robot { background: linear-gradient(160deg, #b66bff, #6a3fe0); }
+  #edFly.off, .buy.danger { background: #c9413a; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .row .buy { width: auto; padding: 6px 18px; }
+  .buy.alt { background: #2a62d9; }
+  #editor { position: fixed; inset: 0; z-index: 10; pointer-events: none; font-weight: 700; text-shadow: 0 2px 0 #0006; }
+  #editor button, #editor input, #edPanel, #edHelp, #edStatus, #edTop { pointer-events: auto; }
+  #edTop { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 8px; align-items: center; }
+  #edName { flex: 1; min-width: 60px; font: inherit; font-size: 20px; font-weight: 800; color: #fff; background: #0b1c4ac0; border: 3px solid #fff6;
+    border-radius: 14px; padding: 5px 12px; outline: none; }
+  #edName:focus { border-color: #ffd23f; }
+  #edTop .mini { font-size: 17px; padding: 7px 14px; border-radius: 12px; }
+  #edTest { font-size: 22px; padding: 6px 26px; border-radius: 16px; box-shadow: 0 6px 0 #0005; }
+  #edStatus { top: 60px; left: 50%; transform: translateX(-50%); font-size: 15px; white-space: normal; text-align: center; max-width: calc(100% - 24px); box-sizing: border-box; }
+  #edStatus .bad { color: #ff9a8f; } #edStatus .ok { color: #b9ffb0; } #edStatus .warn { color: #ffd08a; }
+  #edBottom { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: min(760px, calc(100% - 20px)); display: flex; flex-direction: column; gap: 6px; align-items: center; }
+  #edHelp { font-size: 13px; font-weight: 600; background: #0b1c4a90; border-radius: 10px; padding: 3px 12px; text-align: center; }
+  #edPanel { background: #0b1c4ad0; border-radius: 18px; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; align-self: stretch; }
+  .edRow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; font-size: 15px; }
+  .edRow span { opacity: .85; margin-left: 6px; }
+  .edRow b { min-width: 34px; text-align: center; color: #ffd23f; }
+  .edRow button { font-size: 15px; font-weight: 800; padding: 4px 11px; border-radius: 10px; background: #2a62d9; box-shadow: 0 3px 0 #0004; }
+  .edRow button:hover:not(:disabled) { filter: brightness(1.2); }
+  .edRow button.on { background: #ffd23f; color: #3a2a00; }
+  .edRow button.danger { background: #c9413a; }
+  .edRow button:disabled { opacity: .35; cursor: default; }
+  #dialog { position: fixed; inset: 0; z-index: 30; background: #0b1c4ab0; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  #dialog > div { background: #17306e; border: 4px solid #ffd23f; border-radius: 22px; padding: 16px 20px; width: min(520px, 100%); text-align: center; box-sizing: border-box; }
+  #dialog h3 { margin: 0 0 6px; font-size: 24px; }
+  #dialog p { margin: 0 0 10px; font-size: 16px; }
+  #dlgCode { width: 100%; height: 110px; box-sizing: border-box; border-radius: 12px; border: 0; padding: 8px; font: 13px monospace; resize: none; margin-bottom: 10px; word-break: break-all; }
+
+  /* ---------- menu, pause, win and lose screens ---------- */
+  #menu { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; padding: 16px; box-sizing: border-box; text-align: center; overflow: auto;
+    background: radial-gradient(circle at 50% 30%, #2f7fe866 0%, #12357fcc 70%, #0b1c4aee 100%); }
+  #menu h1 { margin: 0; font-size: clamp(40px, 8vw, 86px); line-height: 1; letter-spacing: 2px; text-shadow: 0 6px 0 #0005; }
+  #menu h1 span { color: #ffd23f; }
+  #sub { margin: 0; font-size: 20px; max-width: 720px; }
+  button { font: inherit; color: #fff; border: 0; cursor: pointer; }
+  #quit { font-size: 17px; padding: 6px 20px; border-radius: 14px; background: #fff3; }
+  #quit:hover { background: #fff5; }
+  #shop { background: #0b1c4a99; border-radius: 24px; padding: 12px 18px 16px; }
+  #shop h3 { margin: 0 0 8px; font-size: 22px; }
+  #shop h3 b { color: #c9ffb0; }
+  .cards { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  .card { width: 270px; padding: 12px 14px; border-radius: 18px; text-align: center; box-shadow: 0 7px 0 #0004; }
+  .c1 { background: linear-gradient(160deg, #46b9ff, #2a62d9); }
+  .c2 { background: linear-gradient(160deg, #ff9d4d, #d9482a); }
+  .card h2 { margin: 0; font-size: 24px; }
+  .card .d { font-size: 15px; min-height: 40px; }
+  .pips { display: flex; gap: 6px; justify-content: center; margin: 8px 0; }
+  .pips i { width: 30px; height: 12px; border-radius: 6px; background: #0004; }
+  .pips i.on { background: #ffe14d; box-shadow: 0 0 8px #ffe14d; }
+  .buy { width: 100%; font-size: 19px; font-weight: 800; padding: 6px 0; border-radius: 12px; background: #23b14d; box-shadow: 0 5px 0 #0004; }
+  .buy:hover:not(:disabled) { filter: brightness(1.15); }
+  .buy:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 #0004; }
+  .buy:disabled { background: #0003; box-shadow: none; cursor: default; opacity: .8; }
+  #keys { margin: 0; font-size: 15px; opacity: .92; }
+  #keys kbd, #keys2 kbd { font: inherit; font-weight: 800; background: #fff3; border-radius: 6px; padding: 0 7px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="heart" viewBox="0 0 24 24"><path fill="#ff4d6d" stroke="#fff" stroke-width="1.6" d="M12 21C4 14.5 2 11 2 7.8 2 5 4.2 3 6.8 3c2 0 3.8 1 5.2 3 1.400-2 3.200-3 5.200-3C19.800 3 22 5 22 7.800 22 11 20 14.500 12 21z"/></symbol>
+  <symbol id="buck" viewBox="0 0 28 24"><rect x="1.500" y="4" width="25" height="16" rx="3" fill="#3ecf6a" stroke="#fff" stroke-width="1.6"/><circle cx="14" cy="12" r="4.600" fill="#c9ffb0"/><path d="M11.500 12.500l2.500-2.800 2.500 2.800" fill="none" stroke="#1d8a45" stroke-width="1.600" stroke-linecap="round"/></symbol>
+</svg>
+
+<div id="hud" class="hidden">
+  <div id="hearts" class="pill"></div>
+  <div id="bucks" class="pill"><svg class="i"><use href="#buck"/></svg> <span id="bucksN">0</span></div>
+  <div id="top" class="pill"></div>
+  <div id="cross"></div>
+  <div id="toast"></div>
+  <div id="help" class="pill"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrows</kbd> look &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Right click</kbd> or <kbd>Q</kbd> aim &nbsp; <kbd>Esc</kbd> pause</div>
+  <div id="gear">
+    <div id="fly"><div id="flyFill"></div><span>WINGS (hold Space in the air)</span></div>
+    <div id="ammo" class="pill"></div>
+  </div>
+  <div id="giant" class="hidden"><div id="giantFill"></div><span id="giantText">GIANT! Stomp the crows!</span></div>
+  <div id="crowArrow"><div>CROW!</div></div>
+  <div id="flash"></div>
+</div>
+
+<div id="lobby">
+  <h1 id="lobbyTitle">PIGEON <span>PARKOUR</span></h1>
+  <div id="art"><div id="reveal" class="hidden"><small></small><b></b><button>Awesome!</button></div></div>
+  <div id="controls">
+    <div id="playRow">
+      <button id="lobbyGo" class="go">PLAY</button>
+      <div id="lobbyBucks" class="pill"><svg class="i"><use href="#buck"/></svg> <span id="lobbyBucksN">0</span> <small>pigeon bucks</small></div>
+    </div>
+    <div id="tabs">
+      <button data-tab="crates">Crates</button>
+      <button data-tab="skins">Skins</button>
+      <button data-tab="upgrades">Upgrades</button>
+      <button data-tab="levels">Level Maker</button>
+      <button data-tab="how">How to play</button>
+    </div>
+    <div id="panel">
+      <section data-tab="crates">
+        <div class="cards">
+          <div class="crate k1" data-kind="pigeon"><div class="box">?</div><h2>Pigeon Crate</h2><div class="d"></div><button class="buy"></button></div>
+          <div class="crate k2" data-kind="pistol"><div class="box">?</div><h2>Pistol Crate</h2><div class="d"></div><button class="buy"></button></div>
+        </div>
+      </section>
+      <section data-tab="skins">
+        <h4>Pigeon: <b id="eqPigeon"></b></h4>
+        <div class="tiles" data-kind="pigeon"></div>
+        <h4>Pistol: <b id="eqPistol"></b></h4>
+        <div class="tiles" data-kind="pistol"></div>
+        <div id="devRow" class="hidden">
+          <h4><small>DEV ONLY</small>Owner stuff</h4>
+          <div class="devline"><span>Golden skins</span><div id="devTiles" class="tiles"></div></div>
+          <div class="devline"><span>Rocket Launcher</span><button id="rocketSw" class="switch" role="switch"><i></i><b>OFF</b></button></div>
+          <div class="devline"><span>Aimbot</span><button id="aimbotSw" class="switch" role="switch"><i></i><b>OFF</b></button></div>
+        </div>
+      </section>
+      <section data-tab="upgrades" id="upSlot"></section>
+      <section data-tab="levels">
+        <div id="levelList"></div>
+        <div class="row">
+          <button id="newLevel" class="buy" title="Build mode: place every cloud yourself">+ Build a level</button>
+          <button id="askLevel" class="buy robot" title="Prompt mode: describe a level and the Level Robot builds it">Describe a level (AI)</button>
+          <button id="loadLevel" class="buy alt">Load a level code</button>
+        </div>
+      </section>
+      <section data-tab="how">
+        <p>Hop across the clouds to the golden nest. Crows chase you: two pecks and you are out!</p>
+        <p>Find a <b>pigeon pistol</b> to zap crows, and every crow is 1 pigeon buck. Eat a <b>bread crumb</b> to get one heart back.</p>
+        <p id="keys2"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrow keys</kbd> look &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Right click</kbd> or <kbd>Q</kbd> aim &nbsp; <kbd>Esc</kbd> pause</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div id="editor" class="hidden">
+  <div id="edTop">
+    <button id="edBack" class="mini">Back</button>
+    <input id="edName" maxlength="30" spellcheck="false" title="The name of your level">
+    <button id="edFly" class="mini" title="Switch flying off for an extra challenge">Flying: ON</button>
+    <button id="edCrow" class="mini" title="Drop a new crow into the sky">+ Crow</button>
+    <button id="edUndo" class="mini">Undo</button>
+    <button id="edShare" class="mini">Share</button>
+    <button id="edTest" class="go">TEST</button>
+  </div>
+  <div id="edStatus" class="pill"></div>
+  <div id="edBottom">
+    <div id="edHelp">Click empty sky: new cloud &nbsp;·&nbsp; Drag a cloud or a crow: move it &nbsp;·&nbsp; W A S D: move the view &nbsp;·&nbsp; Scroll: zoom &nbsp;·&nbsp; Green bridge = you can jump it</div>
+    <div id="edPanel">
+      <div class="edRow">
+        <span>Height</span><button data-act="lower">Lower</button><b id="edY"></b><button data-act="raise">Higher</button>
+        <span class="cloudOnly">Size</span><button data-act="shrink" class="cloudOnly">Smaller</button><b id="edR" class="cloudOnly"></b><button data-act="grow" class="cloudOnly">Bigger</button>
+        <button data-act="remove" class="danger">Remove</button>
+      </div>
+      <div class="edRow cloudOnly">
+        <span>Type</span>
+        <button data-kind="n">Cloud</button><button data-kind="mx">Slides sideways</button><button data-kind="mz">Slides forward</button>
+        <button data-kind="my">Up and down</button><button data-kind="v">Vanishing</button><button data-kind="t">Trampoline</button><button data-kind="s">Speed</button><button data-kind="f">Flag</button><button data-kind="g">Nest</button>
+      </div>
+      <div class="edRow cloudOnly">
+        <span>On top</span><button data-item="">Nothing</button><button data-item="p">Pistol</button><button data-item="b">Bread crumb</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="dialog" class="hidden"><div>
+  <h3 id="dlgTitle"></h3>
+  <p id="dlgText"></p>
+  <textarea id="dlgCode" spellcheck="false"></textarea>
+  <div class="row" id="dlgButtons"></div>
+  <input type="file" id="dlgFile" class="hidden" accept=".txt,text/plain">
+</div></div>
+
+<div id="menu" class="hidden">
+  <h1 id="title">PIGEON <span>PARKOUR</span></h1>
+  <p id="sub"></p>
+  <button id="go" class="go">PLAY</button>
+  <button id="quit" class="hidden">Back to the menu (Esc)</button>
+  <div id="shop">
+    <h3>Upgrade shop &nbsp;·&nbsp; You have <b><svg class="i"><use href="#buck"/></svg> <span id="wallet">0</span></b> pigeon bucks</h3>
+    <div class="cards">
+      <div class="card c1" data-up="fly">
+        <h2>Wings</h2>
+        <div class="d"></div>
+        <div class="pips"></div>
+        <button class="buy"></button>
+      </div>
+      <div class="card c2" data-up="ammo">
+        <h2>Ammo</h2>
+        <div class="d"></div>
+        <div class="pips"></div>
+        <button class="buy"></button>
+      </div>
+    </div>
+  </div>
+  <p id="keys"><kbd>W A S D</kbd> move &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Mouse</kbd> or <kbd>Arrow keys</kbd> look around &nbsp; <kbd>Click</kbd> or <kbd>F</kbd> shoot &nbsp; <kbd>Right click</kbd> or <kbd>Q</kbd> aim &nbsp; <kbd>Esc</kbd> pause</p>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+#!/bin/sh
+# Opens Pigeon Parkour in its own app window. Chromium only runs ES modules
+# from file:// with --allow-file-access-from-files, and only honours that flag
+# in a fresh browser process, hence the private profile.
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
+PROFILE="${XDG_DATA_HOME:-$HOME/.local/share}/pigeonparkour/browser"
+mkdir -p "$PROFILE"
+
+# Laptop trackpads are switched off while keys are held ("disable while
+# typing"), so you could not look around while walking with W A S D. Turn that
+# off while the game is open, and put it back afterwards. Nothing is saved to
+# the Hyprland config.
+OPT=input:touchpad:disable_while_typing
+# Newer Hyprland (Lua config) takes "eval", older takes "keyword".
+set_dwt() {
+  hyprctl eval "hl.config({ input = { touchpad = { disable_while_typing = $1 } } })" >/dev/null 2>&1 ||
+    hyprctl keyword "$OPT" "$1" >/dev/null 2>&1 || true
+}
+restore() { :; }
+if command -v hyprctl >/dev/null 2>&1 &&
+   [ "$(hyprctl getoption "$OPT" 2>/dev/null | awk '/^bool:/ { print $2 }')" = true ]; then
+  set_dwt false
+  restore() { set_dwt true; }
+fi
+
+# The Level Robot builds levels from a description (see bin/level-robot.js).
+# It runs next to the game and stops when the game closes.
+ROBOT=
+if command -v node >/dev/null 2>&1; then
+  node "$ROOT/bin/level-robot.js" &
+  ROBOT=$!
+fi
+trap 'restore; [ -z "$ROBOT" ] || kill "$ROBOT" 2>/dev/null || true' EXIT
+trap 'exit 130' INT TERM HUP
+
+chromium --user-data-dir="$PROFILE" \
+  --allow-file-access-from-files --disable-extensions --no-first-run --no-default-browser-check \
+  --app="file://$ROOT/index.html" "$@"
