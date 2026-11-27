@@ -1,0 +1,55 @@
+#!/bin/sh
+# Publishes the whole workshop (every game, ABVGames and the ABV server) as
+# one git repo on GitHub, keeping each game's own history.
+#
+#   abvgames/bin/publish             build it and push
+#   abvgames/bin/publish --no-push   only build it (to look at it first)
+#
+# Each folder in ~/Games stays its own local repo, with no remote, so the
+# ABVGames time machine keeps working. This script copies their commits into
+# a separate repo (with git subtree), one folder per game, and pushes that.
+# Work that is not committed yet is not published.
+set -eu
+WORK="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/../.." && pwd)"
+OUT="${ABV_PUBLISH_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/abvgames/publish}"
+REMOTE="${ABV_PUBLISH_REMOTE:-git@github.com:PlebeiusGaragicus/ABVGames.git}"
+PUSH=1
+[ "${1:-}" = "--no-push" ] && PUSH=0
+
+export GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-abvstudio}" GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-plebeiusgaragicus@gmail.com}"
+export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+
+if [ ! -d "$OUT/.git" ]; then
+  mkdir -p "$OUT"
+  git -C "$OUT" init -q -b main
+  git -C "$OUT" remote add origin "$REMOTE"
+fi
+git -C "$OUT" remote set-url origin "$REMOTE"
+
+# The files at the top of the repo.
+cp "$WORK/CLAUDE.md" "$OUT/CLAUDE.md"
+cp "$WORK/abvgames/publish-README.md" "$OUT/README.md"
+printf 'node_modules/\n*.log\n.claude/\n' > "$OUT/.gitignore"
+git -C "$OUT" add CLAUDE.md README.md .gitignore
+git -C "$OUT" diff --cached --quiet || git -C "$OUT" commit -q -m "Update the workshop instructions and README"
+
+# One folder per local repo, with its history.
+for dir in "$WORK"/*/; do
+  name="$(basename "$dir")"
+  [ -d "$dir/.git" ] || continue
+  branch="$(git -C "$dir" branch --show-current)"
+  [ -n "$branch" ] || { echo "skip $name: not on a branch"; continue; }
+  [ -z "$(git -C "$dir" status --porcelain)" ] || echo "note: $name has changes that are not committed; only its commits are published"
+  if [ -d "$OUT/$name" ]; then
+    (cd "$OUT" && git subtree pull -q --prefix="$name" "$dir" "$branch" -m "Update $name") || { echo "Could not update $name" >&2; exit 1; }
+  else
+    (cd "$OUT" && git subtree add -q --prefix="$name" "$dir" "$branch" -m "Add $name") || { echo "Could not add $name" >&2; exit 1; }
+  fi
+  echo "ok $name ($(git -C "$dir" rev-list --count HEAD) commits)"
+done
+
+if [ "$PUSH" = 1 ]; then
+  git -C "$OUT" push -u origin main
+else
+  echo "Built in $OUT (not pushed)."
+fi
