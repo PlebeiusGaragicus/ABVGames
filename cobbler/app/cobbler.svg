@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="#f0e4c8"/>
+  <path d="M4 30A26 26 0 0 1 30 4h68a26 26 0 0 1 26 26v8H4z" fill="#c2a24f"/>
+  <rect x="4" y="38" width="120" height="8" fill="#4a2f1b"/>
+  <rect x="14" y="46" width="8" height="78" fill="#4a2f1b"/>
+  <rect x="106" y="46" width="8" height="78" fill="#4a2f1b"/>
+  <path d="M4 104h120v-6H4z" fill="#4a2f1b" opacity=".0"/>
+  <!-- boot -->
+  <path d="M46 50h26v34l22 8a10 10 0 0 1 7 10v6H46z" fill="#8b5a2b"/>
+  <path d="M46 50h26v10H46z" fill="#a87543"/>
+  <rect x="42" y="106" width="62" height="8" rx="3" fill="#2a1c12"/>
+  <rect x="42" y="106" width="16" height="12" rx="2" fill="#2a1c12"/>
+  <rect x="74" y="88" width="12" height="9" rx="2" fill="#f2c94c"/>
+  <!-- hammer -->
+  <rect x="22" y="62" width="6" height="44" rx="3" fill="#5e3d22" transform="rotate(-24 25 84)"/>
+  <rect x="6" y="56" width="26" height="13" rx="3" fill="#55585e" transform="rotate(-24 19 62)"/>
+</svg>

@@ -1,0 +1,37 @@
+{
+  "name": "Cobbler 1500",
+  "tagline": "Live in a village in the year 1500: run a shop as one of five villagers, and win sword fights in the tournament.",
+  "emoji": "👞",
+  "color": "#e0a92e",
+  "kind": "web",
+  "launch": [
+    "bin/cobbler"
+  ],
+  "icon": "app/cobbler.svg",
+  "screenshot": "screenshot.png",
+  "wmClass": "chrome-__home_satoshi_Games_cobbler_index.html-Default",
+  "keywords": [
+    "cobbler",
+    "shoes",
+    "village",
+    "life",
+    "sim",
+    "job",
+    "blacksmith",
+    "dress",
+    "stable",
+    "horse",
+    "inn",
+    "pub",
+    "medieval",
+    "market",
+    "sword",
+    "tournament",
+    "arena",
+    "knight",
+    "fight"
+  ],
+  "description": "Live in the little village of Lindendijk in the year 1500. Pick one of five villagers and do their job for the day. Everybody you don't pick is played by a bot.\n\nFill all 5 stars to become a Master of your trade. Then try your luck with a sword in the tournament.",
+  "genre": "Life sim",
+  "players": "1"
+}

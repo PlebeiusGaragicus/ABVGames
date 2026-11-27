@@ -1,0 +1,11 @@
+#!/bin/sh
+# Opens Cobbler 1500 in its own app window. Chromium only runs ES modules from
+# file:// with --allow-file-access-from-files, and only honours that flag in
+# a fresh browser process, hence the private profile.
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
+PROFILE="${XDG_DATA_HOME:-$HOME/.local/share}/cobbler/browser"
+mkdir -p "$PROFILE"
+exec chromium --user-data-dir="$PROFILE" \
+  --allow-file-access-from-files --autoplay-policy=no-user-gesture-required --no-first-run --no-default-browser-check \
+  --app="file://$ROOT/index.html" "$@"
