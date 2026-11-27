@@ -66,8 +66,11 @@ const CSS = `
   .abvl-box { padding: 10px 18px; border-radius: 20px; }
   .abvl h2 { font-size: 24px; }
   .abvl p { margin: 2px 0; font-size: 15px; }
-  .abvl-code { font-size: 36px; letter-spacing: 8px; }
-  .abvl-player { padding: 3px 12px; font-size: 17px; }
+  .abvl-code { font-size: 30px; letter-spacing: 8px; line-height: 1.1; }
+  .abvl-player { padding: 2px 12px; font-size: 16px; }
+  .abvl-player.empty { padding: 1px 12px; }
+  .abvl button.go { padding: 8px 24px; font-size: 20px; }
+  .abvl button.plain { min-height: 40px; padding: 6px 12px; }
   .abvl-face { font-size: 24px; }
   .abvl-players { gap: 4px; margin: 6px 0; }
   .abvl-row { margin: 6px 0; }
