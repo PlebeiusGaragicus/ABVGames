@@ -8,5 +8,9 @@
   "icon": "pkgbuild/grainfall.svg",
   "screenshot": "screenshot.png",
   "wmClass": "grainfall",
-  "keywords": ["sand", "sandbox", "physics"]
+  "keywords": ["sand", "sandbox", "physics"],
+  "description": "A sandbox with no rules. Pour sand, water, lava, acid and 14 more materials into the world and see what they do to each other. Lava turns water into stone and steam. Lightning turns sand into glass.\n\nLittle people live in there too. They wander about, eat, dig and pick up swords. Build them a home, or flood it.",
+  "genre": "Sandbox",
+  "players": "1",
+  "controls": "Mouse"
 }
