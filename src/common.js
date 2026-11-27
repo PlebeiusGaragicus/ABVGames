@@ -14,9 +14,17 @@ addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 export const wasPressed = code => pressed.has(code);
 export const endFrame = () => pressed.clear();
+// on-screen touch buttons "press" a key for one frame, just like the keyboard
+export const pressKey = code => pressed.add(code);
+// the touch thumb stick: x right, y up, each -1..1 (0,0 when nobody touches it)
+export const touchStick = { x: 0, y: 0 };
 const down = (...codes) => codes.some(c => keys.has(c));
-export const axisX = () => (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0);
-export const axisY = () => (down('KeyW', 'ArrowUp') ? 1 : 0) - (down('KeyS', 'ArrowDown') ? 1 : 0);
+export const axisX = () => clamp((down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + touchStick.x, -1, 1);
+export const axisY = () => clamp((down('KeyW', 'ArrowUp') ? 1 : 0) - (down('KeyS', 'ArrowDown') ? 1 : 0) + touchStick.y, -1, 1);
+
+// touch screens (iPads, phones) get on-screen controls and lighter graphics
+export const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
+export const IS_PHONE = IS_TOUCH && Math.min(screen.width, screen.height) < 600;
 
 // ---------- math ----------
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -26,6 +34,16 @@ export const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
 // ---------- sound ----------
 let ac;
+// iPads only play sound once the AudioContext is made or resumed inside a tap
+export function unlockAudio() {
+  try {
+    ac ??= new AudioContext();
+    if (ac.state !== 'running') ac.resume();
+    const b = ac.createBufferSource();
+    b.buffer = ac.createBuffer(1, 1, 22050);
+    b.connect(ac.destination); b.start(0);
+  } catch { /* audio is optional */ }
+}
 export function sfx(freq = 440, dur = 0.12, type = 'square', vol = 0.06, slide = 0) {
   try {
     ac ??= new AudioContext();
@@ -106,7 +124,7 @@ export function addLights(scene, size) {
   const sun = new THREE.DirectionalLight(0xfff2d6, 2.0);
   sun.position.set(size * 0.4, size, size * 0.3);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(IS_TOUCH ? 1024 : 2048);
   const c = sun.shadow.camera;
   c.left = -size; c.right = size; c.top = size; c.bottom = -size; c.near = 1; c.far = size * 3;
   sun.shadow.bias = -0.0005;

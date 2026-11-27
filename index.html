@@ -2,21 +2,26 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>School Hide &amp; Seek</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #1b2140; color: #fff;
-    font-family: "Baloo 2", "Fredoka", "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif; user-select: none; }
-  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    font-family: "Baloo 2", "Fredoka", "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+    touch-action: none; overscroll-behavior: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { touch-action: manipulation; }
 
   #menu { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 28px; padding: 16px; box-sizing: border-box;
+    gap: 28px; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); box-sizing: border-box;
     background: radial-gradient(circle at 50% 20%, #7a5cff 0%, #3b2a7a 55%, #151836 100%); z-index: 10; }
   #menu.hidden { display: none; }
-  #menu h1 { margin: 0; font-size: clamp(36px, 7vw, 76px); letter-spacing: 2px; text-shadow: 0 6px 0 #0004; }
+  #menu h1 { margin: 0; text-align: center; font-size: clamp(36px, 7vw, 76px); letter-spacing: 2px; text-shadow: 0 6px 0 #0004; }
   #menu h1 span { color: #ffd23f; }
   #menu p { margin: 0; opacity: .85; font-size: 18px; }
-  .card { width: 250px; padding: 22px 18px; border: 0; border-radius: 22px; cursor: pointer; color: #fff; font: inherit; text-align: center;
+  .card { width: min(250px, 42vw); padding: 22px 18px; border: 0; border-radius: 22px; cursor: pointer; color: #fff; font: inherit; text-align: center;
     box-shadow: 0 10px 0 #0005; transition: transform .12s, box-shadow .12s; }
   .card:hover, .card:focus-visible { transform: translateY(-6px); box-shadow: 0 16px 0 #0005; outline: none; }
   .card:active { transform: translateY(4px); box-shadow: 0 4px 0 #0005; }
@@ -41,6 +46,69 @@
   #banner small { display: block; font-size: .32em; font-weight: 700; letter-spacing: 0; margin-top: 10px; }
   #help { position: absolute; left: 12px; bottom: 10px; font-size: 15px; background: #0b103090; border-radius: 12px; padding: 6px 12px; }
   #help:empty { display: none; }
+  #banner .endbtns { display: none; justify-content: center; gap: 18px; flex-wrap: wrap; margin-top: 18px; letter-spacing: 0; }
+  #banner .endbtns button { pointer-events: auto; font: inherit; font-size: 24px; font-weight: 800; color: #fff; border: 0;
+    border-radius: 20px; padding: 14px 26px; min-height: 64px; background: #5a35c9; box-shadow: 0 6px 0 #0006; text-shadow: none; }
+  #banner .endbtns button + button { background: #14806a; }
+  #banner .endbtns button.down { transform: translateY(4px); box-shadow: 0 2px 0 #0006; }
+
+  /* ---------- touch screens: thumb stick on the left, buttons on the right ---------- */
+  .tp { display: none; }
+  body.touch .kb { display: none; }
+  body.touch span.tp { display: inline; }
+  body.touch kbd.tp { display: inline-block; }
+  body.touch .keys.tp { display: flex; }
+  body.touch #banner .endbtns { display: flex; }
+  body.touch #help, body.touch #banner .kb { display: none; }
+  #touch { display: none; position: fixed; inset: 0; z-index: 6; pointer-events: none; }
+  body.touch.playing #touch { display: block; }
+  #hud { z-index: 7; }
+  #stickZone { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; pointer-events: auto; touch-action: none; }
+  #stick { position: absolute; left: calc(100px + env(safe-area-inset-left)); top: calc(100% - 100px - env(safe-area-inset-bottom));
+    width: 128px; height: 128px; margin: -64px 0 0 -64px; border-radius: 50%; background: #ffffff22; border: 3px solid #ffffff66;
+    box-sizing: border-box; opacity: .55; pointer-events: none; }
+  #stick.active { opacity: 1; }
+  #stick::after { content: "walk"; position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; text-align: center;
+    font-size: 15px; font-weight: 700; opacity: .9; text-shadow: 0 2px 0 #0008; }
+  #stick.active::after { display: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%;
+    background: #ffffffcc; box-shadow: 0 4px 0 #0005; }
+  .tbtn { position: absolute; pointer-events: auto; touch-action: none; border: 3px solid #ffffff88; border-radius: 50%;
+    width: 72px; height: 72px; padding: 0; font-size: 34px; line-height: 1; color: #fff; background: #0b1030b0;
+    box-shadow: 0 5px 0 #0006; }
+  .tbtn.down { transform: translateY(3px); box-shadow: 0 2px 0 #0006; background: #5a35c9; }
+  .tbtn small { position: absolute; left: -20px; right: -20px; top: 100%; margin-top: 6px; font-size: 13px; font-weight: 700;
+    text-shadow: 0 2px 0 #0008; }
+  #tMenu { width: 64px; height: 64px; font-size: 30px; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); }
+  #tRestart { bottom: calc(38px + env(safe-area-inset-bottom)); right: calc(30px + env(safe-area-inset-right)); }
+  body.touch #top { top: calc(12px + env(safe-area-inset-top)); }
+
+  /* small screens */
+  @media (max-width: 640px) {
+    #top { font-size: 20px; padding: 6px 14px; text-align: center; }
+    #top .clock { margin: 0 8px; }
+    #top .small { display: block; margin: 0; font-size: 14px; }
+  }
+  @media (max-height: 520px) {
+    #menu { gap: 10px; }
+    #menu h1 { font-size: 34px; }
+    #menu p { font-size: 15px; }
+    .card { padding: 10px 14px; border-radius: 18px; }
+    .card .icon { font-size: 40px; }
+    .card h2 { margin: 2px 0; font-size: 22px; }
+    .card div.d { font-size: 13px; min-height: 0; margin-bottom: 6px; }
+    .keys { font-size: 14px; }
+    #banner { top: 20%; font-size: 46px; padding: 0 84px; }
+    #banner .endbtns { margin-top: 10px; }
+    #top { font-size: 20px; }
+    #top .small { font-size: 14px; }
+  }
+  @media (max-width: 520px) {
+    .cards { gap: 14px; }
+    .card { width: min(300px, 86vw); padding: 14px; }
+    .card .icon { font-size: 44px; }
+    .card div.d { min-height: 0; }
+  }
 </style>
 </head>
 <body>
@@ -52,20 +120,32 @@
   <div id="help"></div>
 </div>
 
+<div id="touch">
+  <div id="stickZone"></div>
+  <div id="stick"><div id="knob"></div></div>
+  <button class="tbtn" id="tMenu" data-key="Escape" aria-label="Back to the menu">🏠</button>
+  <button class="tbtn" id="tRestart" data-key="KeyR" aria-label="Start over">🔄<small>start over</small></button>
+</div>
+
 <div id="menu">
   <h1>SCHOOL <span>HIDE &amp; SEEK</span></h1>
   <p>Do you want to seek or hide?</p>
   <div class="cards">
     <button class="card c2" data-game="seek">
       <div class="icon">🔦</div><h2>Seeker</h2>
-      <div class="d">You're IT! Find and tag the 5 kids hiding in the school.</div><kbd>press 1</kbd>
+      <div class="d">You're IT! Find and tag the 5 kids hiding in the school.</div><kbd class="kb">press 1</kbd><kbd class="tp">tap to play</kbd>
     </button>
     <button class="card c3" data-game="hide">
       <div class="icon">🙈</div><h2>Hider</h2>
-      <div class="d">Hide from the seeker until the bell rings. Stay out of the yellow light!</div><kbd>press 2</kbd>
+      <div class="d">Hide from the seeker until the bell rings. Stay out of the yellow light!</div><kbd class="kb">press 2</kbd><kbd class="tp">tap to play</kbd>
     </button>
   </div>
-  <div class="keys">
+  <div class="keys tp">
+    <span>👍 Left thumb: walk</span>
+    <span>🔄 start over</span>
+    <span>🏠 back here</span>
+  </div>
+  <div class="keys kb">
     <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows: walk</span>
     <span><kbd>R</kbd> start over</span>
     <span><kbd>Esc</kbd> back here</span>
