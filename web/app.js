@@ -8,6 +8,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 let state = { games: [], jobs: [], app: { version: 0, newVersion: false }, maxBuilders: 3 };
 let route = { name: 'gallery' };
+let pic = 0;                               // which picture is showing on a game's page
 let shown = { jobId: null, events: [] };   // the builder feed on screen
 const drafts = new Map();                  // page -> { text, shot }: what is typed but not sent yet
 let sending = false;
@@ -91,7 +92,7 @@ function clock(ms) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 const jobName = (j) => (j.kind === 'new' ? 'a new game' : j.kind === 'app' ? 'ABVGames' : (game(j.gameId) || {}).name || 'a game');
-const jobLink = (j) => (j.kind === 'new' ? '#/new' : j.kind === 'app' ? '#/app' : `#/game/${j.gameId}`);
+const jobLink = (j) => (j.kind === 'new' ? '#/new' : j.kind === 'app' ? '#/app' : `#/game/${j.gameId}/change`);
 
 function jobsFor(target) {
   if (target === '@new') return state.jobs.filter((j) => j.kind === 'new');
@@ -132,7 +133,7 @@ function galleryHtml() {
         <p>${esc(g.tagline)}</p>
         <div class="row">
           ${playButton(g)}
-          <button class="btn small" data-go="#/game/${g.id}">✏️ Change it</button>
+          <button class="btn small" data-go="#/game/${g.id}/change">✏️ Change it</button>
         </div>
       </div>
     </div>`;
@@ -191,8 +192,47 @@ function composerHtml(target, title, sub, placeholder, ideas) {
   <div id="past"></div>`;
 }
 
-function gameHtml(g) {
+// What kind of game it is, as little badges. They come from abvgames.json.
+function badges(g) {
+  const list = [];
+  if (g.genre) list.push(['🎲', g.genre]);
+  if (g.players) list.push(g.players === '1' ? ['👤', '1 player'] : ['👥', `${g.players.replace('-', ' to ')} players`]);
+  if (g.online) list.push(['🌍', 'Play friends online']);
+  if (g.sameScreen) list.push(['🛋️', 'Share one screen']);
+  if (g.controls) list.push(['🎮', g.controls]);
+  return list.map(([icon, label]) => `<span class="badge"><i>${icon}</i>${esc(label)}</span>`).join('');
+}
+
+// A game's own page: big pictures, what it is, and the Play and Change it buttons.
+function showHtml(g) {
+  const n = g.shots.length;
+  pic = Math.min(pic, Math.max(0, n - 1));
+  const stage = n
+    ? `<img class="shot" id="s-big" src="/art/${g.id}/shot/${pic}?v=${g.shots[pic]}" alt="">`
+    : g.hasIcon ? `<img class="icon" src="/art/${g.id}/icon?v=${g.version}" alt="">` : `<span class="emoji">${esc(g.emoji)}</span>`;
+  const thumbs = n > 1 ? `<div class="thumbs">${g.shots.map((stamp, i) =>
+    `<button class="${i === pic ? 'on' : ''}" data-pic="${i}" aria-label="Picture ${i + 1}"><img src="/art/${g.id}/shot/${i}?v=${stamp}" alt=""></button>`).join('')}</div>` : '';
   return `<a class="back" href="#/">← All games</a>
+  <div class="show" style="--accent:${esc(g.color)}">
+    <div class="stage">
+      ${stage}
+      <div class="stage-info">
+        <div class="stage-text">
+          <h1>${g.hasIcon ? `<img src="/art/${g.id}/icon?v=${g.version}" alt="">` : esc(g.emoji)} ${esc(g.name)}</h1>
+          <p>${esc(g.tagline)}</p>
+        </div>
+        <div id="s-actions"></div>
+      </div>
+    </div>
+    ${thumbs}
+    <div class="badges">${badges(g)}${g.version ? `<span class="badge dim">Version ${g.version}</span>` : ''}</div>
+    <div id="s-note"></div>
+    ${g.description ? `<div class="panel about"><h2>About this game</h2>${g.description.split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join('')}</div>` : ''}
+  </div>`;
+}
+
+function gameHtml(g) {
+  return `<a class="back" href="#/game/${g.id}">← ${esc(g.name)}</a>
   <div class="cols">
     <div class="side">
       ${art(g, true)}
@@ -237,7 +277,8 @@ function appHtml() {
 function parseRoute() {
   const h = location.hash.replace(/^#\/?/, '');
   const [a, b] = h.split('/');
-  if (a === 'game' && b) return { name: 'game', id: b };
+  const c = h.split('/')[2];
+  if (a === 'game' && b) return { name: c === 'change' ? 'game' : 'show', id: b };
   if (a === 'new') return { name: 'new' };
   if (a === 'app') return { name: 'app' };
   return { name: 'gallery' };
@@ -257,6 +298,12 @@ function draw() {
     const g = game(route.id);
     if (!g) { page.innerHTML = '<div class="empty">Looking for that game…</div>'; return; }
     page.innerHTML = gameHtml(g);
+  } else if (route.name === 'show') {
+    const g = game(route.id);
+    if (!g) { page.innerHTML = '<div class="empty">Looking for that game…</div>'; return; }
+    if (page.dataset.route !== 'show' + g.id) pic = 0;
+    page.innerHTML = showHtml(g);
+    page._shown = JSON.stringify([g.shots, g.name, g.tagline, g.description, g.genre, g.players, g.online, g.sameScreen, g.controls, g.version]);
   } else if (route.name === 'new') page.innerHTML = newHtml();
   else if (route.name === 'app') page.innerHTML = appHtml();
   else page.innerHTML = '';
@@ -276,6 +323,20 @@ function draw() {
 function update() {
   drawTop();
   if (route.name === 'gallery') { setHtml($('#page'), galleryHtml()); return; }
+  if (route.name === 'show') {
+    const g = game(route.id);
+    if (!g) return;
+    // Redraw the whole page only when the game itself changed (a new picture, a new version).
+    const now = JSON.stringify([g.shots, g.name, g.tagline, g.description, g.genre, g.players, g.online, g.sameScreen, g.controls, g.version]);
+    if (!$('.show') || $('#page')._shown !== now) { $('#page')._shown = now; $('#page').innerHTML = showHtml(g); }
+    setHtml($('#s-actions'), `${playButton(g, false)}
+      ${g.running && g.newVersion ? `<button class="btn stop" data-do="stop" data-id="${g.id}">⏹ Stop</button>` : ''}
+      <button class="btn" data-go="#/game/${g.id}/change">✏️ Change it</button>`);
+    setHtml($('#s-note'), g.build === 'queued' ? `<div class="note">⏳ A change to this game is waiting in line. <button class="btn small" data-go="#/game/${g.id}/change">👀 Watch</button></div>`
+      : g.busy ? `<div class="note">🔨 A builder is changing this game right now. <button class="btn small" data-go="#/game/${g.id}/change">👀 Watch</button></div>`
+      : g.playing ? `<div class="note">🕰️ You are playing old version ${g.playing}. <button class="btn play small" data-do="restart" data-id="${g.id}">▶ Play the newest</button></div>` : '');
+    return;
+  }
   if (route.name === 'game') {
     const g = game(route.id);
     if (!g) return;
@@ -434,7 +495,7 @@ async function drawBuilder() {
     const g = job.gameId ? game(job.gameId) : null;
     let buttons = '';
     if (job.status === 'done' && job.kind === 'app') buttons = state.app.newVersion ? '<button class="btn sun" data-do="restart-app">🔄 Restart to see new version</button>' : '';
-    else if (job.status === 'done' && g) buttons = playButton(g, false) + (route.name === 'new' ? ` <button class="btn" data-go="#/game/${g.id}">✏️ Change it</button>` : '');
+    else if (job.status === 'done' && g) buttons = playButton(g, false) + (route.name === 'new' ? ` <button class="btn" data-go="#/game/${g.id}/change">✏️ Change it</button>` : '');
     else if (job.status !== 'done') buttons = `<button class="btn" data-do="again" data-id="${job.id}">↩ Try again</button>`;
     const meta = [job.startedAt && job.finishedAt ? `Took ${took(job.finishedAt - job.startedAt)}` : '', job.steps ? `${job.steps} steps` : '', job.finishedAt ? ago(job.finishedAt) : ''].filter(Boolean).join(' · ');
     res = `<div class="result ${job.status}">${job.status === 'done' ? '🎉 ' : job.status === 'failed' ? '😵 ' : ''}${esc(job.summary)}${buttons ? `<div class="actions">${buttons}</div>` : ''}${meta ? `<div class="meta">${meta}</div>` : ''}</div>`;
@@ -521,7 +582,7 @@ function showToast(t) {
   el.innerHTML = `<div class="ico">${t.kind === 'oops' ? '😵' : '🎉'}</div>
     <div class="txt"><b>${esc(t.title)}</b><span>${esc(t.text || '')}</span>
       ${t.action ? `<div><button class="btn small white" data-do="${doWhat}" data-id="${esc(t.gameId || '')}" data-close="1">${labels[t.action]}</button></div>`
-        : t.gameId ? `<div><button class="btn small white" data-go="#/game/${esc(t.gameId)}" data-close="1">See what happened</button></div>` : ''}
+        : t.gameId ? `<div><button class="btn small white" data-go="#/game/${esc(t.gameId)}/change" data-close="1">See what happened</button></div>` : ''}
     </div><button class="x" data-close="1" aria-label="Close">✕</button>`;
   $('#toasts').append(el);
   blip(t.kind === 'oops' ? [330, 247] : [660, 880, 1320]);
@@ -565,6 +626,14 @@ document.addEventListener('click', async (e) => {
   const fill = e.target.closest('[data-fill]');
   const act = e.target.closest('[data-do]');
   const go = e.target.closest('[data-go]');
+  const thumb = e.target.closest('[data-pic]');
+  if (thumb && route.name === 'show') {   // look at another picture
+    const g = game(route.id);
+    pic = Number(thumb.dataset.pic);
+    if (g && $('#s-big')) $('#s-big').src = `/art/${g.id}/shot/${pic}?v=${g.shots[pic]}`;
+    for (const b of document.querySelectorAll('.thumbs button')) b.classList.toggle('on', b === thumb);
+    return;
+  }
   if (fill) return addToAsk(fill.dataset.fill);
   if (e.target.closest('#send')) return sendRequest();
   if (act) {
@@ -621,7 +690,11 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && route.name !== 'gallery') {
     // Esc while typing just leaves the box. Esc again goes back to the games.
     if (e.target.id === 'ask' && e.target.value.trim()) e.target.blur();
-    else location.hash = '#/';
+    else location.hash = route.name === 'game' ? `#/game/${route.id}` : '#/';   // from "Change it" back to the game's page
+  }
+  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && route.name === 'show') {
+    const all = [...document.querySelectorAll('.thumbs button')];
+    if (all.length) all[(pic + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length].click();
   }
 });
 document.addEventListener('input', (e) => { if (e.target.id === 'ask') { $('#oops').textContent = ''; syncComposer(); } });

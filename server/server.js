@@ -138,8 +138,19 @@ async function scanGames() {
     const shotFile = m.screenshot ? path.join(dir, m.screenshot) : null;
     let shotStamp = 0;
     try { if (shotFile) shotStamp = Math.floor(fs.statSync(shotFile).mtimeMs); } catch {}
+    // Extra pictures for the game's page. The main screenshot always comes first.
+    const shots = [];
+    for (const rel of [m.screenshot, ...(Array.isArray(m.screenshots) ? m.screenshots : [])]) {
+      if (typeof rel !== 'string' || shots.some((s) => s.rel === rel) || shots.length >= 8) continue;
+      const file = path.resolve(dir, rel);
+      if (!file.startsWith(dir + path.sep)) continue;
+      try { shots.push({ rel, stamp: Math.floor(fs.statSync(file).mtimeMs) }); } catch {}
+    }
+    const text = (v, max) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, max) : '');
     const next = {
-      id: e.name, dir,
+      id: e.name, dir, shots,
+      description: text(m.description, 1500), genre: text(m.genre, 30), players: text(m.players, 12),
+      controls: text(m.controls, 40), online: m.online === true, sameScreen: m.sameScreen === true,
       name: String(m.name), tagline: String(m.tagline || ''), emoji: String(m.emoji || '🎮'),
       color: /^#[0-9a-f]{6}$/i.test(m.color || '') ? m.color : '#6c5ce7',
       kind: m.kind === 'native' ? 'native' : 'web',
@@ -181,6 +192,8 @@ function gameView(g) {
   return {
     id: g.id, name: g.name, tagline: g.tagline, emoji: g.emoji, color: g.color, kind: g.kind,
     version: g.version, hasScreenshot: !!g.screenshot, hasIcon: !!g.icon, stamp: g.shotStamp,
+    description: g.description, genre: g.genre, players: g.players, controls: g.controls, online: g.online, sameScreen: g.sameScreen,
+    shots: g.shots.map((s) => s.stamp),   // one entry per picture on the game's page
     appsIcon: g.appsIcon, running, busy, build: gameBuild(g.id),
     playing: running && p.old ? p.old.version : null,   // set while an old version is being played
     newVersion: running && !p.old && !busy && (g.changed || (p.head && g.head && p.head !== g.head)),
@@ -409,9 +422,16 @@ const MANIFEST_HELP = `Every game has an abvgames.json file in its folder. ABVGa
   "icon": "app/carland.svg",              // square SVG icon
   "screenshot": "screenshot.png",         // a real screenshot of the game being played
   "wmClass": "chrome-__home_satoshi_Games_carland_index.html-Default",  // the window class of the game window
-  "keywords": ["car", "soccer"]
+  "keywords": ["car", "soccer"],
+  "description": "Two or three short paragraphs for the game's own page: what you do, how you win, what is fun about it.",
+  "genre": "Sports",                      // one or two words: Platformer, Board game, Sandbox, Racing...
+  "players": "1-4",                       // "1", or a range like "1-4"
+  "online": true,                         // only when friends can play from other devices (through the ABV server)
+  "sameScreen": true,                     // only when two or more can play on this one screen
+  "controls": "Keyboard",                 // a few words: Keyboard, Mouse, Keyboard and mouse, Mouse or touch
+  "screenshots": ["shots/goal.png"]       // optional extra real screenshots for the game's page, besides "screenshot"
 }
-(Real JSON has no comments.)`;
+(Real JSON has no comments. Keep description, genre, players, online, sameScreen and controls true to the game whenever it changes.)`;
 
 const COMMON_RULES = `How to work:
 - A kid asked for this through the ABVGames app. Nobody can answer questions during this session, so never ask one. Make every choice yourself and finish the job.
@@ -838,6 +858,12 @@ const server = http.createServer(async (req, res) => {
       const file = rel ? path.resolve(g.dir, rel) : '';
       if (!rel || !file.startsWith(g.dir + path.sep)) return send(res, 404, { error: 'Not found' });
       return sendFile(res, file);
+    }
+    const pic = p.match(/^\/art\/([a-z0-9_-]+)\/shot\/(\d)$/);
+    if (pic && games.has(pic[1])) {
+      const g = games.get(pic[1]), s = g.shots[Number(pic[2])];
+      if (!s) return send(res, 404, { error: 'Not found' });
+      return sendFile(res, path.resolve(g.dir, s.rel));
     }
     const shot = p.match(/^\/shots\/([a-z0-9_-]+\.png)$/i);
     if (shot) return sendFile(res, path.join(DATA, 'shots', shot[1]));

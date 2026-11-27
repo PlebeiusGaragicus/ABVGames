@@ -255,3 +255,37 @@ textarea::placeholder { color: #8e88c4; }
 @keyframes pop { from { transform: translateY(30px) scale(.9); opacity: 0; } }
 
 .empty { text-align: center; color: var(--dim); padding: 60px 20px; }
+
+/* ---- a game's own page ---- */
+.show { display: flex; flex-direction: column; gap: 16px; }
+.stage {
+  position: relative; border-radius: var(--r); overflow: hidden; box-shadow: 0 8px 0 #0004;
+  height: min(62vh, 56vw); min-height: 300px; display: grid; place-items: center;
+  background: linear-gradient(135deg, var(--accent, var(--purple)), #1d1b3d);
+}
+.stage img.shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.stage img.icon { width: 30%; max-height: 60%; filter: drop-shadow(0 8px 14px #0007); }
+.stage .emoji { font-size: 140px; filter: drop-shadow(0 8px 14px #0007); }
+.stage-info {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 70px 26px 22px; display: flex; gap: 18px 24px;
+  align-items: flex-end; justify-content: space-between; flex-wrap: wrap;
+  background: linear-gradient(to top, #0b0a1ef2 0%, #0b0a1ecc 45%, transparent 100%);
+}
+.stage-text { min-width: 0; flex: 1 1 320px; }
+.stage-text h1 { font-size: clamp(30px, 4.4vw, 52px); font-weight: 800; letter-spacing: -1px; line-height: 1.1; text-shadow: 0 3px 0 #0008; }
+.stage-text h1 img { height: .95em; vertical-align: -0.12em; margin-right: 4px; filter: drop-shadow(0 3px 4px #0008); }
+.stage-text p { margin: 6px 0 0; font-size: 18px; color: #e6e2ff; text-shadow: 0 2px 0 #0008; }
+#s-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+#s-actions .btn { font-size: 19px; padding: 14px 24px; }
+#s-actions .btn.play, #s-actions .btn.sun { font-size: 23px; padding: 16px 34px; }
+.thumbs { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 6px; }
+.thumbs button { flex: none; width: 150px; aspect-ratio: 16 / 10; padding: 0; border: 3px solid transparent; border-radius: 14px; overflow: hidden; cursor: pointer; background: var(--card); opacity: .7; }
+.thumbs button:hover { opacity: 1; }
+.thumbs button.on { border-color: var(--accent, var(--yellow)); opacity: 1; }
+.thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.badges { display: flex; gap: 10px; flex-wrap: wrap; }
+.badge { display: inline-flex; align-items: center; gap: 8px; padding: 8px 15px; border-radius: 99px; background: var(--card); font-weight: 800; font-size: 15px; box-shadow: 0 4px 0 #0004; }
+.badge i { font-style: normal; font-size: 19px; }
+.badge.dim { background: none; box-shadow: none; color: var(--dim); font-weight: 700; }
+.about p { margin: 8px 0 0; font-size: 17px; color: #e6e2ff; max-width: 70ch; }
+.show .note { margin: 0; }

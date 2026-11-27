@@ -9,9 +9,13 @@ changes old ones by handing your words to Claude Code.
 ## What you can do
 
 - **Play** any game from its card. **Stop** closes it.
+- **A page for every game**: click a card to open the game's own page, with
+  big pictures (click the small ones or press ← →), what kind of game it is,
+  how many can play, whether friends can join online, and the **Play** and
+  **Change it** buttons.
 - **Make a new game**: describe it, press *Build it*, and watch the builder
   work. The new game appears in the gallery when it is ready.
-- **Change it**: open a game, say what to add or fix. *Add a picture of the
+- **Change it**: press *Change it* on a game, say what to add or fix. *Add a picture of the
   game* attaches a snapshot of the running game window to your request. You
   can send more ideas while the builder is busy; they wait under *Up next*.
 - **Earlier changes**: every past request is a folded line. Open one to read
@@ -57,12 +61,24 @@ first, and a desktop notification tells you when it is done.
     "icon": "app/carland.svg",
     "screenshot": "screenshot.png",
     "wmClass": "chrome-__home_satoshi_Games_carland_index.html-Default",
-    "keywords": ["car", "soccer"]
+    "keywords": ["car", "soccer"],
+    "description": "Two or three short paragraphs about the game.",
+    "genre": "Sports",
+    "players": "1-4",
+    "online": true,
+    "sameScreen": false,
+    "controls": "Keyboard",
+    "screenshots": ["shots/goal.png", "shots/menu.png"]
   }
   ```
 
   `kind` is `web` or `native`. `launch` is relative to the game folder. Native
   Qt games launch straight from `build/`, so a rebuilt game needs no sudo.
+  Everything from `description` down is optional and fills in the game's own
+  page: `players` is `"1"` or a range, `online` means friends can join from
+  other devices, `sameScreen` means several can play on this screen, and
+  `screenshots` are extra pictures shown after the main `screenshot` (up to 8
+  in all).
 - Each request starts one headless Claude Code session
   (`claude -p … --output-format stream-json --permission-mode auto`) in the
   game's folder. The builder is hard-coded to Fable 5.2 at high effort
