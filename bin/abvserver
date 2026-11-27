@@ -38,7 +38,11 @@ case "${1:-help}" in
     exec chromium --user-data-dir="$PROFILE" --disable-extensions --no-first-run --no-default-browser-check \
       --app="http://127.0.0.1:$PORT/admin#abvkey=$(cat "$KEYFILE")"
     ;;
+  serve)
+    exec node "$ROOT/server/server.js" serve
+    ;;
   *)
+    [ $# -gt 0 ] || set -- help
     exec node "$ROOT/server/server.js" "$@"
     ;;
 esac

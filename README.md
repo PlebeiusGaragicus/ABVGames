@@ -50,6 +50,11 @@ demo/bin/demo                      # Tap Race, the smallest example game
 ABV_PLAYER=2 demo/bin/demo         # a second player on the same computer
 ```
 
+To test a game with no screen (it works while the laptop is locked),
+`test/browser/headless.sh` starts a hidden browser as a throwaway player and
+`test/browser/cdp.mjs` runs JavaScript in it or takes a screenshot. Both files
+say how at the top.
+
 Data (members, requests, settings) lives in `~/.local/share/abvserver/`.
 This computer's player key is `~/.config/abvgames/player.key`; `bin/abvserver
 whoami` shows its npub.
