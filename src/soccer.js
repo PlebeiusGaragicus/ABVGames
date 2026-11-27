@@ -302,7 +302,7 @@ export function createSoccer(ctx) {
       w.cars.forEach((c, i) => {
         const tag = tags[i], d = who[i], text = d.you ? 'YOU' : d.label;
         if (tagText[i] !== text) { tagText[i] = text; tag.textContent = text; tag.className = `tag t${c.team}` + (d.you ? ' you' : ''); }
-        proj.set(c.pos.x, c.pos.y + (d.you ? 4.7 : 3.2), c.pos.z).project(camera);
+        proj.set(c.pos.x, c.pos.y + (d.you ? 4.4 : 3.2), c.pos.z).project(camera);
         const seen = proj.z < 1 && Math.abs(proj.x) < 1.05 && Math.abs(proj.y) < 1.05;
         tag.style.display = seen ? 'block' : 'none';
         if (seen) { tag.style.left = (proj.x * 50 + 50) + '%'; tag.style.top = (-proj.y * 50 + 50) + '%'; }

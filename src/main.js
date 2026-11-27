@@ -61,6 +61,8 @@ addEventListener('keydown', e => {
 }, true);
 const lobby = new AbvLobby(net, { title: 'Car Soccer', min: 2, max: 4, mode: 'versus', onStart: startOnline, onBack: () => toMenu(), onResume: () => {} });
 const roster = new Map();   // everyone seen in the room, so we can still name a player after they left
+let seenRoom = false;       // has this window been in a room yet?
+let closedAt = -1e9;        // when a match last ended because the room went away
 
 // A menu card was picked. Versus is for 2 to 4 players. Team up is for 2, because Blue has two cars.
 function openLobby(mode) {
@@ -101,9 +103,13 @@ net.on('room', (room, why, who) => {
   if (room && room.game !== net.game) return void net.leave();
   if (!room) {
     roster.clear();
-    if (match) { lobby.close(); toMenu(why === 'leave' ? 'You left the match.' : 'The room closed.'); }
+    if (match) { lobby.close(); toMenu(why === 'leave' ? 'You left the match.' : 'The room closed.'); closedAt = performance.now(); }
     return;
   }
+  // The same goes for a seat from an earlier Car Soccer window when nobody else is there any more: start fresh.
+  const stale = !seenRoom && why === 'back' && who === net.me?.id && !room.players.some(p => p.id !== who && !p.away);
+  if (stale) return void net.leave();
+  seenRoom = true;
   if (TITLES[room.mode] && lobby.opts.title !== TITLES[room.mode]) {   // joined a friend's room with a code: it may be the other kind
     lobby.opts.title = TITLES[room.mode];
     if (lobby.isOpen) lobby.render();
@@ -120,7 +126,8 @@ net.on('room', (room, why, who) => {
 });
 
 net.on('status', status => {
-  if (match && status === 'offline' && !net.room) {   // signed in somewhere else, or blocked
+  // The server hung up on purpose: this player signed in somewhere else, or was blocked. Say why.
+  if (status === 'offline' && !net.room && (match || performance.now() - closedAt < 1000)) {
     lobby.close();
     toMenu(net.lastError?.msg || 'Lost the game server.');
   }
